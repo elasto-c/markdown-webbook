@@ -1,0 +1,142 @@
+# Architecture
+
+## Overview
+
+Markdown Webbook is maintained as readable HTML, CSS, JavaScript and Markdown source, then assembled into one self-contained HTML document. The modular source tree is a development-time organisation; the browser does not load these individual files at runtime.
+
+The application source fragments share one private IIFE scope. `src/js/app/index.js` opens that scope and defines the small set of shared constants. The ordered source manifest in `build.js` concatenates the fragments into one inline application script. `src/js/app/entry.js` exposes the existing deliberate interfaces and closes the scope. This preserves encapsulation without introducing ES-module fetches, a service container, a global namespace or a bundler.
+
+## Repository layout
+
+```text
+markdown-webbook/
+├── README.md
+├── CHANGELOG.md
+├── CONTRIBUTING.md
+├── LICENSE
+├── build.js
+├── package.json
+├── package-lock.json
+├── .github/workflows/ci.yml
+├── dist/
+│   └── markdown_webbook.html
+├── docs/
+│   ├── ARCHITECTURE.md
+│   ├── DEVELOPMENT.md
+│   └── USER_GUIDE.md
+├── src/
+│   ├── index.html
+│   ├── content/default-document.md
+│   ├── js/
+│   │   ├── boot.js
+│   │   └── app/
+│   │       ├── index.js
+│   │       ├── entry.js
+│   │       ├── core/
+│   │       │   ├── utilities.js
+│   │       │   └── slugger.js
+│   │       ├── markdown/
+│   │       │   ├── engine.js
+│   │       │   ├── parser.js
+│   │       │   ├── sanitizer.js
+│   │       │   ├── highlighter.js
+│   │       │   └── enhancer.js
+│   │       ├── persistence/
+│   │       │   ├── storage.js
+│   │       │   └── settings.js
+│   │       ├── documents/
+│   │       │   ├── source.js
+│   │       │   ├── exporter.js
+│   │       │   ├── publication.js
+│   │       │   ├── media-tools.js
+│   │       │   ├── metadata.js
+│   │       │   └── url-import.js
+│   │       ├── reader/
+│   │       │   ├── navigation.js
+│   │       │   ├── find.js
+│   │       │   ├── command-palette.js
+│   │       │   ├── help.js
+│   │       │   └── lightbox.js
+│   │       ├── application/controller.js
+│   │       └── ui/
+│   │           ├── ui.js
+│   │           └── event-bindings.js
+│   ├── styles/
+│   └── vendor/
+├── tools/
+│   ├── verify_refactor.js
+│   └── smoke_v*.py
+```
+
+## Module responsibilities and dependencies
+
+| Area | Module(s) | Responsibility and relationship |
+|---|---|---|
+| Runtime scope | `app/index.js`, `app/entry.js` | Open and close the private IIFE; define shared constants; preserve error guards, public test hooks and startup. |
+| Core | `core/utilities.js`, `core/slugger.js` | DOM lookup, media-query safety, hashing, animation-frame helper and unique Unicode heading IDs. |
+| Markdown | `markdown/engine.js`, `parser.js`, `sanitizer.js`, `highlighter.js`, `enhancer.js` | Configure vendored marked; parse frontmatter and Markdown; apply raw-HTML policy; sanitise generated markup and URL schemes; highlight code; apply heading, figure, task-list and other post-render enhancements. |
+| Persistence | `persistence/storage.js`, `persistence/settings.js` | Use the existing `mdwb:` localStorage namespace; manage per-document overrides and reader settings. |
+| Document state | `documents/source.js` | Restore and persist the current document, retain import provenance, and create safely escaped embedded-document payloads. |
+| Export and publication | `documents/exporter.js`, `documents/publication.js` | Copy/download Markdown and rendered text, generate standalone HTML, and build publishable replicas with authoring controls removed. Publication uses document source and per-document preferences. |
+| Import and metadata | `documents/media-tools.js`, `metadata.js`, `url-import.js` | Apply the shared import-time media policy, edit publication metadata and perform user-initiated remote Markdown imports. These cooperate with the application controller. |
+| Reader interactions | `reader/navigation.js`, `find.js`, `command-palette.js`, `help.js`, `lightbox.js` | Table of contents, scrollspy/progress, search, command execution, shortcut help, and image preview/zoom/pan. |
+| Application orchestration | `application/controller.js` | Own app state, boot sequence, document lifecycle, render/update coordination, settings synchronisation, file import and error presentation. |
+| UI wiring | `ui/ui.js`, `ui/event-bindings.js` | Provide shared transient UI helpers and attach toolbar, document menu, keyboard and drag/drop event handlers to the controller. |
+
+### Composition order
+
+`build.js` declares the exact application source order. The ordering establishes the shared-scope dependencies:
+
+1. The runtime scope and core helpers are defined first.
+2. The Markdown engine, sanitizer, highlighter and enhancer are defined before the parser's render entry point is used.
+3. Storage and source state precede settings, export and publication modules.
+4. Reader, import, media and metadata modules are defined before the application controller starts.
+5. The event-binding module extends `App` with `App.bindChrome` after the controller object exists. Startup only runs later, from `entry.js`, so the method is present before `App.boot()` executes.
+6. The final entry module installs the error boundary, exposes `window.MDWebbook`, starts the app after the DOM is ready, and closes the IIFE.
+
+The `App` controller is intentionally retained as the orchestration point. The large DOM event-binding method has been moved into its own UI module; this separates UI wiring from document/lifecycle logic without creating a generic event bus or replacing the existing state model.
+
+## Markdown processing and security
+
+The render path is:
+
+1. Extract supported frontmatter from the Markdown source.
+2. When the per-document raw-HTML mode is `strip`, remove raw HTML from source while protecting fenced, indented and inline code constructs.
+3. Parse the remaining Markdown with the vendored `marked` runtime configured for GFM.
+4. Pass generated HTML through DOMPurify using the application's URL-scheme allow-list.
+5. Run string-space enhancement passes, including heading IDs, syntax highlighting and document-specific elements.
+
+Imported Markdown is untrusted input. DOMPurify remains the HTML sanitisation boundary and `Sanitizer.SAFE_URI` remains the application's URL restriction. Do not bypass or weaken these controls when adding a renderer or HTML feature. The standalone/publication embed payload serialises the source as JSON and escapes every `<` as `\u003c`, preventing payload text from opening HTML tags or comments in its host document.
+
+## Document state and persistence
+
+`Storage` provides namespaced JSON access through the existing `mdwb:` prefix. `Source` retains the single current document and its provenance. `DocPref` stores small per-document values using the existing document identifiers. `Settings` stores and applies reader preferences, including theme, typography, width, line height, raw-HTML handling and header accent.
+
+Storage keys, existing legacy cleanup behaviour and stored data shapes are compatibility surfaces. Moving a module does not require renaming a key or migrating user preferences. Task-list state and publication metadata continue to use the existing persistence paths.
+
+## Import, export and publication
+
+File picker, drag/drop, URL and clipboard imports all reach the document loading lifecycle. `MediaTools.prepare()` is the common pre-render source step; the Strip remote media preference is applied consistently before source is rendered or saved. The preference defaults off. With it off, remote references remain in the document and the browser may load the remote media normally. With it on, supported media constructs are removed before rendering while text and code examples are retained.
+
+`Exporter` handles Markdown/text copying and downloads, standalone HTML generation and print. `Publication` builds a self-contained replica from the app's boot-time HTML snapshot, embeds the current document and publication metadata, removes the authoring menu entries and help shortcuts, and applies the document-menu publication preference. The existing `window.MDWB_EMBED` and `window.MDWB_PUB` payload/flag contracts remain part of this path.
+
+## Runtime boot sequence
+
+`src/index.html` contains the document shell and inline-token placeholders. `src/js/boot.js` executes early in the head to apply saved theme/reading attributes before first paint. The CSS and the default sample document are inserted inline, followed by vendored `marked`, vendored DOMPurify and the assembled application script. The app entry module registers global error handling and the `window.MDWebbook` test interface, then waits for `DOMContentLoaded` when required before calling `App.boot()`.
+
+The browser therefore loads no application source modules, stylesheets or vendor scripts from separate paths. No runtime module loader is required.
+
+## Single-file distribution architecture
+
+| Source | Purpose | Build treatment |
+|---|---|---|
+| `src/index.html` | HTML shell, controls, dialogs and token locations | Read as the template. |
+| `src/styles/*.css` | Seven ordered stylesheets | Concatenated into one inline `<style>` block. |
+| `src/js/boot.js` | Pre-paint preference application | Inlined into the boot `<script>`. |
+| `src/content/default-document.md` | Initial welcome/sample document | Inserted into the embedded-document block after script-breakout checks. |
+| `src/vendor/marked.umd.js`, `purify.min.js` | Markdown parser and HTML sanitizer | Inlined as vendor script blocks. |
+| `src/js/app/**/*.js` | Ordered application source fragments | Concatenated into the one inline application `<script>` block and passed through containment escaping. |
+| `build.js` | Deterministic token assembler and validator | Writes `dist/markdown_webbook.html`. |
+| `dist/markdown_webbook.html` | Committed distributable | Standalone HTML with HTML, CSS, JS, vendor code and sample document embedded. |
+
+The build manifest is explicit: adding, moving or removing an application source file requires updating `APP_MODULES` in `build.js` and the related architecture description. Module files are not independent runtime modules; their declarations share the private IIFE scope after concatenation. This is a deliberate trade-off to retain local-file operation and a single distributed HTML file without a bundler.

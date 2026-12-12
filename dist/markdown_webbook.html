@@ -3304,24 +3304,16 @@ if(__exports != exports)module.exports = exports;return module.exports}));
 //# sourceMappingURL=purify.min.js.map
 
         </script>
-        <script>
-            /*
- * Markdown Webbook — application layer (P0 + P1 + P2 + UI refinements + QoL)
- * Single-file, no build step. Modules are IIFE-scoped sections:
- *   Slugger, Parser (marked adapter), Sanitizer (DOMPurify), Highlight
- *   (compact tokenizer, R18), Enhancer (incl. live task checkboxes),
- *   Storage, Settings (reader prefs incl. header accent), Source/Exporter
- *   (import, lifecycle, export suite), Nav (TOC, scrollspy, progress),
- *   Find (search layer), Palette (R17), Help (R19), Lightbox (M5A;
- *   1.8.7 adds the composited zoom/pan engine),
- *   Meta, OpenUrl (1.8.0), MediaTools (1.8.1), UI, App.
- * Security model: imported Markdown is untrusted input; all rendered HTML is
- * sanitised and URL schemes are allow-listed before reaching the DOM. The
- * embed/export path stores the document as a JSON payload with every "<"
- * escaped, so no tag-opening sequence can break out of the script block.
- * Test hook: window.MDWebbook exposes the pure render pipeline plus settings,
- * find, palette, help, lightbox, strict-HTML and document-loading primitives
- * for the verification harness (see scripts/verify_refactor.js).
+        <script>/* Application scope and shared configuration
+ * This source fragment is assembled into the private application IIFE by build.js.
+ */
+
+/*
+ * Markdown Webbook application runtime.
+ * The following files are ordered source modules, not browser-loaded ES modules.
+ * build.js concatenates them into this one private IIFE so the distributed HTML
+ * keeps one inline application script, no runtime module requests, and no new
+ * browser globals beyond the established MDWebbook / MDWB_* interfaces.
  */
 (function () {
     "use strict";
@@ -3331,6 +3323,10 @@ if(__exports != exports)module.exports = exports;return module.exports}));
     var MOBILE_QUERY = "(max-width: 720px)";
     var HEAVY_DOC_CHARS = 200 * 1024; /* show a loading state above this */
     var HEADING_SCROLL_OFFSET = 96;
+
+/* Shared DOM, media-query, hashing and animation-frame utilities
+ * This source fragment is assembled into the private application IIFE by build.js.
+ */
 
     /* ============================== Utilities ============================== */
 
@@ -3370,6 +3366,10 @@ if(__exports != exports)module.exports = exports;return module.exports}));
         });
     }
 
+/* Unicode-aware, de-duplicating heading slug generation
+ * This source fragment is assembled into the private application IIFE by build.js.
+ */
+
     /* ============================== Slugger (R9) =========================== */
     /* GitHub-style, Unicode-aware, de-duplicating heading IDs. */
 
@@ -3395,6 +3395,11 @@ if(__exports != exports)module.exports = exports;return module.exports}));
         };
     }
 
+/* Markdown engine bootstrap and marked configuration
+ * Dependencies: the vendored marked and DOMPurify scripts are inlined before the application.
+ * This source fragment is assembled into the private application IIFE by build.js.
+ */
+
     /* ====================== Engine bootstrap (R1) ========================== */
 
     if (typeof marked === "undefined") {
@@ -3405,121 +3410,10 @@ if(__exports != exports)module.exports = exports;return module.exports}));
     }
     marked.setOptions({ gfm: true, breaks: false });
 
-    /* =========================== Parser (R1, R10) ========================== */
-
-    var Parser = {
-        FRONTMATTER_RE: /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/,
-
-        splitFrontmatter: function (md) {
-            var text = String(md == null ? "" : md).replace(/\r\n/g, "\n");
-            var m = this.FRONTMATTER_RE.exec(text);
-            if (!m) return { meta: {}, body: text };
-            var meta = {};
-            m[1].split("\n").forEach(function (line) {
-                var i = line.indexOf(":");
-                if (i > 0) {
-                    var k = line.slice(0, i).trim().toLowerCase();
-                    var v = line.slice(i + 1).trim();
-                    if (k && v && !(k in meta)) meta[k] = v;
-                }
-            });
-            return { meta: meta, body: text.slice(m[0].length) };
-        },
-
-        /* Strict mode (R20) strips raw HTML from the source *before* parsing,
-           so markdown-generated structure (headings, lists, tables, task
-           checkboxes) always survives; the default allow-list still
-           sanitises whatever remains afterwards. */
-        stripRawHtml: function (md) {
-            var text = String(md == null ? "" : md);
-            var lines = text.split("\n");
-            var out = [];
-            var fence = null; /* "```" | "~~~" marker when inside a fence */
-            var indented = false;
-
-            var FENCE_RE = /^\s{0,3}(`{3,}|~{3,})/;
-
-            for (var i = 0; i < lines.length; i++) {
-                var line = lines[i];
-
-                if (fence) {
-                    out.push(line);
-                    if (
-                        line.indexOf(fence.marker) === 0 &&
-                        /^\s{0,3}(`{3,}|~{3,})\s*$/.test(line) &&
-                        line.match(/^\s{0,3}(`{3,}|~{3,})/)[1].charAt(0) ===
-                            fence.marker.charAt(0)
-                    )
-                        fence = null;
-                    continue;
-                }
-
-                var fm = FENCE_RE.exec(line);
-                if (fm && !indented) {
-                    fence = { marker: fm[1] };
-                    out.push(line);
-                    continue;
-                }
-
-                /* Indented code block run (4+ spaces), incl. blank lines
-                   inside the run. */
-                if (/^ {4,}\S/.test(line)) {
-                    indented = true;
-                    out.push(line);
-                    continue;
-                }
-                if (indented) {
-                    if (!line.trim()) {
-                        out.push(line);
-                        continue;
-                    }
-                    indented = false;
-                }
-
-                out.push(Parser.stripLineRawHtml(line));
-            }
-            return out.join("\n");
-        },
-
-        /* Strip raw HTML from one free-text line: comments, processing
-           instructions, declarations and tags are removed while their text
-           stays. Code spans and autolinks are protected. */
-        stripLineRawHtml: function (line) {
-            if (line.indexOf("<") === -1) return line;
-
-            var spans = [];
-            var s = line.replace(/(`+)([\s\S]*?)\1/g, function (m) {
-                spans.push(m);
-                return "\u0000" + (spans.length - 1) + "\u0000";
-            });
-
-            s = s
-                .replace(/<\!--[\s\S]*?-->/g, "")
-                .replace(/<\?[\s\S]*?\?>/g, "")
-                .replace(/<![A-Za-z][^>]*>/g, "")
-                .replace(/<\/?[A-Za-z][^>]*>/g, function (m) {
-                    /* Keep CommonMark autolinks: <https://…>, <mailto:…>,
-                       <user@host>. */
-                    if (/^<\/?[A-Za-z][A-Za-z0-9+.\-]*:/.test(m)) return m;
-                    if (/^<[A-Za-z0-9.+-]+@[^>\s]+>$/.test(m)) return m;
-                    return "";
-                });
-
-            return s.replace(/\u0000(\d+)\u0000/g, function (m, n) {
-                return spans[Number(n)];
-            });
-        },
-
-        render: function (md, strictHtml) {
-            var split = this.splitFrontmatter(md);
-            var body = split.body;
-            if (strictHtml === "strip") body = Parser.stripRawHtml(body);
-            var raw = marked.parse(body);
-            /* Canonical pipeline: parse -> sanitise -> enhance. Enhancement
-               runs in string space so every consumer gets identical output. */
-            return Enhancer.enhance(Sanitizer.clean(raw));
-        },
-    };
+/* DOMPurify adapter and URL-scheme security policy
+ * Dependencies: the vendored DOMPurify runtime.
+ * This source fragment is assembled into the private application IIFE by build.js.
+ */
 
     /* ========================== Sanitizer (R2) ============================= */
     /* Untrusted-input policy: allow-list schemes; DOMPurify handles tags. */
@@ -3545,6 +3439,10 @@ if(__exports != exports)module.exports = exports;return module.exports}));
             });
         },
     };
+
+/* Dependency-free syntax highlighting tokenizer
+ * This source fragment is assembled into the private application IIFE by build.js.
+ */
 
     /* ========================= Highlight (R18) ============================= */
     /* Compact dependency-free tokenizer for the common technical languages.
@@ -3767,6 +3665,11 @@ if(__exports != exports)module.exports = exports;return module.exports}));
 
         return { highlight: highlight, aliases: ALIAS };
     })();
+
+/* Post-render Markdown enhancements
+ * Dependencies: core/slugger.js and markdown/highlighter.js.
+ * This source fragment is assembled into the private application IIFE by build.js.
+ */
 
     /* ==================== Enhancer (post-render passes) ==================== */
 
@@ -4146,6 +4049,133 @@ if(__exports != exports)module.exports = exports;return module.exports}));
         },
     };
 
+
+/* Frontmatter, raw-HTML policy and Markdown rendering pipeline
+ * Dependencies: markdown/engine.js, markdown/sanitizer.js and markdown/enhancer.js.
+ * This source fragment is assembled into the private application IIFE by build.js.
+ */
+
+    /* =========================== Parser (R1, R10) ========================== */
+
+    var Parser = {
+        FRONTMATTER_RE: /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/,
+
+        splitFrontmatter: function (md) {
+            var text = String(md == null ? "" : md).replace(/\r\n/g, "\n");
+            var m = this.FRONTMATTER_RE.exec(text);
+            if (!m) return { meta: {}, body: text };
+            var meta = {};
+            m[1].split("\n").forEach(function (line) {
+                var i = line.indexOf(":");
+                if (i > 0) {
+                    var k = line.slice(0, i).trim().toLowerCase();
+                    var v = line.slice(i + 1).trim();
+                    if (k && v && !(k in meta)) meta[k] = v;
+                }
+            });
+            return { meta: meta, body: text.slice(m[0].length) };
+        },
+
+        /* Strict mode (R20) strips raw HTML from the source *before* parsing,
+           so markdown-generated structure (headings, lists, tables, task
+           checkboxes) always survives; the default allow-list still
+           sanitises whatever remains afterwards. */
+        stripRawHtml: function (md) {
+            var text = String(md == null ? "" : md);
+            var lines = text.split("\n");
+            var out = [];
+            var fence = null; /* "```" | "~~~" marker when inside a fence */
+            var indented = false;
+
+            var FENCE_RE = /^\s{0,3}(`{3,}|~{3,})/;
+
+            for (var i = 0; i < lines.length; i++) {
+                var line = lines[i];
+
+                if (fence) {
+                    out.push(line);
+                    if (
+                        line.indexOf(fence.marker) === 0 &&
+                        /^\s{0,3}(`{3,}|~{3,})\s*$/.test(line) &&
+                        line.match(/^\s{0,3}(`{3,}|~{3,})/)[1].charAt(0) ===
+                            fence.marker.charAt(0)
+                    )
+                        fence = null;
+                    continue;
+                }
+
+                var fm = FENCE_RE.exec(line);
+                if (fm && !indented) {
+                    fence = { marker: fm[1] };
+                    out.push(line);
+                    continue;
+                }
+
+                /* Indented code block run (4+ spaces), incl. blank lines
+                   inside the run. */
+                if (/^ {4,}\S/.test(line)) {
+                    indented = true;
+                    out.push(line);
+                    continue;
+                }
+                if (indented) {
+                    if (!line.trim()) {
+                        out.push(line);
+                        continue;
+                    }
+                    indented = false;
+                }
+
+                out.push(Parser.stripLineRawHtml(line));
+            }
+            return out.join("\n");
+        },
+
+        /* Strip raw HTML from one free-text line: comments, processing
+           instructions, declarations and tags are removed while their text
+           stays. Code spans and autolinks are protected. */
+        stripLineRawHtml: function (line) {
+            if (line.indexOf("<") === -1) return line;
+
+            var spans = [];
+            var s = line.replace(/(`+)([\s\S]*?)\1/g, function (m) {
+                spans.push(m);
+                return "\u0000" + (spans.length - 1) + "\u0000";
+            });
+
+            s = s
+                .replace(/<\!--[\s\S]*?-->/g, "")
+                .replace(/<\?[\s\S]*?\?>/g, "")
+                .replace(/<![A-Za-z][^>]*>/g, "")
+                .replace(/<\/?[A-Za-z][^>]*>/g, function (m) {
+                    /* Keep CommonMark autolinks: <https://…>, <mailto:…>,
+                       <user@host>. */
+                    if (/^<\/?[A-Za-z][A-Za-z0-9+.\-]*:/.test(m)) return m;
+                    if (/^<[A-Za-z0-9.+-]+@[^>\s]+>$/.test(m)) return m;
+                    return "";
+                });
+
+            return s.replace(/\u0000(\d+)\u0000/g, function (m, n) {
+                return spans[Number(n)];
+            });
+        },
+
+        render: function (md, strictHtml) {
+            var split = this.splitFrontmatter(md);
+            var body = split.body;
+            if (strictHtml === "strip") body = Parser.stripRawHtml(body);
+            var raw = marked.parse(body);
+            /* Canonical pipeline: parse -> sanitise -> enhance. Enhancement
+               runs in string space so every consumer gets identical output. */
+            return Enhancer.enhance(Sanitizer.clean(raw));
+        },
+    };
+
+
+/* Browser-local JSON storage and per-document preference access
+ * This source fragment is assembled into the private application IIFE by build.js.
+ */
+
     /* ===================== Storage / Source (R3, R4, R10) ================== */
 
     var Storage = {
@@ -4187,6 +4217,32 @@ if(__exports != exports)module.exports = exports;return module.exports}));
             } catch (e) {}
         },
     };
+
+    /* ================== Per-document preferences (R20) ===================== */
+    /* Small per-document overrides (e.g. strict HTML), keyed by content hash
+       so they survive across sessions and also work for embedded books. */
+
+    var DocPref = {
+        get: function (docId, key, fallback) {
+            if (!docId) return fallback;
+            var prefs = Storage.getJSON("docpref:" + docId, null);
+            return prefs && key in prefs && prefs[key] != null
+                ? prefs[key]
+                : fallback;
+        },
+
+        set: function (docId, key, value) {
+            if (!docId) return false;
+            var prefs = Storage.getJSON("docpref:" + docId, {}) || {};
+            prefs[key] = value;
+            return Storage.setJSON("docpref:" + docId, prefs);
+        },
+    };
+
+/* Current-document persistence and safe embedded-document payloads
+ * Dependencies: persistence/storage.js.
+ * This source fragment is assembled into the private application IIFE by build.js.
+ */
 
     var Source = {
         /* Single-slot persistence: the open document survives a refresh.
@@ -4235,26 +4291,10 @@ if(__exports != exports)module.exports = exports;return module.exports}));
         },
     };
 
-    /* ================== Per-document preferences (R20) ===================== */
-    /* Small per-document overrides (e.g. strict HTML), keyed by content hash
-       so they survive across sessions and also work for embedded books. */
-
-    var DocPref = {
-        get: function (docId, key, fallback) {
-            if (!docId) return fallback;
-            var prefs = Storage.getJSON("docpref:" + docId, null);
-            return prefs && key in prefs && prefs[key] != null
-                ? prefs[key]
-                : fallback;
-        },
-
-        set: function (docId, key, value) {
-            if (!docId) return false;
-            var prefs = Storage.getJSON("docpref:" + docId, {}) || {};
-            prefs[key] = value;
-            return Storage.setJSON("docpref:" + docId, prefs);
-        },
-    };
+/* Reader settings defaults, persistence and DOM application
+ * Dependencies: persistence/storage.js.
+ * This source fragment is assembled into the private application IIFE by build.js.
+ */
 
     /* ===================== Settings (R11, §16.3 store) ===================== */
     /* Reader preferences live in one store, persist to localStorage, and
@@ -4363,6 +4403,12 @@ if(__exports != exports)module.exports = exports;return module.exports}));
                 m.addListener(onChange);
         },
     };
+
+
+/* Markdown, text and standalone HTML export operations
+ * Dependencies: documents/source.js and the application UI at call time.
+ * This source fragment is assembled into the private application IIFE by build.js.
+ */
 
     /* ============================ Exporter (R5, R14) ======================= */
 
@@ -4557,6 +4603,12 @@ if(__exports != exports)module.exports = exports;return module.exports}));
             }
         },
     };
+
+
+/* Publishable HTML generation and authoring-control removal
+ * Dependencies: documents/source.js, persistence/storage.js and DocPref.
+ * This source fragment is assembled into the private application IIFE by build.js.
+ */
 
     /* =================== Publication renderer (1.6.0) ======================
        The published file is an EXACT 1:1 replica of the Markdown Webbook
@@ -4786,6 +4838,632 @@ if(__exports != exports)module.exports = exports;return module.exports}));
         },
     };
 
+
+/* Import-time remote-media stripping and source preparation
+ * Dependencies: markdown/engine.js, persistence/storage.js and shared application constants.
+ * This source fragment is assembled into the private application IIFE by build.js.
+ */
+
+    /* ================= Remote media pipeline (1.8.1, simplified 1.8.6) ====
+       A load-time media pass for every document obtained from a local
+       file, a url, the clipboard or dragged text, driven by the
+       "Strip remote media" doc-menu switch (default off):
+
+         off (default) — the source passes through COMPLETELY untouched:
+               remote media links render, read and export exactly as the
+               author wrote them. No network fetching, no Data URI
+               conversion, no rewriting of any kind happens.
+         on — the media-stripping AST pass (stripMedia) removes media
+               constructs from the source BEFORE it is rendered or
+               stored: markdown images (inline/angle-url/reference/
+               shorthand-resolved, linked badge pattern), raw HTML
+               video/audio/picture (paired + content) and img/source/
+               track. Links, text and code survive (maskCode masks
+               fences + inline code spans first, tidyBlank collapses
+               blank runs); shorthand images are removed only when a
+               definition resolves them (a literal ![word] text stays);
+               image-only reference defs are removed, defs shared with
+               link usage kept.
+
+       Which urls count as media is decided by STRUCTURE (the construct
+       the url appears in), never by extension. Because the pass runs
+       over the source with code masked out, examples documented inside
+       code fences, spans or indented blocks are structurally protected —
+       never pattern-matched.
+
+       The Data URI embedding engine that shared this module from 1.8.1
+       through 1.8.5 (fetch-based, then canvas-capture based) is gone:
+       its transport was bound by the browser's cross-origin rules — a
+       server without an Access-Control-Allow-Origin header blocked
+       programmatic byte access from file:// and localhost alike — and
+       the privacy story is clearer as a pure strip. Sanitisation
+       reverted with it: every data: uri is blocked again (see
+       Sanitizer.SAFE_URI), so no media payload can smuggle itself
+       through the url allow-list.
+
+       prepare() is the single entry point used by every import path.
+       Contract: ALWAYS resolves with a string, never rejects — a broken
+       document must never break an import. */
+
+    const MediaTools = {
+        stripEnabled: false,
+
+        init: function () {
+            MediaTools.stripEnabled =
+                Storage.getJSON("stripMedia", false) === true;
+            /* The embedding feature is gone; its persisted switch is
+               deleted, not kept hidden (remove, don't hide). */
+            try {
+                localStorage.removeItem(LS_PREFIX + "embedMedia");
+            } catch (e) {}
+        },
+
+        state: function () {
+            return { strip: MediaTools.stripEnabled };
+        },
+
+        setStrip: function (on) {
+            MediaTools.stripEnabled = !!on;
+            Storage.setJSON("stripMedia", MediaTools.stripEnabled);
+        },
+
+        prepare: function (md) {
+            const text = String(md == null ? "" : md);
+            if (!MediaTools.stripEnabled) return Promise.resolve(text);
+            try {
+                return Promise.resolve(MediaTools.stripMedia(text));
+            } catch (e) {
+                /* Defensive floor: stripping must never break an import. */
+                return Promise.resolve(text);
+            }
+        },
+
+        /* ---------- masking: keep code out of both passes ---------- */
+
+        /* Replace fenced code blocks (line state) and inline code spans
+           with \u0000M<n>\u0000 placeholders. Placeholder-bearing lines
+           are never blank, so the whitespace clean-up cannot eat them. */
+        maskCode: function (text) {
+            const stash = [];
+            const put = (seg) => {
+                stash.push(seg);
+                return `\u0000M${stash.length - 1}\u0000`;
+            };
+            const out = [];
+            let fence = null; /* opening marker, e.g. "```" or "~~~" */
+            for (const line of String(text).split("\n")) {
+                const fm = /^[ \t]{0,3}(`{3,}|~{3,})[ \t]*$/.exec(line);
+                if (fence) {
+                    if (
+                        fm &&
+                        fm[1].charAt(0) === fence.charAt(0) &&
+                        fm[1].length >= fence.length
+                    )
+                        fence = null;
+                    out.push(put(line));
+                    continue;
+                }
+                if (fm) {
+                    fence = fm[1];
+                    out.push(put(line));
+                    continue;
+                }
+                /* Inline code spans on the line (pairs only; a lone
+                   backtick is ordinary text). Multi-line spans degrade to
+                   "partially protected" — cosmetic, not correctness. */
+                out.push(line.replace(/(`+)([\s\S]*?)\1/g, (m) => put(m)));
+            }
+            return { text: out.join("\n"), stash };
+        },
+
+        unmaskCode: function (text, stash) {
+            return String(text).replace(/\u0000M(\d+)\u0000/g, (m, n) => {
+                const v = stash[Number(n)];
+                return v == null ? m : v;
+            });
+        },
+
+        /* Collapse blank runs left behind by removals (an image alone on
+           a line, a stripped video block, …). */
+        tidyBlank: function (text) {
+            return text.replace(/\n{3,}/g, "\n\n");
+        },
+
+        normLabel: function (l) {
+            return String(l).trim().replace(/\s+/g, " ").toLowerCase();
+        },
+
+        /* -------------------------- strip pass -------------------------- */
+
+        /* Pure source-to-source rewrite: the input string is never
+           mutated, every stage feeds the next, and any unexpected shape
+           (a null here, a weird line there) degrades to "less is
+           removed" because each regex simply fails to match. */
+        stripMedia: function (md) {
+            const masked = MediaTools.maskCode(md == null ? "" : md);
+            let s = masked.text;
+
+            /* Reference definitions present in the document (CommonMark
+               label matching: case-insensitive, whitespace-collapsed). */
+            const defined = new Set();
+            s.replace(
+                /^[ \t]{0,3}\[([^\]]+)\]:[ \t]*/gm,
+                (m, label) => {
+                    defined.add(MediaTools.normLabel(label));
+                    return m;
+                },
+            );
+
+            /* Labels referenced by image constructs — full refs always;
+               shorthand refs only when a definition resolves them (a bare
+               literal "![word]" with no definition is text, not media). */
+            const imgLabels = new Set();
+            s.replace(/!\[[^\]]*\]\[([^\]]*)\]/g, (m, label) => {
+                imgLabels.add(MediaTools.normLabel(label));
+                return m;
+            });
+            s.replace(/!\[([^\]]*)\](?![\[(])/g, (m, label) => {
+                const key = MediaTools.normLabel(label);
+                if (defined.has(key)) imgLabels.add(key);
+                return m;
+            });
+
+            /* Linked images (the badge pattern): the whole link goes. */
+            s = s.replace(/\[\s*!\[[^\]]*\]\([^()]*\)\s*\]\s*\([^()]*\)/g, "");
+            s = s.replace(/\[\s*!\[[^\]]*\]\[[^\]]*\]\s*\]\s*\([^()]*\)/g, "");
+
+            /* Inline images: <url> form first, then bare-url form. */
+            s = s.replace(/!\[[^\]]*\]\(\s*<[^<>]*>[^()]*\)/g, "");
+            s = s.replace(/!\[[^\]]*\]\([^()]*\)/g, "");
+
+            /* Full-reference images, then shorthand images that a
+               definition actually resolves — a literal "![word]" with no
+               definition is text and stays. */
+            s = s.replace(/!\[[^\]]*\]\[[^\]]*\]/g, "");
+            s = s.replace(/!\[([^\]]*)\](?![\[(])/g, (m, label) =>
+                imgLabels.has(MediaTools.normLabel(label)) ? "" : m,
+            );
+
+            /* Raw HTML media: paired containers with their content, then
+               any leftover tags (void img/source/track, self-closing). */
+            s = s.replace(
+                /<(video|audio|picture)\b[^>]*>[\s\S]*?<\/\1\s*>/gi,
+                "",
+            );
+            s = s.replace(/<\/?(?:video|audio|picture)\b[^>]*\/?>/gi, "");
+            s = s.replace(/<(?:img|source|track)\b[^>]*\/?>/gi, "");
+
+            /* Reference definitions used only by images. Remaining link
+               usage (full "[text][ref]" and shorthand "[text]") keeps a
+               definition alive even if an image shared the label. */
+            const linkLabels = new Set();
+            s.replace(/\[[^\]]+\]\[([^\]]*)\]/g, (m, label) => {
+                linkLabels.add(MediaTools.normLabel(label));
+                return m;
+            });
+            s.replace(/(^|\s)\[([^\]]+)\](?![\[(])(?!\s*:)/g, (m, pre, label) => {
+                linkLabels.add(MediaTools.normLabel(label));
+                return m;
+            });
+            s = s.replace(
+                /^[ \t]{0,3}\[([^\]]+)\]:[ \t]*<?([^\s>]*)>?(?:[ \t]+(?:"[^"]*"|'[^']*'|\([^)]*\)))?[ \t]*$/gm,
+                (m, label) =>
+                    linkLabels.has(MediaTools.normLabel(label)) ||
+                    !imgLabels.has(MediaTools.normLabel(label))
+                        ? m
+                        : "",
+            );
+
+            return MediaTools.tidyBlank(
+                MediaTools.unmaskCode(s, masked.stash),
+            );
+        },
+
+    };
+
+/* Publication metadata editor
+ * Dependencies: persistence/storage.js and the application UI at call time.
+ * This source fragment is assembled into the private application IIFE by build.js.
+ */
+
+    /* ================= HTML metadata editor (publication) ==================
+       A compact dialog for the <head> metadata of the publishable export:
+       title, author, description. Values are document state — persisted per
+       document via DocPref — and never touch the Markdown source. Saving is
+       an exact capture (1.8.2): an empty field clears its entry in the
+       store — a cleared title reads as "Untitled" — and a saved title is
+       applied to every surface that names the document (toolbar, footer,
+       browser tab, this form's placeholder, download naming, exports). */
+
+    var Meta = {
+        open: false,
+        opener: null,
+        FIELDS: ["title", "author", "description"],
+
+        init: function () {
+            Meta.backdrop = $("meta-backdrop");
+            Meta.panel = $("meta-panel");
+            Meta.inputs = {
+                title: $("mf-title"),
+                author: $("mf-author"),
+                description: $("mf-desc"),
+            };
+            Meta.backdrop.addEventListener("pointerdown", function (e) {
+                if (e.target === Meta.backdrop) Meta.close();
+            });
+            $("meta-close").addEventListener("click", function () {
+                Meta.close();
+            });
+            $("meta-cancel").addEventListener("click", function () {
+                Meta.close();
+            });
+            $("meta-form").addEventListener("submit", function (e) {
+                e.preventDefault();
+                Meta.save();
+            });
+            /* iOS-style grouped rows: the Description editor is a plain-text
+               contenteditable div, so paste is reduced to text/plain and
+               the row label focuses it (a div is not labelable). */
+            Meta.inputs.description.addEventListener("paste", function (e) {
+                e.preventDefault();
+                var text = "";
+                try {
+                    text =
+                        (e.clipboardData || window.clipboardData).getData(
+                            "text/plain",
+                        ) || "";
+                } catch (err) {}
+                try {
+                    document.execCommand("insertText", false, text);
+                } catch (err) {
+                    Meta.inputs.description.textContent += text;
+                }
+            });
+            var descLabel = document.querySelector('label[for="mf-desc"]');
+            if (descLabel)
+                descLabel.addEventListener("click", function () {
+                    Meta.inputs.description.focus();
+                });
+        },
+
+        /* Explicit entries for the current document, exactly as stored:
+           present entries (including empty ones) win, absent ones fall
+           back at the consumer. */
+        docMeta: function () {
+            return (App.current && DocPref.get(App.current.id, "meta", null)) || {};
+        },
+
+        /* Effective metadata for the current document. An entry present in
+           the store wins — including an explicitly EMPTY one, which clears
+           the value (title falls to "Untitled"); an entry absent from the
+           store falls back to what the content itself says (frontmatter /
+           first heading). This is the single source of truth for every
+           surface that names the document (1.8.2). */
+        effectiveMeta: function () {
+            var pm = Meta.docMeta();
+            var doc = App.current;
+            return {
+                title:
+                    pm.title !== undefined
+                        ? pm.title || "Untitled"
+                        : doc
+                          ? doc.meta.title
+                          : "Untitled",
+                author:
+                    pm.author !== undefined
+                        ? pm.author
+                        : (doc && doc.meta.author) || "",
+                description: pm.description !== undefined ? pm.description : "",
+            };
+        },
+
+        openEditor: function () {
+            if (!App.current || Meta.open) return;
+            App.closePopovers();
+            Meta.opener = document.activeElement;
+            Meta.open = true;
+            Meta.sync();
+            Meta.backdrop.hidden = false;
+            Meta.inputs.title.focus();
+            Meta.inputs.title.select();
+        },
+
+        sync: function () {
+            var m = Meta.docMeta();
+            Meta.FIELDS.forEach(function (k) {
+                var el = Meta.inputs[k];
+                var v = m[k] || "";
+                /* Description is the contenteditable div; the rest are
+                   classic inputs. */
+                if (k === "description") el.textContent = v;
+                else el.value = v;
+            });
+            /* Placeholders show the effective value the export would use —
+               a saved or cleared title is reflected here too (1.8.2). */
+            var eff = Meta.effectiveMeta();
+            Meta.inputs.title.placeholder = eff.title;
+            Meta.inputs.author.placeholder = eff.author;
+        },
+
+        save: function () {
+            if (!App.current) {
+                Meta.close();
+                return;
+            }
+            /* An exact capture: every field is stored as captured, empty
+               ones included — saving with a field emptied CLEARS its entry
+               in the store, overriding any content-derived fallback (and a
+               cleared title reads as "Untitled", 1.8.2). */
+            var out = {};
+            Meta.FIELDS.forEach(function (k) {
+                var el = Meta.inputs[k];
+                out[k] = String(
+                    k === "description" ? el.textContent : el.value,
+                )
+                    .trim()
+                    .slice(0, 300);
+            });
+            DocPref.set(App.current.id, "meta", out);
+            Meta.close();
+            UI.toast("Metadata saved");
+            /* Every surface that names the document follows the captured
+               title immediately: toolbar, footer, browser tab — and this
+               form's own placeholder the next time it opens. */
+            App.applyTitle(Meta.effectiveMeta().title);
+        },
+
+        close: function () {
+            if (!Meta.open) return;
+            Meta.open = false;
+            Meta.backdrop.hidden = true;
+            if (Meta.opener && Meta.opener.focus) {
+                try {
+                    Meta.opener.focus();
+                } catch (e) {}
+            }
+            Meta.opener = null;
+        },
+
+        state: function () {
+            return { open: Meta.open };
+        },
+    };
+
+
+/* User-initiated remote Markdown URL import dialog
+ * Dependencies: documents/media-tools.js and the application document lifecycle at call time.
+ * This source fragment is assembled into the private application IIFE by build.js.
+ */
+
+    /* ==================== Open from url (1.8.0) ============================
+       Fetch a Markdown file (.md, .markdown, .mdx) straight from a web
+       address. The dialog reuses the meta-panel shell — same 520px width,
+       pinned header, inset card and 50/50 footer — with one label-less,
+       left-aligned, single-line url field. The Open button owns the loading
+       state (disabled + spinner while the fetch is in flight); failures
+       re-enable the form and surface a toast, successes close silently and
+       render. Fetches are strictly user-initiated: the app performs no
+       network activity of its own. */
+
+    var OpenUrl = {
+        open: false,
+        busy: false,
+        opener: null,
+        EXTS: ["md", "markdown", "mdx"],
+
+        init: function () {
+            OpenUrl.backdrop = $("openurl-backdrop");
+            OpenUrl.panel = $("openurl-panel");
+            OpenUrl.input = $("mfu-url");
+            OpenUrl.openBtn = $("openurl-open");
+            OpenUrl.backdrop.addEventListener("pointerdown", function (e) {
+                if (e.target === OpenUrl.backdrop && !OpenUrl.busy)
+                    OpenUrl.close();
+            });
+            $("openurl-close").addEventListener("click", function () {
+                if (!OpenUrl.busy) OpenUrl.close();
+            });
+            $("openurl-cancel").addEventListener("click", function () {
+                if (!OpenUrl.busy) OpenUrl.close();
+            });
+            $("openurl-form").addEventListener("submit", function (e) {
+                e.preventDefault();
+                if (!OpenUrl.busy) OpenUrl.fetch();
+            });
+        },
+
+        openEditor: function () {
+            if (OpenUrl.open || OpenUrl.busy) return;
+            App.closePopovers();
+            OpenUrl.opener = document.activeElement;
+            OpenUrl.open = true;
+            OpenUrl.input.value = "";
+            OpenUrl.setBusy(false);
+            OpenUrl.backdrop.hidden = false;
+            OpenUrl.input.focus();
+        },
+
+        close: function () {
+            if (!OpenUrl.open) return;
+            OpenUrl.open = false;
+            OpenUrl.backdrop.hidden = true;
+            OpenUrl.setBusy(false);
+            if (OpenUrl.opener && OpenUrl.opener.focus) {
+                try {
+                    OpenUrl.opener.focus();
+                } catch (e) {}
+            }
+            OpenUrl.opener = null;
+        },
+
+        setBusy: function (on) {
+            OpenUrl.busy = on;
+            OpenUrl.openBtn.classList.toggle("is-loading", on);
+            OpenUrl.openBtn.disabled = on;
+            if (on) OpenUrl.openBtn.setAttribute("aria-busy", "true");
+            else OpenUrl.openBtn.removeAttribute("aria-busy");
+        },
+
+        /* Validate the address: http(s) only, and — when the path carries a
+           recognisable extension — one of the supported Markdown formats.
+           Extension-less addresses are allowed (servers decide content). */
+        parse: function (raw) {
+            var v = String(raw == null ? "" : raw).trim();
+            if (!v)
+                return {
+                    error: "Enter a url to open a Markdown file from the web",
+                };
+            var u = null;
+            try {
+                u = new URL(v);
+            } catch (e) {
+                u = null;
+            }
+            if (!u || (u.protocol !== "http:" && u.protocol !== "https:"))
+                return { error: "Enter a valid http(s) url" };
+            var m = /\.([a-z0-9]+)$/i.exec(u.pathname);
+            if (
+                m &&
+                OpenUrl.EXTS.indexOf(m[1].toLowerCase()) === -1
+            )
+                return {
+                    error:
+                        "Unsupported file type (." +
+                        m[1].toLowerCase() +
+                        ") — use .md, .markdown or .mdx",
+                };
+            return { url: u.href };
+        },
+
+        /* Derive import provenance from the address: the decoded basename
+           keeps a supported extension, extension-less paths gain ".md". */
+        fileMeta: function (href) {
+            var name = null;
+            var ext = null;
+            try {
+                var u = new URL(href);
+                var raw = (u.pathname.split("/").pop() || "").trim();
+                var base = raw;
+                try {
+                    base = decodeURIComponent(raw);
+                } catch (e) {}
+                if (base) {
+                    var m = /\.([a-z0-9]+)$/i.exec(base);
+                    if (
+                        m &&
+                        OpenUrl.EXTS.indexOf(m[1].toLowerCase()) !== -1
+                    ) {
+                        ext = m[1].toLowerCase();
+                        name = base;
+                    } else if (!m) {
+                        ext = "md";
+                        name = base + ".md";
+                    }
+                }
+            } catch (e) {}
+            return { name: name, ext: ext };
+        },
+
+        fetch: function () {
+            if (!OpenUrl.open || OpenUrl.busy) return;
+            var parsed = OpenUrl.parse(OpenUrl.input.value);
+            if (parsed.error) {
+                UI.toast(parsed.error, true);
+                return;
+            }
+            var doFetch = window.fetch || null;
+            if (!doFetch) {
+                UI.toast(
+                    "Fetching isn't available in this browser",
+                    true,
+                );
+                return;
+            }
+            OpenUrl.setBusy(true);
+            var fail = function (msg) {
+                OpenUrl.setBusy(false);
+                UI.toast(msg, true);
+            };
+            var netFail = function () {
+                fail("Couldn't reach that url — check it and your connection");
+            };
+            var p;
+            try {
+                p = doFetch(parsed.url, { credentials: "omit" });
+            } catch (e) {
+                netFail();
+                return;
+            }
+            Promise.resolve(p)
+                .then(function (res) {
+                    if (!res.ok) {
+                        fail(
+                            "Couldn't load the file — the server returned " +
+                                res.status +
+                                (res.statusText
+                                    ? " (" + res.statusText + ")"
+                                    : ""),
+                        );
+                        return null;
+                    }
+                    var type =
+                        res.headers && res.headers.get
+                            ? res.headers.get("content-type") || ""
+                            : "";
+                    return res
+                        .text()
+                        .then(function (text) {
+                            return { text: text, type: type };
+                        });
+                })
+                .then(function (got) {
+                    if (got === null) return; /* already toasted */
+                    var text = String(got.text == null ? "" : got.text);
+                    if (!text.trim()) {
+                        fail("That url returned an empty file");
+                        return;
+                    }
+                    if (
+                        /text\/html/i.test(got.type) &&
+                        /^\s*(<!doctype|<html)/i.test(text)
+                    ) {
+                        fail(
+                            "That url returned an HTML page, not a Markdown file",
+                        );
+                        return;
+                    }
+                    if (text.indexOf("\u0000") !== -1) {
+                        fail("That looks like a binary file, not Markdown");
+                        return;
+                    }
+                    OpenUrl.setBusy(false);
+                    OpenUrl.close();
+                    var meta = OpenUrl.fileMeta(parsed.url);
+                    /* The media pre-render pass (1.8.1) runs before the
+                       render; the dialog stays in its loading state until
+                       it settles so closing still coincides with the
+                       document appearing. prepare() never rejects. */
+                    MediaTools.prepare(text).then(function (prepared) {
+                        OpenUrl.close();
+                        App.pendingFile = meta;
+                        App.loadDocument(prepared, "url");
+                    });
+                })
+                .catch(function () {
+                    netFail();
+                });
+        },
+
+        state: function () {
+            return { open: OpenUrl.open, busy: OpenUrl.busy };
+        },
+    };
+
+
+/* Table of contents, scrollspy and reading progress
+ * Dependencies: the application document lifecycle.
+ * This source fragment is assembled into the private application IIFE by build.js.
+ */
 
     /* ============================== Nav (R6) =============================== */
 
@@ -5100,6 +5778,12 @@ if(__exports != exports)module.exports = exports;return module.exports}));
         },
     };
 
+
+/* In-document search and match navigation
+ * Dependencies: the rendered content managed by the application controller.
+ * This source fragment is assembled into the private application IIFE by build.js.
+ */
+
     /* ============================== Find (R13) ============================= */
     /* Find-in-page: highlight every match, step through with next/prev,
        restore the pristine DOM on close. A snapshot of the rendered content
@@ -5315,6 +5999,12 @@ if(__exports != exports)module.exports = exports;return module.exports}));
             return { open: Find.isOpen, count: Find.marks.length, index: Find.index };
         },
     };
+
+
+/* Keyboard-driven command palette
+ * Dependencies: reader navigation and application actions.
+ * This source fragment is assembled into the private application IIFE by build.js.
+ */
 
     /* ========================= Palette (R17) =============================== */
     /* Keyboard-first command palette: Ctrl/Cmd+K. Lists commands and the
@@ -5656,6 +6346,12 @@ if(__exports != exports)module.exports = exports;return module.exports}));
         },
     };
 
+
+/* Keyboard shortcut help overlay
+ * Dependencies: the application UI.
+ * This source fragment is assembled into the private application IIFE by build.js.
+ */
+
     /* ====================== Shortcut overlay (R19) ========================= */
 
     var Help = {
@@ -5705,392 +6401,11 @@ if(__exports != exports)module.exports = exports;return module.exports}));
         },
     };
 
-    /* ================= HTML metadata editor (publication) ==================
-       A compact dialog for the <head> metadata of the publishable export:
-       title, author, description. Values are document state — persisted per
-       document via DocPref — and never touch the Markdown source. Saving is
-       an exact capture (1.8.2): an empty field clears its entry in the
-       store — a cleared title reads as "Untitled" — and a saved title is
-       applied to every surface that names the document (toolbar, footer,
-       browser tab, this form's placeholder, download naming, exports). */
 
-    var Meta = {
-        open: false,
-        opener: null,
-        FIELDS: ["title", "author", "description"],
-
-        init: function () {
-            Meta.backdrop = $("meta-backdrop");
-            Meta.panel = $("meta-panel");
-            Meta.inputs = {
-                title: $("mf-title"),
-                author: $("mf-author"),
-                description: $("mf-desc"),
-            };
-            Meta.backdrop.addEventListener("pointerdown", function (e) {
-                if (e.target === Meta.backdrop) Meta.close();
-            });
-            $("meta-close").addEventListener("click", function () {
-                Meta.close();
-            });
-            $("meta-cancel").addEventListener("click", function () {
-                Meta.close();
-            });
-            $("meta-form").addEventListener("submit", function (e) {
-                e.preventDefault();
-                Meta.save();
-            });
-            /* iOS-style grouped rows: the Description editor is a plain-text
-               contenteditable div, so paste is reduced to text/plain and
-               the row label focuses it (a div is not labelable). */
-            Meta.inputs.description.addEventListener("paste", function (e) {
-                e.preventDefault();
-                var text = "";
-                try {
-                    text =
-                        (e.clipboardData || window.clipboardData).getData(
-                            "text/plain",
-                        ) || "";
-                } catch (err) {}
-                try {
-                    document.execCommand("insertText", false, text);
-                } catch (err) {
-                    Meta.inputs.description.textContent += text;
-                }
-            });
-            var descLabel = document.querySelector('label[for="mf-desc"]');
-            if (descLabel)
-                descLabel.addEventListener("click", function () {
-                    Meta.inputs.description.focus();
-                });
-        },
-
-        /* Explicit entries for the current document, exactly as stored:
-           present entries (including empty ones) win, absent ones fall
-           back at the consumer. */
-        docMeta: function () {
-            return (App.current && DocPref.get(App.current.id, "meta", null)) || {};
-        },
-
-        /* Effective metadata for the current document. An entry present in
-           the store wins — including an explicitly EMPTY one, which clears
-           the value (title falls to "Untitled"); an entry absent from the
-           store falls back to what the content itself says (frontmatter /
-           first heading). This is the single source of truth for every
-           surface that names the document (1.8.2). */
-        effectiveMeta: function () {
-            var pm = Meta.docMeta();
-            var doc = App.current;
-            return {
-                title:
-                    pm.title !== undefined
-                        ? pm.title || "Untitled"
-                        : doc
-                          ? doc.meta.title
-                          : "Untitled",
-                author:
-                    pm.author !== undefined
-                        ? pm.author
-                        : (doc && doc.meta.author) || "",
-                description: pm.description !== undefined ? pm.description : "",
-            };
-        },
-
-        openEditor: function () {
-            if (!App.current || Meta.open) return;
-            App.closePopovers();
-            Meta.opener = document.activeElement;
-            Meta.open = true;
-            Meta.sync();
-            Meta.backdrop.hidden = false;
-            Meta.inputs.title.focus();
-            Meta.inputs.title.select();
-        },
-
-        sync: function () {
-            var m = Meta.docMeta();
-            Meta.FIELDS.forEach(function (k) {
-                var el = Meta.inputs[k];
-                var v = m[k] || "";
-                /* Description is the contenteditable div; the rest are
-                   classic inputs. */
-                if (k === "description") el.textContent = v;
-                else el.value = v;
-            });
-            /* Placeholders show the effective value the export would use —
-               a saved or cleared title is reflected here too (1.8.2). */
-            var eff = Meta.effectiveMeta();
-            Meta.inputs.title.placeholder = eff.title;
-            Meta.inputs.author.placeholder = eff.author;
-        },
-
-        save: function () {
-            if (!App.current) {
-                Meta.close();
-                return;
-            }
-            /* An exact capture: every field is stored as captured, empty
-               ones included — saving with a field emptied CLEARS its entry
-               in the store, overriding any content-derived fallback (and a
-               cleared title reads as "Untitled", 1.8.2). */
-            var out = {};
-            Meta.FIELDS.forEach(function (k) {
-                var el = Meta.inputs[k];
-                out[k] = String(
-                    k === "description" ? el.textContent : el.value,
-                )
-                    .trim()
-                    .slice(0, 300);
-            });
-            DocPref.set(App.current.id, "meta", out);
-            Meta.close();
-            UI.toast("Metadata saved");
-            /* Every surface that names the document follows the captured
-               title immediately: toolbar, footer, browser tab — and this
-               form's own placeholder the next time it opens. */
-            App.applyTitle(Meta.effectiveMeta().title);
-        },
-
-        close: function () {
-            if (!Meta.open) return;
-            Meta.open = false;
-            Meta.backdrop.hidden = true;
-            if (Meta.opener && Meta.opener.focus) {
-                try {
-                    Meta.opener.focus();
-                } catch (e) {}
-            }
-            Meta.opener = null;
-        },
-
-        state: function () {
-            return { open: Meta.open };
-        },
-    };
-
-    /* ==================== Open from url (1.8.0) ============================
-       Fetch a Markdown file (.md, .markdown, .mdx) straight from a web
-       address. The dialog reuses the meta-panel shell — same 520px width,
-       pinned header, inset card and 50/50 footer — with one label-less,
-       left-aligned, single-line url field. The Open button owns the loading
-       state (disabled + spinner while the fetch is in flight); failures
-       re-enable the form and surface a toast, successes close silently and
-       render. Fetches are strictly user-initiated: the app performs no
-       network activity of its own. */
-
-    var OpenUrl = {
-        open: false,
-        busy: false,
-        opener: null,
-        EXTS: ["md", "markdown", "mdx"],
-
-        init: function () {
-            OpenUrl.backdrop = $("openurl-backdrop");
-            OpenUrl.panel = $("openurl-panel");
-            OpenUrl.input = $("mfu-url");
-            OpenUrl.openBtn = $("openurl-open");
-            OpenUrl.backdrop.addEventListener("pointerdown", function (e) {
-                if (e.target === OpenUrl.backdrop && !OpenUrl.busy)
-                    OpenUrl.close();
-            });
-            $("openurl-close").addEventListener("click", function () {
-                if (!OpenUrl.busy) OpenUrl.close();
-            });
-            $("openurl-cancel").addEventListener("click", function () {
-                if (!OpenUrl.busy) OpenUrl.close();
-            });
-            $("openurl-form").addEventListener("submit", function (e) {
-                e.preventDefault();
-                if (!OpenUrl.busy) OpenUrl.fetch();
-            });
-        },
-
-        openEditor: function () {
-            if (OpenUrl.open || OpenUrl.busy) return;
-            App.closePopovers();
-            OpenUrl.opener = document.activeElement;
-            OpenUrl.open = true;
-            OpenUrl.input.value = "";
-            OpenUrl.setBusy(false);
-            OpenUrl.backdrop.hidden = false;
-            OpenUrl.input.focus();
-        },
-
-        close: function () {
-            if (!OpenUrl.open) return;
-            OpenUrl.open = false;
-            OpenUrl.backdrop.hidden = true;
-            OpenUrl.setBusy(false);
-            if (OpenUrl.opener && OpenUrl.opener.focus) {
-                try {
-                    OpenUrl.opener.focus();
-                } catch (e) {}
-            }
-            OpenUrl.opener = null;
-        },
-
-        setBusy: function (on) {
-            OpenUrl.busy = on;
-            OpenUrl.openBtn.classList.toggle("is-loading", on);
-            OpenUrl.openBtn.disabled = on;
-            if (on) OpenUrl.openBtn.setAttribute("aria-busy", "true");
-            else OpenUrl.openBtn.removeAttribute("aria-busy");
-        },
-
-        /* Validate the address: http(s) only, and — when the path carries a
-           recognisable extension — one of the supported Markdown formats.
-           Extension-less addresses are allowed (servers decide content). */
-        parse: function (raw) {
-            var v = String(raw == null ? "" : raw).trim();
-            if (!v)
-                return {
-                    error: "Enter a url to open a Markdown file from the web",
-                };
-            var u = null;
-            try {
-                u = new URL(v);
-            } catch (e) {
-                u = null;
-            }
-            if (!u || (u.protocol !== "http:" && u.protocol !== "https:"))
-                return { error: "Enter a valid http(s) url" };
-            var m = /\.([a-z0-9]+)$/i.exec(u.pathname);
-            if (
-                m &&
-                OpenUrl.EXTS.indexOf(m[1].toLowerCase()) === -1
-            )
-                return {
-                    error:
-                        "Unsupported file type (." +
-                        m[1].toLowerCase() +
-                        ") — use .md, .markdown or .mdx",
-                };
-            return { url: u.href };
-        },
-
-        /* Derive import provenance from the address: the decoded basename
-           keeps a supported extension, extension-less paths gain ".md". */
-        fileMeta: function (href) {
-            var name = null;
-            var ext = null;
-            try {
-                var u = new URL(href);
-                var raw = (u.pathname.split("/").pop() || "").trim();
-                var base = raw;
-                try {
-                    base = decodeURIComponent(raw);
-                } catch (e) {}
-                if (base) {
-                    var m = /\.([a-z0-9]+)$/i.exec(base);
-                    if (
-                        m &&
-                        OpenUrl.EXTS.indexOf(m[1].toLowerCase()) !== -1
-                    ) {
-                        ext = m[1].toLowerCase();
-                        name = base;
-                    } else if (!m) {
-                        ext = "md";
-                        name = base + ".md";
-                    }
-                }
-            } catch (e) {}
-            return { name: name, ext: ext };
-        },
-
-        fetch: function () {
-            if (!OpenUrl.open || OpenUrl.busy) return;
-            var parsed = OpenUrl.parse(OpenUrl.input.value);
-            if (parsed.error) {
-                UI.toast(parsed.error, true);
-                return;
-            }
-            var doFetch = window.fetch || null;
-            if (!doFetch) {
-                UI.toast(
-                    "Fetching isn't available in this browser",
-                    true,
-                );
-                return;
-            }
-            OpenUrl.setBusy(true);
-            var fail = function (msg) {
-                OpenUrl.setBusy(false);
-                UI.toast(msg, true);
-            };
-            var netFail = function () {
-                fail("Couldn't reach that url — check it and your connection");
-            };
-            var p;
-            try {
-                p = doFetch(parsed.url, { credentials: "omit" });
-            } catch (e) {
-                netFail();
-                return;
-            }
-            Promise.resolve(p)
-                .then(function (res) {
-                    if (!res.ok) {
-                        fail(
-                            "Couldn't load the file — the server returned " +
-                                res.status +
-                                (res.statusText
-                                    ? " (" + res.statusText + ")"
-                                    : ""),
-                        );
-                        return null;
-                    }
-                    var type =
-                        res.headers && res.headers.get
-                            ? res.headers.get("content-type") || ""
-                            : "";
-                    return res
-                        .text()
-                        .then(function (text) {
-                            return { text: text, type: type };
-                        });
-                })
-                .then(function (got) {
-                    if (got === null) return; /* already toasted */
-                    var text = String(got.text == null ? "" : got.text);
-                    if (!text.trim()) {
-                        fail("That url returned an empty file");
-                        return;
-                    }
-                    if (
-                        /text\/html/i.test(got.type) &&
-                        /^\s*(<!doctype|<html)/i.test(text)
-                    ) {
-                        fail(
-                            "That url returned an HTML page, not a Markdown file",
-                        );
-                        return;
-                    }
-                    if (text.indexOf("\u0000") !== -1) {
-                        fail("That looks like a binary file, not Markdown");
-                        return;
-                    }
-                    OpenUrl.setBusy(false);
-                    OpenUrl.close();
-                    var meta = OpenUrl.fileMeta(parsed.url);
-                    /* The media pre-render pass (1.8.1) runs before the
-                       render; the dialog stays in its loading state until
-                       it settles so closing still coincides with the
-                       document appearing. prepare() never rejects. */
-                    MediaTools.prepare(text).then(function (prepared) {
-                        OpenUrl.close();
-                        App.pendingFile = meta;
-                        App.loadDocument(prepared, "url");
-                    });
-                })
-                .catch(function () {
-                    netFail();
-                });
-        },
-
-        state: function () {
-            return { open: OpenUrl.open, busy: OpenUrl.busy };
-        },
-    };
+/* Image lightbox, composited zoom, pinch and pan interactions
+ * Dependencies: the application UI and shared animation-frame utilities.
+ * This source fragment is assembled into the private application IIFE by build.js.
+ */
 
     /* ==================== Image lightbox (M5, Proposal A; zoom 1.8.7) ====
        Click any content image to read it at full size. Esc, a click on
@@ -6536,222 +6851,10 @@ if(__exports != exports)module.exports = exports;return module.exports}));
         },
     };
 
-    /* ================= Remote media pipeline (1.8.1, simplified 1.8.6) ====
-       A load-time media pass for every document obtained from a local
-       file, a url, the clipboard or dragged text, driven by the
-       "Strip remote media" doc-menu switch (default off):
 
-         off (default) — the source passes through COMPLETELY untouched:
-               remote media links render, read and export exactly as the
-               author wrote them. No network fetching, no Data URI
-               conversion, no rewriting of any kind happens.
-         on — the media-stripping AST pass (stripMedia) removes media
-               constructs from the source BEFORE it is rendered or
-               stored: markdown images (inline/angle-url/reference/
-               shorthand-resolved, linked badge pattern), raw HTML
-               video/audio/picture (paired + content) and img/source/
-               track. Links, text and code survive (maskCode masks
-               fences + inline code spans first, tidyBlank collapses
-               blank runs); shorthand images are removed only when a
-               definition resolves them (a literal ![word] text stays);
-               image-only reference defs are removed, defs shared with
-               link usage kept.
-
-       Which urls count as media is decided by STRUCTURE (the construct
-       the url appears in), never by extension. Because the pass runs
-       over the source with code masked out, examples documented inside
-       code fences, spans or indented blocks are structurally protected —
-       never pattern-matched.
-
-       The Data URI embedding engine that shared this module from 1.8.1
-       through 1.8.5 (fetch-based, then canvas-capture based) is gone:
-       its transport was bound by the browser's cross-origin rules — a
-       server without an Access-Control-Allow-Origin header blocked
-       programmatic byte access from file:// and localhost alike — and
-       the privacy story is clearer as a pure strip. Sanitisation
-       reverted with it: every data: uri is blocked again (see
-       Sanitizer.SAFE_URI), so no media payload can smuggle itself
-       through the url allow-list.
-
-       prepare() is the single entry point used by every import path.
-       Contract: ALWAYS resolves with a string, never rejects — a broken
-       document must never break an import. */
-
-    const MediaTools = {
-        stripEnabled: false,
-
-        init: function () {
-            MediaTools.stripEnabled =
-                Storage.getJSON("stripMedia", false) === true;
-            /* The embedding feature is gone; its persisted switch is
-               deleted, not kept hidden (remove, don't hide). */
-            try {
-                localStorage.removeItem(LS_PREFIX + "embedMedia");
-            } catch (e) {}
-        },
-
-        state: function () {
-            return { strip: MediaTools.stripEnabled };
-        },
-
-        setStrip: function (on) {
-            MediaTools.stripEnabled = !!on;
-            Storage.setJSON("stripMedia", MediaTools.stripEnabled);
-        },
-
-        prepare: function (md) {
-            const text = String(md == null ? "" : md);
-            if (!MediaTools.stripEnabled) return Promise.resolve(text);
-            try {
-                return Promise.resolve(MediaTools.stripMedia(text));
-            } catch (e) {
-                /* Defensive floor: stripping must never break an import. */
-                return Promise.resolve(text);
-            }
-        },
-
-        /* ---------- masking: keep code out of both passes ---------- */
-
-        /* Replace fenced code blocks (line state) and inline code spans
-           with \u0000M<n>\u0000 placeholders. Placeholder-bearing lines
-           are never blank, so the whitespace clean-up cannot eat them. */
-        maskCode: function (text) {
-            const stash = [];
-            const put = (seg) => {
-                stash.push(seg);
-                return `\u0000M${stash.length - 1}\u0000`;
-            };
-            const out = [];
-            let fence = null; /* opening marker, e.g. "```" or "~~~" */
-            for (const line of String(text).split("\n")) {
-                const fm = /^[ \t]{0,3}(`{3,}|~{3,})[ \t]*$/.exec(line);
-                if (fence) {
-                    if (
-                        fm &&
-                        fm[1].charAt(0) === fence.charAt(0) &&
-                        fm[1].length >= fence.length
-                    )
-                        fence = null;
-                    out.push(put(line));
-                    continue;
-                }
-                if (fm) {
-                    fence = fm[1];
-                    out.push(put(line));
-                    continue;
-                }
-                /* Inline code spans on the line (pairs only; a lone
-                   backtick is ordinary text). Multi-line spans degrade to
-                   "partially protected" — cosmetic, not correctness. */
-                out.push(line.replace(/(`+)([\s\S]*?)\1/g, (m) => put(m)));
-            }
-            return { text: out.join("\n"), stash };
-        },
-
-        unmaskCode: function (text, stash) {
-            return String(text).replace(/\u0000M(\d+)\u0000/g, (m, n) => {
-                const v = stash[Number(n)];
-                return v == null ? m : v;
-            });
-        },
-
-        /* Collapse blank runs left behind by removals (an image alone on
-           a line, a stripped video block, …). */
-        tidyBlank: function (text) {
-            return text.replace(/\n{3,}/g, "\n\n");
-        },
-
-        normLabel: function (l) {
-            return String(l).trim().replace(/\s+/g, " ").toLowerCase();
-        },
-
-        /* -------------------------- strip pass -------------------------- */
-
-        /* Pure source-to-source rewrite: the input string is never
-           mutated, every stage feeds the next, and any unexpected shape
-           (a null here, a weird line there) degrades to "less is
-           removed" because each regex simply fails to match. */
-        stripMedia: function (md) {
-            const masked = MediaTools.maskCode(md == null ? "" : md);
-            let s = masked.text;
-
-            /* Reference definitions present in the document (CommonMark
-               label matching: case-insensitive, whitespace-collapsed). */
-            const defined = new Set();
-            s.replace(
-                /^[ \t]{0,3}\[([^\]]+)\]:[ \t]*/gm,
-                (m, label) => {
-                    defined.add(MediaTools.normLabel(label));
-                    return m;
-                },
-            );
-
-            /* Labels referenced by image constructs — full refs always;
-               shorthand refs only when a definition resolves them (a bare
-               literal "![word]" with no definition is text, not media). */
-            const imgLabels = new Set();
-            s.replace(/!\[[^\]]*\]\[([^\]]*)\]/g, (m, label) => {
-                imgLabels.add(MediaTools.normLabel(label));
-                return m;
-            });
-            s.replace(/!\[([^\]]*)\](?![\[(])/g, (m, label) => {
-                const key = MediaTools.normLabel(label);
-                if (defined.has(key)) imgLabels.add(key);
-                return m;
-            });
-
-            /* Linked images (the badge pattern): the whole link goes. */
-            s = s.replace(/\[\s*!\[[^\]]*\]\([^()]*\)\s*\]\s*\([^()]*\)/g, "");
-            s = s.replace(/\[\s*!\[[^\]]*\]\[[^\]]*\]\s*\]\s*\([^()]*\)/g, "");
-
-            /* Inline images: <url> form first, then bare-url form. */
-            s = s.replace(/!\[[^\]]*\]\(\s*<[^<>]*>[^()]*\)/g, "");
-            s = s.replace(/!\[[^\]]*\]\([^()]*\)/g, "");
-
-            /* Full-reference images, then shorthand images that a
-               definition actually resolves — a literal "![word]" with no
-               definition is text and stays. */
-            s = s.replace(/!\[[^\]]*\]\[[^\]]*\]/g, "");
-            s = s.replace(/!\[([^\]]*)\](?![\[(])/g, (m, label) =>
-                imgLabels.has(MediaTools.normLabel(label)) ? "" : m,
-            );
-
-            /* Raw HTML media: paired containers with their content, then
-               any leftover tags (void img/source/track, self-closing). */
-            s = s.replace(
-                /<(video|audio|picture)\b[^>]*>[\s\S]*?<\/\1\s*>/gi,
-                "",
-            );
-            s = s.replace(/<\/?(?:video|audio|picture)\b[^>]*\/?>/gi, "");
-            s = s.replace(/<(?:img|source|track)\b[^>]*\/?>/gi, "");
-
-            /* Reference definitions used only by images. Remaining link
-               usage (full "[text][ref]" and shorthand "[text]") keeps a
-               definition alive even if an image shared the label. */
-            const linkLabels = new Set();
-            s.replace(/\[[^\]]+\]\[([^\]]*)\]/g, (m, label) => {
-                linkLabels.add(MediaTools.normLabel(label));
-                return m;
-            });
-            s.replace(/(^|\s)\[([^\]]+)\](?![\[(])(?!\s*:)/g, (m, pre, label) => {
-                linkLabels.add(MediaTools.normLabel(label));
-                return m;
-            });
-            s = s.replace(
-                /^[ \t]{0,3}\[([^\]]+)\]:[ \t]*<?([^\s>]*)>?(?:[ \t]+(?:"[^"]*"|'[^']*'|\([^)]*\)))?[ \t]*$/gm,
-                (m, label) =>
-                    linkLabels.has(MediaTools.normLabel(label)) ||
-                    !imgLabels.has(MediaTools.normLabel(label))
-                        ? m
-                        : "",
-            );
-
-            return MediaTools.tidyBlank(
-                MediaTools.unmaskCode(s, masked.stash),
-            );
-        },
-
-    };
+/* Shared toast and loading/drop-overlay UI helpers
+ * This source fragment is assembled into the private application IIFE by build.js.
+ */
 
     /* =============================== UI (R5, R7) =========================== */
 
@@ -6783,6 +6886,11 @@ if(__exports != exports)module.exports = exports;return module.exports}));
             $("drop-overlay").hidden = true;
         },
     };
+
+/* Application lifecycle, document orchestration and import handling
+ * Dependencies: the persistence, document, reader and UI modules.
+ * This source fragment is assembled into the private application IIFE by build.js.
+ */
 
     /* ================================ App ================================== */
 
@@ -7409,7 +7517,100 @@ if(__exports != exports)module.exports = exports;return module.exports}));
             else App.openToc();
         },
 
-        bindChrome: function () {
+
+        /* ---------------------------- import (R3) -------------------------- */
+
+        handleFile: function (file) {
+            var okName = /\.(md|markdown|mdown|mdx|txt)$/i.test(file.name || "");
+            var okType = /^text\/|markdown/i.test(file.type || "");
+            if (!okName && !okType) {
+                UI.toast(
+                    "Unsupported file — please open .md, .markdown or .mdx",
+                    true,
+                );
+                return;
+            }
+            /* Provenance for the extension-aware Download label + naming:
+               .mdx imports download exactly as they were imported (1.8.0). */
+            var m = /\.([a-z0-9]+)$/i.exec(file.name || "");
+            App.pendingFile = {
+                name: file.name || null,
+                ext: m ? m[1].toLowerCase() : null,
+            };
+            var read;
+            if (file.text) read = file.text();
+            else {
+                read = new Promise(function (resolve, reject) {
+                    var r = new FileReader();
+                    r.onload = function () {
+                        resolve(String(r.result));
+                    };
+                    r.onerror = function () {
+                        reject(r.error);
+                    };
+                    r.readAsText(file);
+                });
+            }
+            read.then(
+                function (text) {
+                    if (text.indexOf("\u0000") !== -1) {
+                        UI.toast(
+                            "That looks like a binary file, not Markdown",
+                            true,
+                        );
+                        return;
+                    }
+                    /* Media pre-render pass (1.8.1): local files go through
+                       the same strip/embed decision as url and clipboard
+                       imports. prepare() never rejects. */
+                    MediaTools.prepare(text).then(function (prepared) {
+                        App.loadDocument(prepared, "imported");
+                    });
+                },
+                function () {
+                    UI.toast("Could not read that file", true);
+                },
+            );
+        },
+
+        /* ------------------------- error boundary (R5) --------------------- */
+
+        showFatal: function (err) {
+            App.state = "error";
+            UI.hideLoading();
+            var msg = err && err.message ? String(err.message) : String(err);
+            /* A trimmed stack helps report failures precisely; most readers
+               will never see this panel, and those who do deserve detail. */
+            if (err && err.stack) {
+                var lines = String(err.stack)
+                    .split("\n")
+                    .slice(1, 4)
+                    .map(function (l) {
+                        return l.trim().replace(/\(.*$/, "");
+                    })
+                    .filter(Boolean);
+                if (lines.length) msg += "  [" + lines.join(" | ") + "]";
+            }
+            try {
+                $("fatal-msg").textContent =
+                    "The reader hit an unexpected error and could not continue. " +
+                    msg;
+                App.dom.fatal.hidden = false;
+                App.dom.content.hidden = true;
+                App.dom.empty.hidden = true;
+            } catch (e) {
+                /* Even the error UI failed; leave the message in the console. */
+                if (window.console && console.error) console.error(err);
+            }
+        },
+    };
+
+/* Toolbar, document-menu, keyboard and drag/drop event bindings
+ * Dependencies: application/controller.js and the UI/reader/document modules.
+ * This source fragment is assembled into the private application IIFE by build.js.
+ */
+
+    App.bindChrome = function () {
             App.dom.btnToc.addEventListener("click", App.toggleToc);
             App.dom.scrim.addEventListener("click", App.closeToc);
             App.dom.btnAa.addEventListener("click", App.toggleAa);
@@ -7924,94 +8125,12 @@ if(__exports != exports)module.exports = exports;return module.exports}));
                     e.returnValue = "";
                 }
             });
-        },
-
-        /* ---------------------------- import (R3) -------------------------- */
-
-        handleFile: function (file) {
-            var okName = /\.(md|markdown|mdown|mdx|txt)$/i.test(file.name || "");
-            var okType = /^text\/|markdown/i.test(file.type || "");
-            if (!okName && !okType) {
-                UI.toast(
-                    "Unsupported file — please open .md, .markdown or .mdx",
-                    true,
-                );
-                return;
-            }
-            /* Provenance for the extension-aware Download label + naming:
-               .mdx imports download exactly as they were imported (1.8.0). */
-            var m = /\.([a-z0-9]+)$/i.exec(file.name || "");
-            App.pendingFile = {
-                name: file.name || null,
-                ext: m ? m[1].toLowerCase() : null,
-            };
-            var read;
-            if (file.text) read = file.text();
-            else {
-                read = new Promise(function (resolve, reject) {
-                    var r = new FileReader();
-                    r.onload = function () {
-                        resolve(String(r.result));
-                    };
-                    r.onerror = function () {
-                        reject(r.error);
-                    };
-                    r.readAsText(file);
-                });
-            }
-            read.then(
-                function (text) {
-                    if (text.indexOf("\u0000") !== -1) {
-                        UI.toast(
-                            "That looks like a binary file, not Markdown",
-                            true,
-                        );
-                        return;
-                    }
-                    /* Media pre-render pass (1.8.1): local files go through
-                       the same strip/embed decision as url and clipboard
-                       imports. prepare() never rejects. */
-                    MediaTools.prepare(text).then(function (prepared) {
-                        App.loadDocument(prepared, "imported");
-                    });
-                },
-                function () {
-                    UI.toast("Could not read that file", true);
-                },
-            );
-        },
-
-        /* ------------------------- error boundary (R5) --------------------- */
-
-        showFatal: function (err) {
-            App.state = "error";
-            UI.hideLoading();
-            var msg = err && err.message ? String(err.message) : String(err);
-            /* A trimmed stack helps report failures precisely; most readers
-               will never see this panel, and those who do deserve detail. */
-            if (err && err.stack) {
-                var lines = String(err.stack)
-                    .split("\n")
-                    .slice(1, 4)
-                    .map(function (l) {
-                        return l.trim().replace(/\(.*$/, "");
-                    })
-                    .filter(Boolean);
-                if (lines.length) msg += "  [" + lines.join(" | ") + "]";
-            }
-            try {
-                $("fatal-msg").textContent =
-                    "The reader hit an unexpected error and could not continue. " +
-                    msg;
-                App.dom.fatal.hidden = false;
-                App.dom.content.hidden = true;
-                App.dom.empty.hidden = true;
-            } catch (e) {
-                /* Even the error UI failed; leave the message in the console. */
-                if (window.console && console.error) console.error(err);
-            }
-        },
     };
+
+/* Global error handling, preserved test API and application startup
+ * Dependencies: all application modules; this file closes the private runtime IIFE.
+ * This source fragment is assembled into the private application IIFE by build.js.
+ */
 
     /* Top-level guards: never a blank page (R5) */
     var fatalShown = false;
@@ -8253,7 +8372,6 @@ if(__exports != exports)module.exports = exports;return module.exports}));
         App.boot();
     }
 })();
-
-        </script>
+</script>
     </body>
 </html>

@@ -1,0 +1,245 @@
+/* Global error handling, preserved test API and application startup
+ * Dependencies: all application modules; this file closes the private runtime IIFE.
+ * This source fragment is assembled into the private application IIFE by build.js.
+ */
+
+    /* Top-level guards: never a blank page (R5) */
+    var fatalShown = false;
+    function onGlobalError(err) {
+        if (fatalShown) return;
+        fatalShown = true;
+        try {
+            App.showFatal(err);
+        } catch (e) {}
+    }
+    window.addEventListener("error", function (e) {
+        onGlobalError(e.error || e.message);
+    });
+    window.addEventListener("unhandledrejection", function (e) {
+        onGlobalError(e.reason);
+    });
+
+    /* Public test hook for the verification harness (corpus runner) */
+    window.MDWebbook = {
+        version: APP_VERSION,
+        render: function (md, opts) {
+            return Parser.render(md, opts && opts.strict);
+        },
+        splitFrontmatter: function (md) {
+            return Parser.splitFrontmatter(md);
+        },
+        escapeEmbed: function (md) {
+            return Source.escapeEmbed(md);
+        },
+        embedPayload: function (md) {
+            return Source.embedPayload(md);
+        },
+        openMarkdown: function (md) {
+            App.loadDocument(String(md == null ? "" : md), "imported");
+        },
+        settings: {
+            get: function (k) {
+                return Settings.get(k);
+            },
+            set: function (k, v) {
+                var ok = Settings.set(k, v);
+                if (ok) App.syncSettingsUi();
+                return ok;
+            },
+            all: function () {
+                return Settings.getAll();
+            },
+        },
+        find: {
+            run: function (q) {
+                return Find.run(q);
+            },
+            step: function (dir) {
+                Find.step(dir);
+                return Find.state();
+            },
+            open: function () {
+                Find.show();
+            },
+            close: function () {
+                Find.close();
+            },
+            state: function () {
+                return Find.state();
+            },
+        },
+        palette: {
+            open: function () {
+                Palette.openPalette();
+            },
+            close: function () {
+                Palette.close();
+            },
+            query: function (q) {
+                Palette.buildList(q);
+            },
+            items: function () {
+                return Palette.filtered.map(function (it) {
+                    return {
+                        label: it.label,
+                        group: it.group,
+                        level: it.level || 0,
+                    };
+                });
+            },
+            execute: function (i) {
+                Palette.execute(Palette.filtered[i]);
+            },
+            state: function () {
+                return Palette.state();
+            },
+        },
+        help: {
+            open: function () {
+                Help.openHelp();
+            },
+            close: function () {
+                Help.close();
+            },
+            state: function () {
+                return Help.state();
+            },
+        },
+        lightbox: {
+            openFor: function (el) {
+                Lightbox.openFor(el);
+            },
+            close: function () {
+                Lightbox.close();
+            },
+            state: function () {
+                return Lightbox.state();
+            },
+            /* Harness hooks (1.8.7): the zoom primitive and a synchronous
+               frame flush, so jsdom checks can drive the gesture maths
+               deterministically without an animation frame. */
+            zoomAt: function (px, py, factor) {
+                Lightbox.zoomAt(px, py, factor);
+                return Lightbox.state();
+            },
+            flush: function () {
+                Lightbox.flush();
+            },
+        },
+        strict: null, /* per-document strict toggle removed (1.5.0) */
+        /* Verification hook (RP1): the consume-once scroll pin that
+           render-triggering setting changes use to keep the exact reading
+           position. */
+        scrollPin: {
+            set: function (y) {
+                App._keepScrollY = y;
+            },
+            get: function () {
+                return App._keepScrollY == null ? null : App._keepScrollY;
+            },
+        },
+        publication: {
+            build: function () {
+                return Publication.build(App.current);
+            },
+            includeMenu: function () {
+                return App.current
+                    ? Publication.includeMenu(App.current.id)
+                    : null;
+            },
+            setIncludeMenu: function (v) {
+                if (!App.current) return false;
+                DocPref.set(App.current.id, "pubMenu", !!v);
+                App.syncPubMenuUi();
+                return true;
+            },
+        },
+        metaDialog: {
+            open: function () {
+                Meta.openEditor();
+            },
+            close: function () {
+                Meta.close();
+            },
+            save: function () {
+                Meta.save();
+            },
+            state: function () {
+                return Meta.state();
+            },
+        },
+        openUrlDialog: {
+            open: function () {
+                OpenUrl.openEditor();
+            },
+            close: function () {
+                if (!OpenUrl.busy) OpenUrl.close();
+            },
+            /* Harness/test hook: prefill the field and submit in one call. */
+            submit: function (url) {
+                if (!OpenUrl.open) OpenUrl.openEditor();
+                OpenUrl.input.value = url == null ? "" : String(url);
+                OpenUrl.fetch();
+            },
+            state: function () {
+                return OpenUrl.state();
+            },
+        },
+        downloadName: function () {
+            return Exporter.downloadName();
+        },
+        downloadLabel: function () {
+            return Exporter.downloadLabel();
+        },
+        media: {
+            /* Harness/console hook: the load-time media pipeline (1.8.6). */
+            prepare: function (md) {
+                return MediaTools.prepare(md);
+            },
+            strip: function (md) {
+                return MediaTools.stripMedia(md);
+            },
+            stripEnabled: function () {
+                return MediaTools.stripEnabled;
+            },
+            setStrip: function (v) {
+                MediaTools.setStrip(!!v);
+                App.syncStripUi();
+                return MediaTools.stripEnabled;
+            },
+            state: function () {
+                return MediaTools.state();
+            },
+        },
+        clipboard: {
+            paste: function () {
+                App.pasteFromClipboard();
+            },
+            state: function () {
+                var board = navigator.clipboard || null;
+                return {
+                    supported: !!(
+                        board && typeof board.readText === "function"
+                    ),
+                };
+            },
+        },
+        purgeLegacyPrefs: function () {
+            App.purgeLegacyStrictPrefs();
+        },
+        buildStandaloneHTML: function () {
+            return Exporter.buildStandalone(App.current);
+        },
+        renderedText: function () {
+            return Exporter.renderedText();
+        },
+    };
+
+    if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", function () {
+            App.boot();
+        });
+    } else {
+        App.boot();
+    }
+})();
