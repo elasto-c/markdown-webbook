@@ -1,0 +1,43 @@
+name: Browser Compatibility
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cross-engine:
+    name: ${{ matrix.engine }} / file + HTTP
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, firefox, webkit]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Build the exact committed artifact
+        run: |
+          node build.js
+          git diff --exit-code --stat -- dist/
+
+      - name: Set up Python browser tooling
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install pinned Playwright tooling and browser engine
+        run: |
+          python -m pip install -r requirements-browser.txt
+          python -m playwright install --with-deps "${{ matrix.engine }}"
+
+      - name: Run engine compatibility suite (direct file:// required)
+        run: python tools/browser_compat.py --engine "${{ matrix.engine }}" --mode both --require-file

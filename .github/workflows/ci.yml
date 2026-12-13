@@ -4,8 +4,11 @@ on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
-  build-and-verify:
+  build-verify-chromium:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -14,9 +17,8 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
-          # jsdom 30.1.0 declares ^22.22.2 || ^24.15.0 || >=26.0.0.
-          # Node 24 is an explicitly supported line for the full verifier.
           node-version: 24
+          cache: npm
 
       - name: Show Node and npm versions
         run: node --version && npm --version
@@ -32,10 +34,23 @@ jobs:
           git diff --exit-code --stat -- dist/ \
             || (echo "::error::dist/markdown_webbook.html does not match the sources — run 'node build.js' and commit the result" && exit 1)
 
-      - name: Verify (jsdom regression suite)
+      - name: Run jsdom, source and documentation verification
         run: npm run verify
 
-      - name: Upload the built artifact
+      - name: Set up Python browser tooling
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install pinned Playwright tooling and Chromium
+        run: |
+          python -m pip install -r requirements-browser.txt
+          python -m playwright install --with-deps chromium
+
+      - name: Run Chromium compatibility gate (file:// and HTTP)
+        run: python tools/browser_compat.py --engine chromium --mode both --require-file
+
+      - name: Upload the canonical built artifact
         uses: actions/upload-artifact@v4
         with:
           name: markdown_webbook-${{ github.sha }}

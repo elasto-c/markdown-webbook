@@ -1,0 +1,2 @@
+# Development/CI only. Does not enter the standalone HTML distribution.
+playwright==1.57.0
