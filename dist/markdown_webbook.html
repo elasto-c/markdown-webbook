@@ -6335,17 +6335,16 @@ if(__exports != exports)module.exports = exports;return module.exports}));
 
     /* ============================== Find (R13) ============================= */
     /* Find-in-page: highlight every match, step through with next/prev,
-       restore the pristine DOM on close. A snapshot of the rendered content
-       is taken lazily on first search and dropped whenever the document
-       changes. Matches are capped to keep huge documents responsive. */
+       and remove only the marks owned by Find. The rendered content subtree
+       remains in place so live task, disclosure and table state survives. */
 
     var Find = {
         MAX_MATCHES: 2000,
 
         isOpen: false,
-        pristine: null,
         marks: [],
         index: -1,
+        debounceTimer: null,
 
         init: function () {
             Find.input = $("find-input");
@@ -6366,10 +6365,10 @@ if(__exports != exports)module.exports = exports;return module.exports}));
                 Find.step(-1);
             });
 
-            var debounce = null;
             Find.input.addEventListener("input", function () {
-                clearTimeout(debounce);
-                debounce = setTimeout(function () {
+                clearTimeout(Find.debounceTimer);
+                Find.debounceTimer = setTimeout(function () {
+                    Find.debounceTimer = null;
                     Find.run(Find.input.value);
                 }, 180);
             });
@@ -6402,11 +6401,11 @@ if(__exports != exports)module.exports = exports;return module.exports}));
         },
 
         close: function () {
+            clearTimeout(Find.debounceTimer);
+            Find.debounceTimer = null;
             Find.isOpen = false;
-            /* Always restore, even if the search was driven programmatically
-               and never "opened" through the UI. */
+            /* Remove only Find-owned marks; the document DOM stays live. */
             Find.reset();
-            Find.pristine = null;
             Find.bar.setAttribute("data-open", "off");
             document.documentElement.removeAttribute("data-find");
             var btn = App.dom && App.dom.btnSearch;
@@ -6418,8 +6417,6 @@ if(__exports != exports)module.exports = exports;return module.exports}));
         run: function (q) {
             q = String(q == null ? (Find.input ? Find.input.value : "") : q);
             if (!App.current || !App.dom) return { count: 0 };
-            if (Find.pristine === null)
-                Find.pristine = App.dom.content.innerHTML;
             Find.reset();
             var n = q ? Find.markAll(q) : 0;
             if (n) {
@@ -6511,17 +6508,25 @@ if(__exports != exports)module.exports = exports;return module.exports}));
             return count;
         },
 
-        /* Remove all highlight marks by restoring the pristine snapshot. */
+        /* Unwrap only the marks created by Find. Replacing each mark with its
+           own text node preserves every surrounding element and its live state. */
         reset: function () {
-            if (Find.pristine !== null && App.dom && App.dom.content)
-                App.dom.content.innerHTML = Find.pristine;
+            var parents = [];
+            Find.marks.forEach(function (mark) {
+                if (!mark || !mark.parentNode) return;
+                var parent = mark.parentNode;
+                if (parents.indexOf(parent) === -1) parents.push(parent);
+                parent.replaceChild(document.createTextNode(mark.textContent || ""), mark);
+            });
+            parents.forEach(function (parent) {
+                if (parent && typeof parent.normalize === "function") parent.normalize();
+            });
             Find.marks = [];
             Find.index = -1;
         },
 
         clear: function () {
             Find.reset();
-            Find.pristine = null;
             Find.setCount("");
         },
 
@@ -6532,9 +6537,9 @@ if(__exports != exports)module.exports = exports;return module.exports}));
         /* New document loaded while the search layer is open: drop state and
            hide it — the snapshot no longer matches the DOM. */
         invalidate: function () {
-            Find.pristine = null;
-            Find.marks = [];
-            Find.index = -1;
+            clearTimeout(Find.debounceTimer);
+            Find.debounceTimer = null;
+            Find.reset();
             if (Find.isOpen) {
                 Find.isOpen = false;
                 Find.bar.setAttribute("data-open", "off");

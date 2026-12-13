@@ -91,8 +91,10 @@
                     label: "Toggle light / dark theme",
                     run: function () {
                         var cur = Settings.resolvedTheme();
-                        Settings.set("theme", cur === "dark" ? "light" : "dark");
-                        App.syncSettingsUi();
+                        if (Settings.set("theme", cur === "dark" ? "light" : "dark")) {
+                            App.syncSettingsUi();
+                            if (!Settings.lastPersisted) App.notifyPersistenceFailure();
+                        }
                     },
                 },
                 {

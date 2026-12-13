@@ -97,6 +97,8 @@ markdown-webbook/
 
 The `App` controller is intentionally retained as the orchestration point. Each import receives a monotonically identified operation context containing its origin, filename/extension provenance and cancellation signal where available. The context follows source reading, preparation and rendering; a commit is accepted only if its operation has not been cancelled and no later-started operation has already committed. Large-document deferred renders retain the same context. The controller does not keep shared pending filename state.
 
+The large DOM event-binding method has been moved into its own UI module; this separates UI wiring from document/lifecycle logic without creating a generic event bus or replacing the existing state model. `MarkdownSource` is a narrow scanner shared by media stripping and strict raw-HTML stripping. It masks fenced blocks, indented code blocks and matched variable-length inline code spans while preserving LF, CRLF and standalone CR line boundaries, then restores protected source after transformations. Find similarly tracks and unwraps only its own `<mark>` nodes, leaving the rendered content subtree in place.
+
 ## Markdown processing and security
 
 The render path is:

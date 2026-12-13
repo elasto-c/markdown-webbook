@@ -2571,6 +2571,34 @@ setTimeout(() => {
       ? ok("File.size checked before read") : bad(toastText());
   });
 
+  check("V188-U5", "Find unwraps only its marks and preserves live reader DOM state", () => {
+    W.openMarkdown("# Find state\n\n- [ ] task needle\n\n<details><summary>Disclosure</summary>\n\ninside needle\n\n</details>\n\n| A | B |\n| - | - |\n| needle | value |\n\n<mark class=\"authored-mark\">authored needle</mark>");
+    const content = doc.getElementById("content");
+    const task = content.querySelector("input.task-checkbox");
+    const details = content.querySelector("details");
+    const table = content.querySelector(".table-scroll");
+    const authorMark = content.querySelector("mark.authored-mark");
+    if (!task || !details || !table || !authorMark) return bad("fixture elements missing");
+    W.find.open();
+    W.find.run("needle");
+    task.checked = true;
+    task.dispatchEvent(new window.Event("change", { bubbles: true }));
+    details.open = true;
+    table.scrollLeft = 37;
+    W.find.run("inside");
+    W.find.run("task");
+    W.find.close();
+    const tasks = W.testing.docPrefGet("tasks", {});
+    const preserved = content === doc.getElementById("content") &&
+      task.checked && tasks && tasks["0"] === true && details.open &&
+      table.scrollLeft === 37 && content.querySelector("mark.authored-mark") === authorMark &&
+      content.querySelectorAll("mark.find-hl").length === 0;
+    return preserved ? ok("live nodes, task state, disclosure and table scroll retained")
+      : bad("checked=" + task.checked + " tasks=" + JSON.stringify(tasks) +
+            " details=" + details.open + " scroll=" + table.scrollLeft +
+            " findMarks=" + content.querySelectorAll("mark.find-hl").length);
+  });
+
   /* The exported file boots asynchronously (DOMContentLoaded -> App.boot),
      so the round-trip assertions run on a later tick. */
   setTimeout(() => {
