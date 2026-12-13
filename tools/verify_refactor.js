@@ -2662,7 +2662,10 @@ setTimeout(() => {
     const details = content.querySelector("details");
     const table = content.querySelector(".table-scroll");
     const authorMark = content.querySelector("mark.authored-mark");
-    if (!task || !details || !table || !authorMark) return bad("fixture elements missing");
+    if (!task || !details || !table || !authorMark)
+      return bad("fixture elements missing: task=" + !!task + " details=" + !!details +
+        " table=" + !!table + " authoredMark=" + !!authorMark +
+        " html=" + content.innerHTML.slice(0, 500));
     W.find.open();
     W.find.run("needle");
     task.checked = true;
