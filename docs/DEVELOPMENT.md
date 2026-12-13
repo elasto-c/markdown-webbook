@@ -114,8 +114,8 @@ The CI workflow does not run the optional Playwright smoke test.
 
 ## Package and version conventions
 
-- `package.json` remains version `1.8.7`.
-- `src/js/app/index.js` defines runtime `APP_VERSION` as `1.8.7`.
+- `package.json` is version `1.8.8`.
+- `src/js/app/index.js` defines runtime `APP_VERSION` as `1.8.8`.
 - `build.js` checks package/runtime version agreement.
 - The root package owns `build` and `verify` scripts; there is no `npm test` script.
 - `package-lock.json` is the root npm lockfile.

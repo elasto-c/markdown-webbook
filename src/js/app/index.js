@@ -12,8 +12,10 @@
 (function () {
     "use strict";
 
-    var APP_VERSION = "1.8.7";
+    var APP_VERSION = "1.8.8";
     var LS_PREFIX = "mdwb:";
     var MOBILE_QUERY = "(max-width: 720px)";
     var HEAVY_DOC_CHARS = 200 * 1024; /* show a loading state above this */
+    var MAX_IMPORT_BYTES = 10 * 1024 * 1024; /* 10 MiB hard intake limit */
+    var URL_IMPORT_TIMEOUT_MS = 30000; /* bounded user-initiated fetch */
     var HEADING_SCROLL_OFFSET = 96;
