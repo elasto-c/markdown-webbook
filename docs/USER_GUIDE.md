@@ -11,11 +11,11 @@ This guide explains how to open, read, configure, export and publish Markdown do
 
 ## Importing documents
 
-**Local files.** The file picker and drag-and-drop importer accept `.md`, `.markdown`, `.mdown`, `.mdx` and `.txt` filenames. Text/Markdown MIME types are also accepted. An imported filename and extension are retained so the download label and filename can follow the source document.
+**Local files.** The file picker and drag-and-drop importer accept `.md`, `.markdown`, `.mdown`, `.mdx` and `.txt` filenames. Text/Markdown MIME types are also accepted. An imported filename and extension are retained so the download label and filename can follow the source document. Files larger than **10 MiB** are rejected before the application reads the complete file; the current document remains open.
 
-**Remote Markdown URLs.** The document menu's **Open from url…** action makes an explicit HTTP(S) request to the address entered by the user. URL imports are restricted to `.md`, `.markdown` and `.mdx` paths. This is the application's URL-import network request; it does not run automatically.
+**Remote Markdown URLs.** The document menu's **Open from url…** action makes an explicit HTTP(S) request to the address entered by the user. URL imports are restricted to `.md`, `.markdown` and `.mdx` paths. The response is limited to **10 MiB** while it is being consumed; a larger declared or streamed response is cancelled. Requests time out after 30 seconds. While fetching, use **Cancel import**, the close control, the backdrop or <kbd>Esc</kbd> to cancel and return to the reader. A failed, timed-out or cancelled request leaves the current document unchanged and keeps the URL available for retry. This is the application's URL-import network request; it does not run automatically.
 
-**Clipboard.** **Paste from clipboard** reads text using `navigator.clipboard.readText()`. The call is made directly inside the click/keyboard gesture so the browser's permission prompt can be shown. Unsupported, denied, empty and non-text clipboard cases produce an error message rather than a partial import.
+**Clipboard and pasted text.** **Paste from clipboard** reads text using `navigator.clipboard.readText()`. The call is made directly inside the click/keyboard gesture so the browser's permission prompt can be shown. Clipboard text and dropped/pasted text are limited to **10 MiB of UTF-8 source** before media preparation and rendering. The browser clipboard API returns the text as a complete string, so that route can only check its size after the browser has supplied it; an oversized value is rejected before further processing. Unsupported, denied, empty and non-text clipboard cases produce an error message rather than a partial import.
 
 All import routes pass the source through the remote-media preparation step before it is rendered and persisted. See [Remote media](#remote-media) below.
 

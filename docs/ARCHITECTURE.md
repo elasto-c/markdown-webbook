@@ -79,7 +79,7 @@ markdown-webbook/
 | Persistence | `persistence/storage.js`, `persistence/settings.js` | Use the existing `mdwb:` localStorage namespace; manage per-document overrides and reader settings. |
 | Document state | `documents/source.js` | Restore and persist the current document, retain import provenance, and create safely escaped embedded-document payloads. |
 | Export and publication | `documents/exporter.js`, `documents/publication.js` | Copy/download Markdown and rendered text, generate standalone HTML, and build publishable replicas with authoring controls removed. Publication uses document source and per-document preferences. |
-| Import and metadata | `documents/media-tools.js`, `metadata.js`, `url-import.js` | Apply the shared import-time media policy, edit publication metadata and perform user-initiated remote Markdown imports. These cooperate with the application controller. |
+| Import and metadata | `documents/media-tools.js`, `metadata.js`, `url-import.js` | Apply the shared import-time media policy, edit publication metadata and perform user-initiated bounded/cancellable remote Markdown imports. The controller owns operation identity, provenance and commit eligibility. |
 | Reader interactions | `reader/navigation.js`, `find.js`, `command-palette.js`, `help.js`, `lightbox.js` | Table of contents, scrollspy/progress, search, command execution, shortcut help, and image preview/zoom/pan. |
 | Application orchestration | `application/controller.js` | Own app state, boot sequence, document lifecycle, render/update coordination, settings synchronisation, file import and error presentation. |
 | UI wiring | `ui/ui.js`, `ui/event-bindings.js` | Provide shared transient UI helpers and attach toolbar, document menu, keyboard and drag/drop event handlers to the controller. |
@@ -95,7 +95,7 @@ markdown-webbook/
 5. The event-binding module extends `App` with `App.bindChrome` after the controller object exists. Startup only runs later, from `entry.js`, so the method is present before `App.boot()` executes.
 6. The final entry module installs the error boundary, exposes `window.MDWebbook`, starts the app after the DOM is ready, and closes the IIFE.
 
-The `App` controller is intentionally retained as the orchestration point. The large DOM event-binding method has been moved into its own UI module; this separates UI wiring from document/lifecycle logic without creating a generic event bus or replacing the existing state model.
+The `App` controller is intentionally retained as the orchestration point. Each import receives a monotonically identified operation context containing its origin, filename/extension provenance and cancellation signal where available. The context follows source reading, preparation and rendering; a commit is accepted only if its operation has not been cancelled and no later-started operation has already committed. Large-document deferred renders retain the same context. The controller does not keep shared pending filename state.
 
 ## Markdown processing and security
 

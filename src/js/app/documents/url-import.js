@@ -17,6 +17,9 @@
         open: false,
         busy: false,
         opener: null,
+        activeContext: null,
+        timeoutId: null,
+        draft: "",
         EXTS: ["md", "markdown", "mdx"],
 
         init: function () {
@@ -24,15 +27,16 @@
             OpenUrl.panel = $("openurl-panel");
             OpenUrl.input = $("mfu-url");
             OpenUrl.openBtn = $("openurl-open");
+            OpenUrl.cancelBtn = $("openurl-cancel");
+            OpenUrl.status = $("openurl-status");
             OpenUrl.backdrop.addEventListener("pointerdown", function (e) {
-                if (e.target === OpenUrl.backdrop && !OpenUrl.busy)
-                    OpenUrl.close();
+                if (e.target === OpenUrl.backdrop) OpenUrl.cancel();
             });
             $("openurl-close").addEventListener("click", function () {
-                if (!OpenUrl.busy) OpenUrl.close();
+                OpenUrl.cancel();
             });
-            $("openurl-cancel").addEventListener("click", function () {
-                if (!OpenUrl.busy) OpenUrl.close();
+            OpenUrl.cancelBtn.addEventListener("click", function () {
+                OpenUrl.cancel();
             });
             $("openurl-form").addEventListener("submit", function (e) {
                 e.preventDefault();
@@ -45,85 +49,88 @@
             App.closePopovers();
             OpenUrl.opener = document.activeElement;
             OpenUrl.open = true;
-            OpenUrl.input.value = "";
+            OpenUrl.input.value = OpenUrl.draft || "";
             OpenUrl.setBusy(false);
             OpenUrl.backdrop.hidden = false;
             OpenUrl.input.focus();
         },
 
-        close: function () {
+        dismiss: function (restoreFocus) {
             if (!OpenUrl.open) return;
+            OpenUrl.draft = OpenUrl.input.value;
             OpenUrl.open = false;
             OpenUrl.backdrop.hidden = true;
             OpenUrl.setBusy(false);
-            if (OpenUrl.opener && OpenUrl.opener.focus) {
-                try {
-                    OpenUrl.opener.focus();
-                } catch (e) {}
+            if (restoreFocus !== false && OpenUrl.opener && OpenUrl.opener.focus) {
+                try { OpenUrl.opener.focus(); } catch (e) {}
             }
             OpenUrl.opener = null;
         },
 
-        setBusy: function (on) {
-            OpenUrl.busy = on;
-            OpenUrl.openBtn.classList.toggle("is-loading", on);
-            OpenUrl.openBtn.disabled = on;
+        close: function () {
+            if (OpenUrl.busy) OpenUrl.abortActive("cancelled");
+            OpenUrl.dismiss(true);
+        },
+
+        cancel: function () {
+            if (OpenUrl.busy) {
+                OpenUrl.abortActive("cancelled");
+                UI.toast("Import cancelled");
+            }
+            OpenUrl.dismiss(true);
+        },
+
+        abortActive: function (reason) {
+            var context = OpenUrl.activeContext;
+            if (!context) return;
+            context.abortReason = reason || "cancelled";
+            if (OpenUrl.timeoutId) clearTimeout(OpenUrl.timeoutId);
+            OpenUrl.timeoutId = null;
+            App.cancelImport(context);
+            OpenUrl.activeContext = null;
+            OpenUrl.setBusy(false);
+        },
+
+        setBusy: function (on, status) {
+            OpenUrl.busy = !!on;
+            OpenUrl.openBtn.classList.toggle("is-loading", !!on);
+            OpenUrl.openBtn.disabled = !!on;
             if (on) OpenUrl.openBtn.setAttribute("aria-busy", "true");
             else OpenUrl.openBtn.removeAttribute("aria-busy");
-        },
-
-        /* Validate the address: http(s) only, and — when the path carries a
-           recognisable extension — one of the supported Markdown formats.
-           Extension-less addresses are allowed (servers decide content). */
-        parse: function (raw) {
-            var v = String(raw == null ? "" : raw).trim();
-            if (!v)
-                return {
-                    error: "Enter a url to open a Markdown file from the web",
-                };
-            var u = null;
-            try {
-                u = new URL(v);
-            } catch (e) {
-                u = null;
+            OpenUrl.cancelBtn.textContent = on ? "Cancel import" : "Cancel";
+            if (OpenUrl.status) {
+                OpenUrl.status.textContent = status || "";
+                OpenUrl.status.hidden = !status;
             }
-            if (!u || (u.protocol !== "http:" && u.protocol !== "https:"))
-                return { error: "Enter a valid http(s) url" };
-            var m = /\.([a-z0-9]+)$/i.exec(u.pathname);
-            if (
-                m &&
-                OpenUrl.EXTS.indexOf(m[1].toLowerCase()) === -1
-            )
-                return {
-                    error:
-                        "Unsupported file type (." +
-                        m[1].toLowerCase() +
-                        ") — use .md, .markdown or .mdx",
-                };
-            return { url: u.href };
         },
 
-        /* Derive import provenance from the address: the decoded basename
-           keeps a supported extension, extension-less paths gain ".md". */
+        parse: function (raw) {
+            var value = String(raw == null ? "" : raw).trim();
+            if (!value) return { error: "Enter a url to open a Markdown file from the web" };
+            var url = null;
+            try { url = new URL(value); } catch (e) {}
+            if (!url || (url.protocol !== "http:" && url.protocol !== "https:"))
+                return { error: "Enter a valid http(s) url" };
+            var match = /\.([a-z0-9]+)$/i.exec(url.pathname);
+            if (match && OpenUrl.EXTS.indexOf(match[1].toLowerCase()) === -1)
+                return { error: "Unsupported file type (." + match[1].toLowerCase() + ") — use .md, .markdown or .mdx" };
+            return { url: url.href };
+        },
+
         fileMeta: function (href) {
             var name = null;
             var ext = null;
             try {
-                var u = new URL(href);
-                var raw = (u.pathname.split("/").pop() || "").trim();
+                var url = new URL(href);
+                var raw = (url.pathname.split("/").pop() || "").trim();
                 var base = raw;
-                try {
-                    base = decodeURIComponent(raw);
-                } catch (e) {}
+                try { base = decodeURIComponent(raw); } catch (e) {}
                 if (base) {
-                    var m = /\.([a-z0-9]+)$/i.exec(base);
-                    if (
-                        m &&
-                        OpenUrl.EXTS.indexOf(m[1].toLowerCase()) !== -1
-                    ) {
-                        ext = m[1].toLowerCase();
+                    var match = /\.([a-z0-9]+)$/i.exec(base);
+                    if (match && OpenUrl.EXTS.indexOf(match[1].toLowerCase()) !== -1) {
+                        ext = match[1].toLowerCase();
                         name = base;
-                    } else if (!m) {
+                    } else if (!match) {
                         ext = "md";
                         name = base + ".md";
                     }
@@ -132,98 +139,229 @@
             return { name: name, ext: ext };
         },
 
+        contentLength: function (response) {
+            var raw = response.headers && response.headers.get
+                ? response.headers.get("content-length")
+                : null;
+            if (raw == null || raw === "") return null;
+            var number = Number(raw);
+            return Number.isFinite(number) && number >= 0 ? number : null;
+        },
+
+        readWithXHR: function (url, context) {
+            return new Promise(function (resolve, reject) {
+                var xhr = new XMLHttpRequest();
+                var settled = false;
+                function cleanup() {
+                    if (context.signal) context.signal.removeEventListener("abort", onAbort);
+                    context.cancelRead = null;
+                }
+                function fail(error, abortRequest) {
+                    if (settled) return;
+                    settled = true;
+                    cleanup();
+                    if (abortRequest) {
+                        try { xhr.abort(); } catch (e) {}
+                    }
+                    reject(error);
+                }
+                function onAbort() {
+                    var error = new Error("Import cancelled"); error.name = "AbortError";
+                    fail(error, true);
+                }
+                context.cancelRead = function () { onAbort(); };
+                if (context.signal) {
+                    if (context.signal.aborted) return onAbort();
+                    context.signal.addEventListener("abort", onAbort, { once: true });
+                }
+                xhr.open("GET", url, true);
+                xhr.withCredentials = false;
+                xhr.responseType = "arraybuffer";
+                xhr.timeout = URL_IMPORT_TIMEOUT_MS;
+                xhr.onprogress = function (event) {
+                    if (event.loaded > MAX_IMPORT_BYTES)
+                        fail(new Error("Import exceeds the size limit"), true);
+                };
+                xhr.onreadystatechange = function () {
+                    if (xhr.readyState === 2) {
+                        var raw = xhr.getResponseHeader("Content-Length");
+                        var declared = raw == null ? null : Number(raw);
+                        if (declared != null && Number.isFinite(declared) && declared > MAX_IMPORT_BYTES)
+                            fail(new Error("Import exceeds the size limit"), true);
+                    }
+                };
+                xhr.onload = function () {
+                    if (settled) return;
+                    if (xhr.status < 200 || xhr.status >= 300) {
+                        fail(new Error("Couldn't load the file — the server returned " + xhr.status));
+                        return;
+                    }
+                    var data = xhr.response || new ArrayBuffer(0);
+                    var bytes = data.byteLength || 0;
+                    if (bytes > MAX_IMPORT_BYTES) {
+                        fail(new Error("Import exceeds the size limit"));
+                        return;
+                    }
+                    var text;
+                    try { text = new TextDecoder("utf-8").decode(data); }
+                    catch (error) { fail(new Error("This browser cannot decode the response safely")); return; }
+                    settled = true;
+                    var type = xhr.getResponseHeader("Content-Type") || "";
+                    cleanup();
+                    resolve({ text: text, type: type, bytes: bytes });
+                };
+                xhr.onerror = function () { fail(new Error("Couldn't reach that url — check it and your connection")); };
+                xhr.ontimeout = function () { fail(new Error("The request timed out. Check the address or try again.")); };
+                xhr.onabort = function () {
+                    var error = new Error("Import cancelled"); error.name = "AbortError"; fail(error);
+                };
+                try { xhr.send(); } catch (error) { fail(error); }
+            });
+        },
+
+        readResponseText: function (response, context) {
+            var declared = OpenUrl.contentLength(response);
+            if (declared != null && declared > MAX_IMPORT_BYTES) {
+                try { if (response.body) Promise.resolve(response.body.cancel()).catch(function () {}); } catch (e) {}
+                return Promise.reject(new Error("Import exceeds the size limit"));
+            }
+            if (!response.body || typeof response.body.getReader !== "function")
+                return Promise.reject(new Error("This browser cannot safely stream this response"));
+
+            return new Promise(function (resolve, reject) {
+                var reader = response.body.getReader();
+                var decoder = new TextDecoder("utf-8");
+                var chunks = [];
+                var bytes = 0;
+                var settled = false;
+                function cleanup() {
+                    if (context.signal) context.signal.removeEventListener("abort", onAbort);
+                }
+                function fail(error) {
+                    if (settled) return;
+                    settled = true;
+                    cleanup();
+                    try { Promise.resolve(reader.cancel()).catch(function () {}); } catch (e) {}
+                    reject(error);
+                }
+                function onAbort() {
+                    var error = new Error("Import cancelled");
+                    error.name = "AbortError";
+                    fail(error);
+                }
+                if (context.signal) {
+                    if (context.signal.aborted) return onAbort();
+                    context.signal.addEventListener("abort", onAbort, { once: true });
+                }
+                function pump() {
+                    if (!App.operationCanCommit(context)) return onAbort();
+                    reader.read().then(function (part) {
+                        if (settled) return;
+                        if (part.done) {
+                            settled = true;
+                            chunks.push(decoder.decode());
+                            cleanup();
+                            resolve({ text: chunks.join(""), bytes: bytes, declared: declared });
+                            return;
+                        }
+                        bytes += part.value.byteLength;
+                        if (bytes > MAX_IMPORT_BYTES) {
+                            fail(new Error("Import exceeds the size limit"));
+                            return;
+                        }
+                        chunks.push(decoder.decode(part.value, { stream: true }));
+                        pump();
+                    }, function (error) { fail(error); });
+                }
+                pump();
+            });
+        },
+
         fetch: function () {
             if (!OpenUrl.open || OpenUrl.busy) return;
             var parsed = OpenUrl.parse(OpenUrl.input.value);
-            if (parsed.error) {
-                UI.toast(parsed.error, true);
+            if (parsed.error) { UI.toast(parsed.error, true); return; }
+            if (typeof window.fetch !== "function" && typeof XMLHttpRequest !== "function") {
+                UI.toast("Fetching isn't available in this browser", true);
                 return;
             }
-            var doFetch = window.fetch || null;
-            if (!doFetch) {
-                UI.toast(
-                    "Fetching isn't available in this browser",
-                    true,
-                );
-                return;
-            }
-            OpenUrl.setBusy(true);
-            var fail = function (msg) {
+
+            var context = App.createImportContext("url", OpenUrl.fileMeta(parsed.url));
+            OpenUrl.activeContext = context;
+            OpenUrl.draft = OpenUrl.input.value;
+            OpenUrl.setBusy(true, "Fetching…");
+            OpenUrl.timeoutId = setTimeout(function () {
+                if (OpenUrl.activeContext !== context) return;
+                context.abortReason = "timeout";
+                App.cancelImport(context);
+                OpenUrl.activeContext = null;
+                OpenUrl.timeoutId = null;
+                OpenUrl.setBusy(false, "The request timed out. Check the address or try again.");
+                UI.toast("The request timed out — you can retry", true);
+            }, URL_IMPORT_TIMEOUT_MS);
+
+            var fail = function (error) {
+                if (OpenUrl.activeContext !== context) return;
+                if (OpenUrl.timeoutId) clearTimeout(OpenUrl.timeoutId);
+                OpenUrl.timeoutId = null;
+                OpenUrl.activeContext = null;
+                App.finishImport(context);
                 OpenUrl.setBusy(false);
-                UI.toast(msg, true);
+                if (error && error.name === "AbortError") return;
+                var message = error && error.message ? error.message : "Couldn't reach that url — check it and your connection";
+                if (/size limit/i.test(message)) message = "That file is too large to open (maximum " + App.formatImportLimit() + ")";
+                UI.toast(message, true);
             };
-            var netFail = function () {
-                fail("Couldn't reach that url — check it and your connection");
-            };
-            var p;
-            try {
-                p = doFetch(parsed.url, { credentials: "omit" });
-            } catch (e) {
-                netFail();
-                return;
-            }
-            Promise.resolve(p)
-                .then(function (res) {
-                    if (!res.ok) {
-                        fail(
-                            "Couldn't load the file — the server returned " +
-                                res.status +
-                                (res.statusText
-                                    ? " (" + res.statusText + ")"
-                                    : ""),
-                        );
-                        return null;
+
+            var request;
+            if (typeof window.fetch === "function" &&
+                typeof window.ReadableStream === "function" &&
+                typeof TextDecoder === "function" &&
+                typeof AbortController === "function") {
+                request = Promise.resolve().then(function () {
+                    return window.fetch(parsed.url, { credentials: "omit", signal: context.signal });
+                }).then(function (response) {
+                    if (!response.ok) {
+                        try { if (response.body) Promise.resolve(response.body.cancel()).catch(function () {}); } catch (e) {}
+                        throw new Error("Couldn't load the file — the server returned " + response.status + (response.statusText ? " (" + response.statusText + ")" : ""));
                     }
-                    var type =
-                        res.headers && res.headers.get
-                            ? res.headers.get("content-type") || ""
-                            : "";
-                    return res
-                        .text()
-                        .then(function (text) {
-                            return { text: text, type: type };
-                        });
-                })
-                .then(function (got) {
-                    if (got === null) return; /* already toasted */
-                    var text = String(got.text == null ? "" : got.text);
-                    if (!text.trim()) {
-                        fail("That url returned an empty file");
-                        return;
-                    }
-                    if (
-                        /text\/html/i.test(got.type) &&
-                        /^\s*(<!doctype|<html)/i.test(text)
-                    ) {
-                        fail(
-                            "That url returned an HTML page, not a Markdown file",
-                        );
-                        return;
-                    }
-                    if (text.indexOf("\u0000") !== -1) {
-                        fail("That looks like a binary file, not Markdown");
-                        return;
-                    }
-                    OpenUrl.setBusy(false);
-                    OpenUrl.close();
-                    var meta = OpenUrl.fileMeta(parsed.url);
-                    /* The media pre-render pass (1.8.1) runs before the
-                       render; the dialog stays in its loading state until
-                       it settles so closing still coincides with the
-                       document appearing. prepare() never rejects. */
-                    MediaTools.prepare(text).then(function (prepared) {
-                        OpenUrl.close();
-                        App.pendingFile = meta;
-                        App.loadDocument(prepared, "url");
+                    var type = response.headers && response.headers.get ? response.headers.get("content-type") || "" : "";
+                    return OpenUrl.readResponseText(response, context).then(function (result) {
+                        return { text: result.text, type: type, bytes: result.bytes };
                     });
-                })
-                .catch(function () {
-                    netFail();
                 });
+            } else {
+                /* XHR is the bounded fallback when Fetch response streams or
+                   AbortController are unavailable; onprogress aborts intake at
+                   the same byte ceiling instead of buffering an unbounded body. */
+                request = OpenUrl.readWithXHR(parsed.url, context);
+            }
+
+            Promise.resolve(request).then(function (result) {
+                if (OpenUrl.activeContext !== context || !App.operationCanCommit(context))
+                    throw Object.assign(new Error("Import cancelled"), { name: "AbortError" });
+                var text = String(result.text == null ? "" : result.text);
+                if (!text.trim()) throw new Error("That url returned an empty file");
+                if (/text\/html/i.test(result.type) && /^\s*(<!doctype|<html)/i.test(text))
+                    throw new Error("That url returned an HTML page, not a Markdown file");
+                if (text.indexOf("\u0000") !== -1)
+                    throw new Error("That looks like a binary file, not Markdown");
+                return MediaTools.prepare(text).then(function (prepared) {
+                    if (OpenUrl.activeContext !== context || !App.operationCanCommit(context))
+                        throw Object.assign(new Error("Import cancelled"), { name: "AbortError" });
+                    if (OpenUrl.timeoutId) clearTimeout(OpenUrl.timeoutId);
+                    OpenUrl.timeoutId = null;
+                    OpenUrl.activeContext = null;
+                    OpenUrl.setBusy(false);
+                    OpenUrl.draft = "";
+                    OpenUrl.input.value = "";
+                    OpenUrl.dismiss(true);
+                    App.loadDocument(prepared, "url", context);
+                });
+            }).catch(fail);
         },
 
         state: function () {
-            return { open: OpenUrl.open, busy: OpenUrl.busy };
+            return { open: OpenUrl.open, busy: OpenUrl.busy, activeOperation: OpenUrl.activeContext ? OpenUrl.activeContext.id : null };
         },
     };
-

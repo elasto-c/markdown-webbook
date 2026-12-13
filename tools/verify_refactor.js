@@ -56,6 +56,14 @@ const dom = new JSDOM(html, {
   url: "http://localhost/",
   pretendToBeVisual: true,
   virtualConsole: vc,
+  beforeParse(w) {
+    /* Provide the modern streaming primitives used by the production URL
+       importer; test responses below expose a minimal ReadableStream reader. */
+    if (typeof global.ReadableStream === "function") w.ReadableStream = global.ReadableStream;
+    if (typeof global.AbortController === "function") w.AbortController = global.AbortController;
+    if (typeof global.TextDecoder === "function") w.TextDecoder = global.TextDecoder;
+    if (typeof global.TextEncoder === "function") w.TextEncoder = global.TextEncoder;
+  },
 });
 const { window } = dom;
 const B = "```";
@@ -1475,15 +1483,30 @@ setTimeout(() => {
 
   /* ---------------- v1.8.0: url import, mdx, exclusivity ---------------- */
   const UrlStubs = {
-    md: (text) => ({
-      ok: true, status: 200, statusText: "OK",
-      headers: { get: (k) => (/content-type/i.test(k) ? "text/markdown" : null) },
-      text: () => Promise.resolve(text),
-    }),
+    body: (bytes) => {
+      let sent = false;
+      return { getReader: () => ({
+        read: () => {
+          if (sent) return Promise.resolve({ done: true });
+          sent = true;
+          return Promise.resolve({ done: false, value: bytes });
+        },
+        cancel: () => Promise.resolve(),
+      }) };
+    },
+    md: (text, declaredLength) => {
+      const bytes = new Uint8Array(Buffer.from(text, "utf8"));
+      return {
+        ok: true, status: 200, statusText: "OK",
+        headers: { get: (k) => (/content-type/i.test(k) ? "text/markdown" :
+          /content-length/i.test(k) ? (declaredLength == null ? String(bytes.byteLength) : String(declaredLength)) : null) },
+        body: UrlStubs.body(bytes),
+      };
+    },
     err: (status, statusText) => ({
       ok: false, status, statusText,
       headers: { get: () => null },
-      text: () => Promise.resolve(""),
+      body: UrlStubs.body(new Uint8Array(0)),
     }),
   };
   const curRec = () => {
@@ -1692,7 +1715,7 @@ setTimeout(() => {
       Promise.resolve({
         ok: true, status: 200, statusText: "OK",
         headers: { get: (k) => (/content-type/i.test(k) ? "text/html; charset=utf-8" : null) },
-        text: () => Promise.resolve("<!DOCTYPE html>\n<html><body>hi</body></html>"),
+        body: UrlStubs.body(new Uint8Array(Buffer.from("<!DOCTYPE html>\n<html><body>hi</body></html>", "utf8"))),
       });
     Wl.openUrlDialog.submit("https://example.com/page.md");
     await drain();
@@ -1702,7 +1725,7 @@ setTimeout(() => {
       Promise.resolve({
         ok: true, status: 200, statusText: "OK",
         headers: { get: () => "application/octet-stream" },
-        text: () => Promise.resolve("PK\u0000\u0000binary\u0000stuff"),
+        body: UrlStubs.body(new Uint8Array(Buffer.from("PK\u0000\u0000binary\u0000stuff", "utf8"))),
       });
     Wl.openUrlDialog.submit("https://example.com/blob.md");
     await drain();
@@ -2403,6 +2426,109 @@ setTimeout(() => {
     if (closers !== 5) return bad("closers=" + closers);
     exported = s;
     return ok("len=" + s.length);
+  });
+
+  /* ===================== v1.8.8 U2–U5 regressions ===================== */
+  check("V188-U2", "newer successful import owns source and filename provenance", () => {
+    W.openMarkdown("# seed\n\nseed source");
+    const older = W.imports.begin("imported", { name: "older.md", ext: "md" });
+    const newer = W.imports.begin("url", { name: "winner.mdx", ext: "mdx" });
+    W.imports.load("# Winner\n\nnewer source", "url", newer);
+    W.imports.load("# Older\n\nolder source", "imported", older);
+    const current = W.imports.current();
+    const intact = current && current.source === "# Winner\n\nnewer source" &&
+      current.origin === "url" && current.fileName === "winner.mdx" &&
+      current.fileExt === "mdx" && W.downloadName() === "winner.mdx";
+    return intact ? ok("winner provenance remains attached")
+      : bad(JSON.stringify(current) + " download=" + W.downloadName());
+  });
+
+  checkA("V188-U2-DEFER", "older deferred render cannot overwrite a newer commit", async (Wl) => {
+    Wl.openMarkdown("# Deferred seed");
+    const large = Wl.imports.begin("imported", { name: "large.md", ext: "md" });
+    Wl.imports.load("# Earlier large\n\n" + "x".repeat(210 * 1024), "imported", large);
+    const newer = Wl.imports.begin("pasted", {});
+    Wl.imports.load("# Newer small\n\nwinning content", "pasted", newer);
+    await new Promise((resolve) => setTimeout(resolve, 70));
+    const current = Wl.imports.current();
+    const loadingHidden = doc.getElementById("progress").hidden;
+    return current && current.source === "# Newer small\n\nwinning content" &&
+      current.origin === "pasted" && loadingHidden
+      ? ok("deferred callback remained stale")
+      : bad(JSON.stringify(current) + " loadingHidden=" + loadingHidden);
+  });
+
+  check("V188-U2-CANCEL", "cancelled operation cannot commit or contaminate next import", () => {
+    const before = W.imports.current().source;
+    const cancelled = W.imports.begin("imported", { name: "cancelled.mdx", ext: "mdx" });
+    W.imports.cancel(cancelled);
+    W.imports.load("# Must not appear", "imported", cancelled);
+    const next = W.imports.begin("pasted", {});
+    W.imports.load("# Subsequent\n\nclean", "pasted", next);
+    const current = W.imports.current();
+    return current && current.source.indexOf("# Subsequent") === 0 &&
+      current.fileName == null && current.fileExt == null && before !== current.source
+      ? ok() : bad(JSON.stringify(current));
+  });
+
+  check("V188-U4-POLICY", "input limits and timeout policy are exposed consistently", () => {
+    const limit = W.imports.maxBytes();
+    const timeout = W.imports.timeoutMs();
+    return limit === 10 * 1024 * 1024 && timeout === 30000
+      ? ok("10 MiB / 30 s") : bad("bytes=" + limit + " timeout=" + timeout);
+  });
+
+  checkA("V188-U4-LIMIT", "streamed URL body over limit is rejected and current document retained", async (Wl) => {
+    Wl.openMarkdown("# Limit seed");
+    const before = Wl.imports.current().source;
+    const bytes = new Uint8Array(Wl.imports.maxBytes() + 1);
+    window.fetch = () => Promise.resolve({
+      ok: true, status: 200, statusText: "OK",
+      headers: { get: (k) => /content-type/i.test(k) ? "text/markdown" : /content-length/i.test(k) ? "1" : null },
+      body: UrlStubs.body(bytes),
+    });
+    Wl.openUrlDialog.submit("https://example.test/oversize.md");
+    await drain(40);
+    const current = Wl.imports.current();
+    const state = Wl.openUrlDialog.state();
+    return current && current.source === before && state.open && !state.busy &&
+      /too large/i.test(toastText())
+      ? ok("stream byte count overrides misleading Content-Length")
+      : bad("state=" + JSON.stringify(state) + " current=" + (current && current.source) + " toast=" + toastText());
+  });
+
+  checkA("V188-U4-CANCEL", "active URL import can be cancelled and late response is ignored", async (Wl) => {
+    Wl.openMarkdown("# Cancellation seed");
+    const before = Wl.imports.current().source;
+    let resolveFetch;
+    let signal;
+    window.fetch = (url, options) => {
+      signal = options.signal;
+      return new Promise((resolve) => { resolveFetch = resolve; });
+    };
+    Wl.openUrlDialog.submit("https://example.test/slow.md");
+    await drain(2);
+    const busy = Wl.openUrlDialog.state().busy;
+    doc.getElementById("openurl-cancel").click();
+    const aborted = !!signal && signal.aborted;
+    resolveFetch(UrlStubs.md("# Late response\n\nmust not commit"));
+    await drain(30);
+    const current = Wl.imports.current();
+    Wl.openUrlDialog.open();
+    const retained = doc.getElementById("mfu-url").value === "https://example.test/slow.md";
+    Wl.openUrlDialog.close();
+    return busy && aborted && current && current.source === before && retained
+      ? ok("abort signal, late-result guard and URL retry value")
+      : bad("busy=" + busy + " aborted=" + aborted + " current=" +
+            (current && current.source) + " retained=" + retained);
+  });
+
+  check("V188-U4-LOCAL", "oversized local file is rejected before FileReader", () => {
+    W.openMarkdown("# Local size seed");
+    const before = W.imports.current().source;
+    W.imports.handleFile({ name: "too-large.md", type: "text/markdown", size: W.imports.maxBytes() + 1 });
+    return W.imports.current().source === before && /too large/i.test(toastText())
+      ? ok("File.size checked before read") : bad(toastText());
   });
 
   /* The exported file boots asynchronously (DOMContentLoaded -> App.boot),

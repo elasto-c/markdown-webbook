@@ -8,8 +8,78 @@
     var App = {
         state: "booting", /* booting | empty | loading | reading | error */
         current: null,
-        pendingFile: null,
         persistFailed: false,
+        _operationSequence: 0,
+        _lastCommittedOperationId: 0,
+        _activeOperations: Object.create(null),
+        _loadingOperationId: null,
+        _lastPersistenceWarningAt: 0,
+
+        createImportContext: function (origin, fileMeta) {
+            var meta = fileMeta || {};
+            var controller = typeof AbortController === "function"
+                ? new AbortController()
+                : null;
+            var context = {
+                id: ++App._operationSequence,
+                origin: String(origin || "imported"),
+                sourceName: meta.name || null,
+                sourceExtension: meta.ext || null,
+                startedAt: Date.now(),
+                controller: controller,
+                signal: controller ? controller.signal : null,
+                retired: false,
+            };
+            App._activeOperations[context.id] = context;
+            return context;
+        },
+
+        operationCanCommit: function (context) {
+            return !!context && !context.retired &&
+                !(context.signal && context.signal.aborted) &&
+                context.id > App._lastCommittedOperationId;
+        },
+
+        finishImport: function (context) {
+            if (!context || context.retired) return;
+            context.retired = true;
+            delete App._activeOperations[context.id];
+        },
+
+        cancelImport: function (context) {
+            if (!context || context.retired) return;
+            context.cancelled = true;
+            try { if (context.controller) context.controller.abort(); } catch (e) {}
+            try { if (typeof context.cancelRead === "function") context.cancelRead(); } catch (e) {}
+            if (App._loadingOperationId === context.id) {
+                App._loadingOperationId = null;
+                UI.hideLoading();
+            }
+            App.finishImport(context);
+        },
+
+        utf8ByteLength: function (text, stopAt) {
+            var value = String(text == null ? "" : text);
+            var bytes = 0;
+            for (var i = 0; i < value.length; i++) {
+                var code = value.charCodeAt(i);
+                if (code < 0x80) bytes += 1;
+                else if (code < 0x800) bytes += 2;
+                else if (code >= 0xD800 && code <= 0xDBFF && i + 1 < value.length &&
+                    value.charCodeAt(i + 1) >= 0xDC00 && value.charCodeAt(i + 1) <= 0xDFFF) {
+                    bytes += 4; i++;
+                } else bytes += 3;
+                if (stopAt && bytes > stopAt) return bytes;
+            }
+            return bytes;
+        },
+
+        notifyPersistenceFailure: function () {
+            var now = Date.now();
+            if (now - App._lastPersistenceWarningAt < 3500) return;
+            App._lastPersistenceWarningAt = now;
+            UI.toast("Applied for this session, but couldn't save on this device", true);
+        },
 
         /* True while the focus sits in an editable control — the global
            key layer must never intercept typing (inputs, textareas and
@@ -73,17 +143,17 @@
 
                 var embedded = App.readEmbedded();
                 if (embedded) {
-                    App.loadDocument(embedded, "embedded");
+                    App.loadDocument(embedded, "embedded", App.createImportContext("embedded"));
                 } else if (Source.last && Source.last.source) {
-                    /* Restored docs keep their import provenance so the
-                       extension-aware Download label survives a refresh. */
-                    App.pendingFile = Source.last.fileExt
-                        ? {
-                              name: Source.last.fileName || null,
-                              ext: Source.last.fileExt,
-                          }
-                        : null;
-                    App.loadDocument(Source.last.source, "restored");
+                    /* Restored documents retain their own original filename. */
+                    App.loadDocument(
+                        Source.last.source,
+                        "restored",
+                        App.createImportContext("restored", {
+                            name: Source.last.fileName || null,
+                            ext: Source.last.fileExt || null,
+                        }),
+                    );
                 } else {
                     App.showEmpty();
                 }
@@ -134,7 +204,20 @@
 
         /* -------------------- document lifecycle (R3, R4) ------------------ */
 
-        loadDocument: function (source, origin) {
+        loadDocument: function (source, origin, context) {
+            var ctx = context || App.createImportContext(
+                origin,
+                origin === "reloaded" && App.current
+                    ? { name: App.current.fileName, ext: App.current.fileExt }
+                    : null,
+            );
+            var docOrigin = ctx.origin || origin || "imported";
+            source = String(source == null ? "" : source);
+
+            if (!App.operationCanCommit(ctx)) {
+                App.finishImport(ctx);
+                return false;
+            }
             if (
                 !App._skipConfirm &&
                 App.current &&
@@ -144,43 +227,60 @@
                 var proceed = window.confirm(
                     "Replace the current document? It could not be saved on this device and will be lost.",
                 );
-                if (!proceed) return;
+                if (!proceed) {
+                    App.finishImport(ctx);
+                    return false;
+                }
             }
             App._skipConfirm = false;
 
-            App.persistFailed = false;
-            App.state = "loading";
             App.closePopovers();
             Palette.close();
             Find.invalidate();
 
+            var run = function () {
+                if (!App.operationCanCommit(ctx)) {
+                    if (App._loadingOperationId === ctx.id) {
+                        App._loadingOperationId = null;
+                        UI.hideLoading();
+                    }
+                    App.finishImport(ctx);
+                    return;
+                }
+                App.doLoad(source, docOrigin, ctx);
+            };
+
             if (source.length > HEAVY_DOC_CHARS) {
+                App._loadingOperationId = ctx.id;
                 UI.showLoading();
-                setTimeout(function () {
-                    App.doLoad(source, origin);
-                }, 30);
+                setTimeout(run, 30);
             } else {
-                App.doLoad(source, origin);
+                run();
             }
+            return true;
         },
 
-        doLoad: function (source, origin) {
+        doLoad: function (source, origin, context) {
+            var ctx = context;
+            if (!App.operationCanCommit(ctx)) {
+                App.finishImport(ctx);
+                return false;
+            }
             try {
+                /* Prepare everything off-DOM first. A parser/enhancer failure
+                   must not partially replace the currently committed reader. */
                 var split = Parser.splitFrontmatter(source);
                 var docId = djb2(source);
-                /* Raw HTML handling is a reading setting (Aa popover, R20).
-                   The former per-document doc-menu override was removed —
-                   global setting only. */
                 var strictHtml = Settings.get("rawHtml");
                 var html = Parser.render(split.body, strictHtml);
-
-                App.dom.content.innerHTML = html;
-                /* Pin too-wide tables to their scrollable width now that
-                   the content is live (see Enhancer.settleTables). */
-                Enhancer.settleTables(App.dom.content);
-                var headings = Enhancer.collect(App.dom.content);
+                if (!App.operationCanCommit(ctx)) {
+                    App.finishImport(ctx);
+                    return false;
+                }
+                var fragment = document.createElement("div");
+                fragment.innerHTML = html;
+                var headings = Enhancer.collect(fragment);
                 var meta = App.resolveMeta(split.meta, headings);
-
                 var doc = {
                     source: source,
                     meta: meta,
@@ -189,18 +289,24 @@
                     headings: headings,
                     strictHtml: strictHtml,
                     persisted: origin === "embedded",
-                    /* Import provenance (1.8.0): the original file name and
-                       extension when the document arrived from a file or a
-                       url — null for embedded/restored-without-provenance. */
-                    fileName: App.pendingFile ? App.pendingFile.name : null,
-                    fileExt: App.pendingFile ? App.pendingFile.ext : null,
+                    fileName: ctx.sourceName || null,
+                    fileExt: ctx.sourceExtension || null,
                 };
-                App.pendingFile = null;
-                App.current = doc;
 
+                if (!App.operationCanCommit(ctx)) {
+                    App.finishImport(ctx);
+                    return false;
+                }
+                App.persistFailed = false;
+                App.dom.content.innerHTML = html;
+                App.current = doc;
+                App._lastCommittedOperationId = ctx.id;
+                if (App._loadingOperationId && App._loadingOperationId < ctx.id) {
+                    App._loadingOperationId = null;
+                    UI.hideLoading();
+                }
                 App.applyDoc(doc);
-                /* Persisted task ticks re-apply after every render, so a
-                   strict-HTML toggle or reload never loses them (M1 1.3). */
+                Enhancer.settleTables(App.dom.content);
                 App.applyTaskStates(doc);
 
                 if (doc.origin !== "embedded") {
@@ -214,7 +320,10 @@
                     }
                 }
 
-                UI.hideLoading();
+                if (App._loadingOperationId === ctx.id) {
+                    App._loadingOperationId = null;
+                    UI.hideLoading();
+                }
                 App.state = "reading";
                 App.syncToolbar();
                 App.syncDownloadLabel();
@@ -223,13 +332,21 @@
                     UI.toast('Restored "' + Meta.effectiveMeta().title + '"');
                 else if (origin === "imported" || origin === "pasted")
                     UI.toast('Opened "' + Meta.effectiveMeta().title + '"');
-                /* origin "url" stays silent by design: the dialog closing is
-                   the success signal (1.8.0). The media pass (1.8.6) ran
-                   BEFORE the render — with Strip remote media on, the
-                   stored document is already the stripped source. */
+                App.finishImport(ctx);
+                return true;
             } catch (err) {
-                UI.hideLoading();
-                App.showFatal(err);
+                if (App._loadingOperationId === ctx.id) {
+                    App._loadingOperationId = null;
+                    UI.hideLoading();
+                }
+                App.finishImport(ctx);
+                if (App.current) {
+                    App.state = "reading";
+                    UI.toast("Couldn't open that document", true);
+                } else {
+                    App.showFatal(err);
+                }
+                return false;
             }
         },
 
@@ -428,12 +545,14 @@
                 fail("Pasting isn't available in this browser");
                 return;
             }
+            var context = App.createImportContext("pasted");
             var reading;
             try {
                 /* Still inside the gesture's call stack — the read request
                    reaches the browser before any await can break it. */
                 reading = Promise.resolve(board.readText());
             } catch (e) {
+                App.finishImport(context);
                 fail("Couldn't read the clipboard — copy the text and try again");
                 return;
             }
@@ -441,12 +560,14 @@
                 function (text) {
                     text = text == null ? "" : String(text);
                     if (!text.trim()) {
+                        App.finishImport(context);
                         fail("The clipboard is empty");
                         return;
                     }
-                    App.importPasted(text);
+                    App.importPasted(text, context);
                 },
                 function (err) {
+                    App.finishImport(context);
                     var name = err && err.name ? String(err.name) : "";
                     if (name === "NotFoundError" || name === "DataError") {
                         /* Chromium answers a clipboard that holds no text
@@ -473,10 +594,18 @@
 
         /* Clipboard text confirmed as text: run the media pre-render pass,
            then render. loadDocument's own toast is the success message. */
-        importPasted: function (text) {
-            App.pendingFile = null; /* clipboard content has no file provenance */
+        importPasted: function (text, context) {
+            var ctx = context || App.createImportContext("pasted");
+            text = String(text == null ? "" : text);
+            if (!App.operationCanCommit(ctx)) return App.finishImport(ctx);
+            if (App.utf8ByteLength(text, MAX_IMPORT_BYTES) > MAX_IMPORT_BYTES) {
+                App.finishImport(ctx);
+                UI.toast("That text is too large to open (maximum " + App.formatImportLimit() + ")", true);
+                return;
+            }
             MediaTools.prepare(text).then(function (prepared) {
-                App.loadDocument(prepared, "pasted");
+                if (!App.operationCanCommit(ctx)) return App.finishImport(ctx);
+                App.loadDocument(prepared, "pasted", ctx);
             });
         },
 
@@ -632,56 +761,124 @@
         /* ---------------------------- import (R3) -------------------------- */
 
         handleFile: function (file) {
+            if (!file) return;
             var okName = /\.(md|markdown|mdown|mdx|txt)$/i.test(file.name || "");
             var okType = /^text\/|markdown/i.test(file.type || "");
             if (!okName && !okType) {
-                UI.toast(
-                    "Unsupported file — please open .md, .markdown or .mdx",
-                    true,
-                );
+                UI.toast("Unsupported file — please open .md, .markdown or .mdx", true);
                 return;
             }
-            /* Provenance for the extension-aware Download label + naming:
-               .mdx imports download exactly as they were imported (1.8.0). */
+            if (typeof file.size === "number" && file.size > MAX_IMPORT_BYTES) {
+                UI.toast("That file is too large to open (maximum " + App.formatImportLimit() + ")", true);
+                return;
+            }
             var m = /\.([a-z0-9]+)$/i.exec(file.name || "");
-            App.pendingFile = {
+            var context = App.createImportContext("imported", {
                 name: file.name || null,
                 ext: m ? m[1].toLowerCase() : null,
-            };
-            var read;
-            if (file.text) read = file.text();
-            else {
-                read = new Promise(function (resolve, reject) {
-                    var r = new FileReader();
-                    r.onload = function () {
-                        resolve(String(r.result));
+            });
+            App.readLocalFile(file, context).then(function (text) {
+                if (!App.operationCanCommit(context)) return App.finishImport(context);
+                if (text.indexOf("\u0000") !== -1) {
+                    App.finishImport(context);
+                    UI.toast("That looks like a binary file, not Markdown", true);
+                    return;
+                }
+                MediaTools.prepare(text).then(function (prepared) {
+                    if (!App.operationCanCommit(context)) return App.finishImport(context);
+                    App.loadDocument(prepared, "imported", context);
+                });
+            }).catch(function (err) {
+                App.finishImport(context);
+                if (err && err.name === "AbortError") return;
+                UI.toast("Could not read that file", true);
+            });
+        },
+
+        formatImportLimit: function () {
+            return (MAX_IMPORT_BYTES / (1024 * 1024)) + " MiB";
+        },
+
+        readLocalFile: function (file, context) {
+            if (typeof file.size !== "number" || !Number.isFinite(file.size) || file.size < 0)
+                return Promise.reject(new Error("This file's size could not be verified safely"));
+            if (file.size > MAX_IMPORT_BYTES)
+                return Promise.reject(new Error("File exceeds import limit"));
+            if (file.stream && typeof TextDecoder === "function") {
+                return new Promise(function (resolve, reject) {
+                    var reader;
+                    try { reader = file.stream().getReader(); }
+                    catch (err) { reject(err); return; }
+                    var decoder = new TextDecoder("utf-8");
+                    var chunks = [];
+                    var bytes = 0;
+                    var abort = function () {
+                        try { Promise.resolve(reader.cancel()).catch(function () {}); } catch (e) {}
+                        clean();
+                        var error = new Error("Import cancelled");
+                        error.name = "AbortError";
+                        reject(error);
                     };
-                    r.onerror = function () {
-                        reject(r.error);
-                    };
-                    r.readAsText(file);
+                    context.cancelRead = abort;
+                    if (context.signal) {
+                        if (context.signal.aborted) return abort();
+                        context.signal.addEventListener("abort", abort, { once: true });
+                    }
+                    function clean() {
+                        if (context.signal) context.signal.removeEventListener("abort", abort);
+                        context.cancelRead = null;
+                    }
+                    function pump() {
+                        if (!App.operationCanCommit(context)) { clean(); return abort(); }
+                        reader.read().then(function (part) {
+                            if (part.done) {
+                                chunks.push(decoder.decode());
+                                clean();
+                                resolve(chunks.join(""));
+                                return;
+                            }
+                            bytes += part.value.byteLength;
+                            if (bytes > MAX_IMPORT_BYTES) {
+                                clean();
+                                try { reader.cancel(); } catch (e) {}
+                                reject(new Error("File exceeds import limit"));
+                                return;
+                            }
+                            chunks.push(decoder.decode(part.value, { stream: true }));
+                            pump();
+                        }, function (err) { clean(); reject(err); });
+                    }
+                    pump();
                 });
             }
-            read.then(
-                function (text) {
-                    if (text.indexOf("\u0000") !== -1) {
-                        UI.toast(
-                            "That looks like a binary file, not Markdown",
-                            true,
-                        );
-                        return;
-                    }
-                    /* Media pre-render pass (1.8.1): local files go through
-                       the same strip/embed decision as url and clipboard
-                       imports. prepare() never rejects. */
-                    MediaTools.prepare(text).then(function (prepared) {
-                        App.loadDocument(prepared, "imported");
-                    });
-                },
-                function () {
-                    UI.toast("Could not read that file", true);
-                },
-            );
+            /* FileReader provides an abortable bounded fallback on browsers
+               without Blob streams; File.size was checked before allocation. */
+            return new Promise(function (resolve, reject) {
+                var reader = new FileReader();
+                var abort = function () { try { reader.abort(); } catch (e) {} };
+                context.cancelRead = abort;
+                function clean() {
+                    if (context.signal) context.signal.removeEventListener("abort", abort);
+                    context.cancelRead = null;
+                }
+                if (context.signal) {
+                    if (context.signal.aborted) { abort(); return; }
+                    context.signal.addEventListener("abort", abort, { once: true });
+                }
+                reader.onload = function () {
+                    clean();
+                    resolve(String(reader.result || ""));
+                };
+                reader.onerror = function () {
+                    clean();
+                    reject(reader.error || new Error("File read failed"));
+                };
+                reader.onabort = function () {
+                    clean();
+                    var err = new Error("Import cancelled"); err.name = "AbortError"; reject(err);
+                };
+                reader.readAsText(file);
+            });
         },
 
         /* ------------------------- error boundary (R5) --------------------- */

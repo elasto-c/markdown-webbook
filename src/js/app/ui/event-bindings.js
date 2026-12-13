@@ -319,9 +319,7 @@
                     }
                     if (OpenUrl.open) {
                         e.preventDefault();
-                        /* A fetch in flight owns the dialog — it cannot be
-                           dismissed until the request settles. */
-                        if (!OpenUrl.busy) OpenUrl.close();
+                        OpenUrl.cancel();
                         return;
                     }
                     if (Meta.open) {
@@ -501,9 +499,7 @@
                 if (text && text.trim()) {
                     /* Dragged text rides the same media pass as the
                        clipboard — it carries the same payload (1.8.1). */
-                    MediaTools.prepare(text).then(function (prepared) {
-                        App.loadDocument(prepared, "pasted");
-                    });
+                    App.importPasted(text);
                 }
             });
 

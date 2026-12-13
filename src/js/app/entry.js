@@ -173,7 +173,7 @@
                 OpenUrl.openEditor();
             },
             close: function () {
-                if (!OpenUrl.busy) OpenUrl.close();
+                OpenUrl.cancel();
             },
             /* Harness/test hook: prefill the field and submit in one call. */
             submit: function (url) {
@@ -184,6 +184,37 @@
             state: function () {
                 return OpenUrl.state();
             },
+        },
+        imports: {
+            begin: function (origin, fileMeta) {
+                return App.createImportContext(origin, fileMeta);
+            },
+            load: function (source, origin, context) {
+                return App.loadDocument(source, origin, context);
+            },
+            cancel: function (context) {
+                App.cancelImport(context);
+            },
+            current: function () {
+                if (!App.current) return null;
+                return {
+                    source: App.current.source,
+                    origin: App.current.origin,
+                    fileName: App.current.fileName,
+                    fileExt: App.current.fileExt,
+                    id: App.current.id,
+                };
+            },
+            maxBytes: function () { return MAX_IMPORT_BYTES; },
+            timeoutMs: function () { return URL_IMPORT_TIMEOUT_MS; },
+        },
+        testing: {
+            stripRawHtml: function (md) { return Parser.stripRawHtml(md); },
+            docPrefGet: function (key, fallback) {
+                return App.current ? DocPref.get(App.current.id, key, fallback) : fallback;
+            },
+            settingsPersisted: function () { return !!Settings.lastPersisted; },
+            storageAvailable: function () { return !!Storage.available; },
         },
         downloadName: function () {
             return Exporter.downloadName();
