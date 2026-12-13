@@ -33,7 +33,7 @@ controls:
 | Paste from clipboard | document menu → **Paste from clipboard** or <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> — renders the most recent clipboard text with a success toast; clipboards that hold no text (an image, a file), empty clipboards and denied permission each surface a specific error toast, never a broken render |
 | Table of contents | <kbd>T</kbd> or the contents button — nested headings with scrollspy |
 | Command palette | <kbd>Ctrl</kbd>/<kbd>Cmd</kbd> + <kbd>K</kbd> — jump to headings, run actions |
-| Search the document | <kbd>/</kbd> or <kbd>Ctrl</kbd>+<kbd>F</kbd> — with next/previous match navigation |
+| Search the document | <kbd>/</kbd> or <kbd>Ctrl</kbd>+<kbd>F</kbd> — with next/previous match navigation. Find highlights at most 2,000 matches; a `+` on the count means additional matches exist beyond that limit |
 | Shortcut map | <kbd>?</kbd> — the full keyboard reference |
 | Reading settings | <kbd>Aa</kbd> button — theme (light/dark), typeface (serif/sans), text size, measure (line width), line-height (S/M/L), header accent |
 | Code blocks | per-block **COLLAPSE** (88 px fading window) and **WRAP** toggles, plus line numbers |

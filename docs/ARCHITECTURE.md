@@ -80,7 +80,7 @@ markdown-webbook/
 | Document state | `documents/source.js` | Restore and persist the current document, retain import provenance, and create safely escaped embedded-document payloads. |
 | Export and publication | `documents/exporter.js`, `documents/publication.js` | Copy/download Markdown and rendered text, generate standalone HTML, and build publishable replicas with authoring controls removed. Publication uses document source and per-document preferences. |
 | Import and metadata | `documents/media-tools.js`, `metadata.js`, `url-import.js` | Apply the shared import-time media policy, edit publication metadata and perform user-initiated bounded/cancellable remote Markdown imports. The controller owns operation identity, provenance and commit eligibility. |
-| Reader interactions | `reader/navigation.js`, `find.js`, `command-palette.js`, `help.js`, `lightbox.js` | Table of contents, scrollspy/progress, search, command execution, shortcut help, and image preview/zoom/pan. |
+| Reader interactions | `reader/navigation.js`, `find.js`, `command-palette.js`, `help.js`, `lightbox.js` | Table of contents, scrollspy/progress, non-destructive search with an explicit 2,000-match truncation state, command execution, shortcut help, and image preview/zoom/pan. |
 | Application orchestration | `application/controller.js` | Own app state, boot sequence, document lifecycle, render/update coordination, settings synchronisation, file import and error presentation. |
 | UI wiring | `ui/ui.js`, `ui/event-bindings.js` | Provide context-sensitive single-toast feedback and attach toolbar, empty-state import, table-scroll, document-menu, keyboard and drag/drop handlers to the controller. |
 
