@@ -212,6 +212,49 @@ def main():
               page.evaluate("MDWebbook.imports.current()"))
         page.evaluate("window.confirm = () => true")
 
+        # Clipboard and drop imports share the same preparation and commit
+        # lifecycle. readText must still be invoked synchronously in the click.
+        page.evaluate("""() => {
+            MDWebbook.media.setStrip(false);
+            window.__clipboardCalls = 0;
+            Object.defineProperty(navigator, 'clipboard', {configurable:true, value:{
+                readText() { window.__clipboardCalls++; return Promise.resolve('# Clipboard image\\n\\n![remote](https://media.example.test/clipboard.png)'); }
+            }});
+            document.getElementById('mi-paste').click();
+        }""")
+        page.wait_for_function("() => MDWebbook.imports.current().source.indexOf('# Clipboard image') === 0", timeout=5000)
+        clipboard_state = page.evaluate("""() => ({calls:window.__clipboardCalls,
+            source:MDWebbook.imports.current().source,
+            image:!!document.querySelector('#content img[src="https://media.example.test/clipboard.png"]')})""")
+        check("clipboard-paste-commits-and-keeps-media-by-default",
+              clipboard_state["calls"] == 1 and "clipboard.png" in clipboard_state["source"] and clipboard_state["image"], clipboard_state)
+
+        page.evaluate("""() => {
+            MDWebbook.media.setStrip(true);
+            window.__clipboardCalls = 0;
+            Object.defineProperty(navigator, 'clipboard', {configurable:true, value:{
+                readText() { window.__clipboardCalls++; return Promise.resolve('# Clipboard stripped\\n\\n![remote](https://media.example.test/remove.png)'); }
+            }});
+            document.getElementById('mi-paste').click();
+        }""")
+        page.wait_for_function("() => MDWebbook.imports.current().source.indexOf('# Clipboard stripped') === 0", timeout=5000)
+        clipboard_stripped = page.evaluate("""() => ({source:MDWebbook.imports.current().source,
+            image:!!document.querySelector('#content img')})""")
+        check("clipboard-paste-applies-media-strip-policy",
+              "remove.png" not in clipboard_stripped["source"] and not clipboard_stripped["image"], clipboard_stripped)
+
+        page.evaluate("""() => {
+            const transfer = new DataTransfer();
+            transfer.setData('text/plain', '# Dropped stripped\\n\\n![remote](https://media.example.test/drop-remove.png)');
+            document.dispatchEvent(new DragEvent('drop', {bubbles:true, cancelable:true, dataTransfer:transfer}));
+        }""")
+        page.wait_for_function("() => MDWebbook.imports.current().source.indexOf('# Dropped stripped') === 0", timeout=5000)
+        drop_state = page.evaluate("""() => ({source:MDWebbook.imports.current().source,
+            image:!!document.querySelector('#content img')})""")
+        check("dragged-text-uses-common-media-preparation",
+              "drop-remove.png" not in drop_state["source"] and not drop_state["image"], drop_state)
+        page.evaluate("MDWebbook.media.setStrip(false)")
+
         # U4: cancellation aborts the operation and late completion is ignored.
         before = page.evaluate("MDWebbook.imports.current().source")
         page.evaluate("""() => {
