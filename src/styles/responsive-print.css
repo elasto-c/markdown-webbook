@@ -32,6 +32,11 @@
                 .toast.show {
                     transform: translateX(-50%) translateY(0);
                 }
+                .toast-dismiss {
+                    width: 44px;
+                    height: 44px;
+                    margin: -8px -12px -8px 0;
+                }
                 /* Toolbar sheds everything non-essential into the menu */
                 .desktop-only {
                     display: none !important;

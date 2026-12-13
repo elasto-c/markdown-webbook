@@ -222,6 +222,8 @@
             },
             settingsPersisted: function () { return !!Settings.lastPersisted; },
             storageAvailable: function () { return !!Storage.available; },
+            settleTables: function (root) { Enhancer.settleTables(root || App.dom.content); },
+            updateTableAffordance: function (scroller) { return Enhancer.updateTableAffordance(scroller); },
         },
         downloadName: function () {
             return Exporter.downloadName();

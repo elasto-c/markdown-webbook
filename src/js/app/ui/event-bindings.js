@@ -282,6 +282,22 @@
             document.addEventListener("pointerup", endTableDrag);
             document.addEventListener("pointercancel", endTableDrag);
 
+            /* Keep the static overflow cue synchronized as the reader pans. */
+            App.dom.content.addEventListener("scroll", function (e) {
+                var scroller = e.target;
+                if (scroller && scroller.classList && scroller.classList.contains("table-scroll"))
+                    Enhancer.updateTableAffordance(scroller);
+            }, true);
+
+            /* A late image inside a table can change its intrinsic width. Re-measure
+               only the affected wrapper instead of rescanning the whole document. */
+            App.dom.content.addEventListener("load", function (e) {
+                var image = e.target;
+                if (!image || image.tagName !== "IMG" || !image.closest) return;
+                var wrapper = image.closest(".table-wrapper");
+                if (wrapper) Enhancer.settleTables(wrapper);
+            }, true);
+
             /* Re-settle pinned tables when the reading measure changes. */
             var settleTimer = null;
             window.addEventListener("resize", function () {

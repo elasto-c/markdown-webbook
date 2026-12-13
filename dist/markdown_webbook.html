@@ -1221,6 +1221,38 @@
             .table-scroll::-webkit-scrollbar {
                 display: none;
             }
+            .table-scroll:focus-visible {
+                outline: 2px solid var(--accent-color);
+                outline-offset: -2px;
+            }
+            /* Static edge cues are the baseline for engines without
+               scroll-driven animation timelines. The scroll handler updates
+               data-scroll-edge so the cue disappears at the reached edge. */
+            .table-wrapper.is-pannable::before,
+            .table-wrapper.is-pannable::after {
+                content: "";
+                position: absolute;
+                top: 0;
+                bottom: 0;
+                width: 24px;
+                pointer-events: none;
+                z-index: 2;
+                opacity: 0;
+            }
+            .table-wrapper.is-pannable[data-scroll-edge="start"]::after,
+            .table-wrapper.is-pannable[data-scroll-edge="middle"]::after {
+                right: 0;
+                opacity: 1;
+                background: linear-gradient(to left, rgba(0, 0, 0, 0.18), transparent);
+                border-radius: 0 var(--radius-md) var(--radius-md) 0;
+            }
+            .table-wrapper.is-pannable[data-scroll-edge="middle"]::before,
+            .table-wrapper.is-pannable[data-scroll-edge="end"]::before {
+                left: 0;
+                opacity: 1;
+                background: linear-gradient(to right, rgba(0, 0, 0, 0.18), transparent);
+                border-radius: var(--radius-md) 0 0 var(--radius-md);
+            }
             #content table {
                 border-collapse: collapse;
                 /* Full span when the content fits; a genuinely WIDE table
@@ -4083,17 +4115,31 @@ if(__exports != exports)module.exports = exports;return module.exports}));
             );
         },
 
-        /* Settle pass (1.7.2; shadows gated 1.7.3): Blink lets an
-           unbreakable line paint as ink beyond a width-capped table
-           without growing the box, which would pan a truncated table
-           (stripes and borders stop at the first screen). Once the
-           content is live, pin any too-wide table to its full scrollable
-           width so the box itself spans the pan. The same overflow
-           measurement toggles .is-pannable on the wrapper — the edge
-           shadows render only on tables that really can scroll, since a
-           non-scrollable scroller has an inactive timeline whose
-           animations apply nothing. Pins and classes are recomputed from
-           scratch on every render and on resize. */
+        /* Keep wide-table affordances aligned with actual overflow. Scrollable
+           regions become keyboard targets only while they can pan; a small
+           edge state drives the CSS fallback when scroll timelines are absent. */
+        updateTableAffordance: function (scroller) {
+            if (!scroller || !scroller.parentNode || !scroller.parentNode.classList) return false;
+            var wrapper = scroller.parentNode;
+            var maxScroll = Math.max(0, scroller.scrollWidth - scroller.clientWidth);
+            var pannable = maxScroll > 1;
+            wrapper.classList.toggle("is-pannable", pannable);
+            if (!pannable) {
+                wrapper.removeAttribute("data-scroll-edge");
+                scroller.removeAttribute("tabindex");
+                scroller.removeAttribute("role");
+                scroller.removeAttribute("aria-label");
+                return false;
+            }
+            scroller.setAttribute("tabindex", "0");
+            scroller.setAttribute("role", "group");
+            scroller.setAttribute("aria-label", "Scrollable table");
+            var atStart = scroller.scrollLeft <= 1;
+            var atEnd = scroller.scrollLeft >= maxScroll - 1;
+            wrapper.setAttribute("data-scroll-edge", atStart ? "start" : atEnd ? "end" : "middle");
+            return true;
+        },
+
         settleTables: function (root) {
             Array.prototype.forEach.call(
                 root.querySelectorAll(".table-scroll"),
@@ -4101,15 +4147,9 @@ if(__exports != exports)module.exports = exports;return module.exports}));
                     var table = scroller.querySelector("table");
                     if (!table) return;
                     table.style.minWidth = "";
-                    var pannable =
-                        scroller.scrollWidth > scroller.clientWidth + 1;
-                    if (pannable)
-                        table.style.minWidth = scroller.scrollWidth + "px";
-                    if (scroller.parentNode && scroller.parentNode.classList)
-                        scroller.parentNode.classList.toggle(
-                            "is-pannable",
-                            pannable,
-                        );
+                    var pannable = scroller.scrollWidth > scroller.clientWidth + 1;
+                    if (pannable) table.style.minWidth = scroller.scrollWidth + "px";
+                    Enhancer.updateTableAffordance(scroller);
                 },
             );
         },
@@ -8729,6 +8769,22 @@ if(__exports != exports)module.exports = exports;return module.exports}));
             document.addEventListener("pointerup", endTableDrag);
             document.addEventListener("pointercancel", endTableDrag);
 
+            /* Keep the static overflow cue synchronized as the reader pans. */
+            App.dom.content.addEventListener("scroll", function (e) {
+                var scroller = e.target;
+                if (scroller && scroller.classList && scroller.classList.contains("table-scroll"))
+                    Enhancer.updateTableAffordance(scroller);
+            }, true);
+
+            /* A late image inside a table can change its intrinsic width. Re-measure
+               only the affected wrapper instead of rescanning the whole document. */
+            App.dom.content.addEventListener("load", function (e) {
+                var image = e.target;
+                if (!image || image.tagName !== "IMG" || !image.closest) return;
+                var wrapper = image.closest(".table-wrapper");
+                if (wrapper) Enhancer.settleTables(wrapper);
+            }, true);
+
             /* Re-settle pinned tables when the reading measure changes. */
             var settleTimer = null;
             window.addEventListener("resize", function () {
@@ -9196,6 +9252,8 @@ if(__exports != exports)module.exports = exports;return module.exports}));
             },
             settingsPersisted: function () { return !!Settings.lastPersisted; },
             storageAvailable: function () { return !!Storage.available; },
+            settleTables: function (root) { Enhancer.settleTables(root || App.dom.content); },
+            updateTableAffordance: function (scroller) { return Enhancer.updateTableAffordance(scroller); },
         },
         downloadName: function () {
             return Exporter.downloadName();

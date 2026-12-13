@@ -130,17 +130,31 @@
             );
         },
 
-        /* Settle pass (1.7.2; shadows gated 1.7.3): Blink lets an
-           unbreakable line paint as ink beyond a width-capped table
-           without growing the box, which would pan a truncated table
-           (stripes and borders stop at the first screen). Once the
-           content is live, pin any too-wide table to its full scrollable
-           width so the box itself spans the pan. The same overflow
-           measurement toggles .is-pannable on the wrapper — the edge
-           shadows render only on tables that really can scroll, since a
-           non-scrollable scroller has an inactive timeline whose
-           animations apply nothing. Pins and classes are recomputed from
-           scratch on every render and on resize. */
+        /* Keep wide-table affordances aligned with actual overflow. Scrollable
+           regions become keyboard targets only while they can pan; a small
+           edge state drives the CSS fallback when scroll timelines are absent. */
+        updateTableAffordance: function (scroller) {
+            if (!scroller || !scroller.parentNode || !scroller.parentNode.classList) return false;
+            var wrapper = scroller.parentNode;
+            var maxScroll = Math.max(0, scroller.scrollWidth - scroller.clientWidth);
+            var pannable = maxScroll > 1;
+            wrapper.classList.toggle("is-pannable", pannable);
+            if (!pannable) {
+                wrapper.removeAttribute("data-scroll-edge");
+                scroller.removeAttribute("tabindex");
+                scroller.removeAttribute("role");
+                scroller.removeAttribute("aria-label");
+                return false;
+            }
+            scroller.setAttribute("tabindex", "0");
+            scroller.setAttribute("role", "group");
+            scroller.setAttribute("aria-label", "Scrollable table");
+            var atStart = scroller.scrollLeft <= 1;
+            var atEnd = scroller.scrollLeft >= maxScroll - 1;
+            wrapper.setAttribute("data-scroll-edge", atStart ? "start" : atEnd ? "end" : "middle");
+            return true;
+        },
+
         settleTables: function (root) {
             Array.prototype.forEach.call(
                 root.querySelectorAll(".table-scroll"),
@@ -148,15 +162,9 @@
                     var table = scroller.querySelector("table");
                     if (!table) return;
                     table.style.minWidth = "";
-                    var pannable =
-                        scroller.scrollWidth > scroller.clientWidth + 1;
-                    if (pannable)
-                        table.style.minWidth = scroller.scrollWidth + "px";
-                    if (scroller.parentNode && scroller.parentNode.classList)
-                        scroller.parentNode.classList.toggle(
-                            "is-pannable",
-                            pannable,
-                        );
+                    var pannable = scroller.scrollWidth > scroller.clientWidth + 1;
+                    if (pannable) table.style.minWidth = scroller.scrollWidth + "px";
+                    Enhancer.updateTableAffordance(scroller);
                 },
             );
         },

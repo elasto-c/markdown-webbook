@@ -373,6 +373,38 @@
             .table-scroll::-webkit-scrollbar {
                 display: none;
             }
+            .table-scroll:focus-visible {
+                outline: 2px solid var(--accent-color);
+                outline-offset: -2px;
+            }
+            /* Static edge cues are the baseline for engines without
+               scroll-driven animation timelines. The scroll handler updates
+               data-scroll-edge so the cue disappears at the reached edge. */
+            .table-wrapper.is-pannable::before,
+            .table-wrapper.is-pannable::after {
+                content: "";
+                position: absolute;
+                top: 0;
+                bottom: 0;
+                width: 24px;
+                pointer-events: none;
+                z-index: 2;
+                opacity: 0;
+            }
+            .table-wrapper.is-pannable[data-scroll-edge="start"]::after,
+            .table-wrapper.is-pannable[data-scroll-edge="middle"]::after {
+                right: 0;
+                opacity: 1;
+                background: linear-gradient(to left, rgba(0, 0, 0, 0.18), transparent);
+                border-radius: 0 var(--radius-md) var(--radius-md) 0;
+            }
+            .table-wrapper.is-pannable[data-scroll-edge="middle"]::before,
+            .table-wrapper.is-pannable[data-scroll-edge="end"]::before {
+                left: 0;
+                opacity: 1;
+                background: linear-gradient(to right, rgba(0, 0, 0, 0.18), transparent);
+                border-radius: var(--radius-md) 0 0 var(--radius-md);
+            }
             #content table {
                 border-collapse: collapse;
                 /* Full span when the content fits; a genuinely WIDE table
