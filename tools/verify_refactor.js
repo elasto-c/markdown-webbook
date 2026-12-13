@@ -1511,8 +1511,12 @@ setTimeout(() => {
     const raw = window.localStorage.getItem("mdwb:current");
     try { return JSON.parse(raw) || {}; } catch (e) { return {}; }
   };
+  /* Read the live-region message, not the surrounding toast controls or
+     layout whitespace. X5 adds a separate dismissal button to the same
+     single-toast surface. */
   const toastText = () =>
-    window.document.getElementById("toast").textContent;
+    (window.document.getElementById("toast-message") ||
+      window.document.getElementById("toast")).textContent.trim();
 
   check("U09", "url dialog: meta-panel shell, label-less left field, spinner", () => {
     /* Placement: directly beneath Open Markdown file… in the doc menu. */
@@ -1760,6 +1764,9 @@ setTimeout(() => {
     let declinedState = null;
     let declined = false;
     let completed = false;
+    let committed = null;
+    let stored = null;
+    let sourceWarningCleared = false;
     try {
       window.confirm = () => false;
       window.fetch = () => Promise.resolve(UrlStubs.md("# URL replacement\n\nretry this document"));
@@ -1774,8 +1781,13 @@ setTimeout(() => {
       window.confirm = () => true;
       Wl.openUrlDialog.submit(url);
       await drain(30);
+      committed = Wl.imports.current();
+      stored = JSON.parse(window.localStorage.getItem("mdwb:current") || "null");
+      sourceWarningCleared = !Wl.testing.toastState().persistent &&
+        !/couldn't save on this device/i.test(toastText());
       completed = !Wl.openUrlDialog.state().open &&
-        Wl.imports.current().source === "# URL replacement\n\nretry this document";
+        committed && committed.source === "# URL replacement\n\nretry this document" &&
+        stored && stored.source === committed.source && sourceWarningCleared;
     } finally {
       window.confirm = originalConfirm;
     }
@@ -1783,7 +1795,9 @@ setTimeout(() => {
       ? ok("declining replacement retains the URL; confirming retries and commits")
       : bad("declined=" + declined + " completed=" + completed +
             " state=" + JSON.stringify(declinedState) +
-            " source=" + Wl.imports.current().source);
+            " source=" + Wl.imports.current().source +
+            " durable=" + !!(stored && stored.source === (committed && committed.source)) +
+            " warningCleared=" + sourceWarningCleared);
   });
 
   /* ------- v1.8.1: paste from clipboard + remote media pipeline ------- */
@@ -2589,6 +2603,11 @@ setTimeout(() => {
         if (!current || current.source !== recoverySource || !stored || stored.source !== recoverySource) {
           throw new Error("Could not restore a durable document fixture after U3 storage-failure test");
         }
+        /* The warning was raised by deliberately failing storage writes in
+           this test. Dismiss that synthetic alert during fixture teardown so
+           later clipboard/import checks start with a neutral notification
+           surface and can assert their own outcome. */
+        if (W.testing.toastState().persistent) W.testing.toastDismiss();
       } finally {
         window.confirm = savedConfirm;
       }

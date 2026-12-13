@@ -56,6 +56,8 @@ tables/code relax their on-screen constraints so nothing is clipped.
 
 Settings and per-document preferences persist per browser under the `mdwb:*` `localStorage` namespace. When a browser blocks storage or a write fails, applicable changes can still take effect for the current session; Markdown Webbook reports that the change could not be saved for a later session. The reader remains usable without durable preference storage.
 
+**Feedback.** Short confirmations disappear after a brief interval. Recoverable errors stay visible longer. Important storage warnings remain until dismissed with the **Dismiss notification** button; they do not move keyboard focus when they appear.
+
 ## Publishing workflow
 
 The Document menu (the file icon in the toolbar) carries the publishing

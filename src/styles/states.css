@@ -232,17 +232,26 @@
                 bottom: calc(var(--space-6) + env(safe-area-inset-bottom));
                 left: 50%;
                 transform: translateX(-50%) translateY(10px);
+                display: flex;
+                align-items: center;
+                gap: var(--space-2);
                 background: var(--text-color);
                 color: var(--bg-color);
                 padding: 8px var(--space-4);
                 border-radius: var(--radius-md);
                 font-size: 0.8rem;
+                line-height: 1.45;
                 opacity: 0;
                 pointer-events: none;
-                transition: all 0.2s ease;
+                transition: opacity 0.2s ease, transform 0.2s ease;
                 z-index: var(--z-toast);
                 box-shadow: var(--shadow-1);
+                width: max-content;
                 max-width: min(90vw, 480px);
+            }
+            .toast-message {
+                min-width: 0;
+                overflow-wrap: anywhere;
             }
             .toast.show {
                 opacity: 1;
@@ -251,6 +260,40 @@
             .toast.is-error {
                 background: var(--danger);
                 color: #fff;
+            }
+            .toast-dismiss {
+                flex: 0 0 auto;
+                width: 32px;
+                height: 32px;
+                margin: -4px -8px -4px 0;
+                padding: 0;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                border: 0;
+                border-radius: var(--radius-sm);
+                background: transparent;
+                color: inherit;
+                cursor: pointer;
+                pointer-events: auto;
+            }
+            .toast-dismiss[hidden] {
+                display: none;
+            }
+            .toast-dismiss:hover {
+                background: rgba(255, 255, 255, 0.14);
+            }
+            .toast-dismiss:focus-visible {
+                outline: 2px solid currentColor;
+                outline-offset: 1px;
+            }
+            .toast-dismiss svg {
+                width: 16px;
+                height: 16px;
+                fill: none;
+                stroke: currentColor;
+                stroke-width: 2;
+                stroke-linecap: round;
             }
 
             /* --- Image lightbox (M5 Proposal A; layout reworked 1.8.6,

@@ -14,6 +14,11 @@
         _activeOperations: Object.create(null),
         _loadingOperationId: null,
         _lastPersistenceWarningAt: 0,
+        /* Tracks only the persistent warning that describes the current
+           document source failing to save. A later successful document save
+           makes that warning obsolete; preference-write warnings remain
+           independent and must not be dismissed by this path. */
+        _documentPersistenceWarningMessage: null,
 
         createImportContext: function (origin, fileMeta) {
             var meta = fileMeta || {};
@@ -77,14 +82,38 @@
         notifyPersistenceFailure: function (message) {
             var now = Date.now();
             var toast = $("toast");
-            /* Deduplicate only while the persistence warning itself is still
-               visible. A time-only throttle can suppress a later warning
-               after an intervening success toast has replaced the first one. */
+            var nextMessage = message || "Applied for this session, but couldn't save on this device";
+            var visibleMessage = $("toast-message");
+            /* Deduplicate the same warning while it is still visible, not
+               every persistence warning indiscriminately. A failed document
+               save and a failed preference write are distinct outcomes; the
+               latter must not be swallowed by the former. */
             if (now - App._lastPersistenceWarningAt < 3500 && toast &&
                 toast.classList.contains("show") &&
-                /couldn't save on this device/i.test(toast.textContent)) return;
+                toast.classList.contains("is-persistent") && visibleMessage &&
+                visibleMessage.textContent === nextMessage) return;
             App._lastPersistenceWarningAt = now;
-            UI.toast(message || "Applied for this session, but couldn't save on this device", true);
+            UI.toast(nextMessage, true, {
+                persistent: true,
+                assertive: true,
+            });
+        },
+
+        clearDocumentPersistenceWarning: function () {
+            var previous = App._documentPersistenceWarningMessage;
+            App._documentPersistenceWarningMessage = null;
+            if (!previous) return false;
+
+            var toast = $("toast");
+            var message = $("toast-message");
+            /* Do not clear an unrelated preference warning that may have
+               superseded the document warning in the single-toast surface. */
+            if (!toast || !toast.classList.contains("show") ||
+                !toast.classList.contains("is-persistent") || !message ||
+                message.textContent !== previous) return false;
+
+            UI.dismissToast();
+            return true;
         },
 
         /* True while the focus sits in an editable control — the global
@@ -324,9 +353,15 @@
                         /* Do not let the ordinary "Opened…" confirmation below
                            overwrite this warning. A document that is only present
                            in memory is not durably saved. */
-                        App.notifyPersistenceFailure(
-                            "Couldn't save on this device — a refresh may lose this document",
-                        );
+                        App._documentPersistenceWarningMessage =
+                            "Couldn't save on this device — a refresh may lose this document";
+                        App.notifyPersistenceFailure(App._documentPersistenceWarningMessage);
+                    } else {
+                        /* A successfully committed and persisted replacement
+                           resolves any earlier warning about losing the prior
+                           in-memory-only source. Leave unrelated preference
+                           persistence warnings untouched. */
+                        App.clearDocumentPersistenceWarning();
                     }
                 }
 

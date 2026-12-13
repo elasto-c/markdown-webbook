@@ -2156,17 +2156,26 @@
                 bottom: calc(var(--space-6) + env(safe-area-inset-bottom));
                 left: 50%;
                 transform: translateX(-50%) translateY(10px);
+                display: flex;
+                align-items: center;
+                gap: var(--space-2);
                 background: var(--text-color);
                 color: var(--bg-color);
                 padding: 8px var(--space-4);
                 border-radius: var(--radius-md);
                 font-size: 0.8rem;
+                line-height: 1.45;
                 opacity: 0;
                 pointer-events: none;
-                transition: all 0.2s ease;
+                transition: opacity 0.2s ease, transform 0.2s ease;
                 z-index: var(--z-toast);
                 box-shadow: var(--shadow-1);
+                width: max-content;
                 max-width: min(90vw, 480px);
+            }
+            .toast-message {
+                min-width: 0;
+                overflow-wrap: anywhere;
             }
             .toast.show {
                 opacity: 1;
@@ -2175,6 +2184,40 @@
             .toast.is-error {
                 background: var(--danger);
                 color: #fff;
+            }
+            .toast-dismiss {
+                flex: 0 0 auto;
+                width: 32px;
+                height: 32px;
+                margin: -4px -8px -4px 0;
+                padding: 0;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                border: 0;
+                border-radius: var(--radius-sm);
+                background: transparent;
+                color: inherit;
+                cursor: pointer;
+                pointer-events: auto;
+            }
+            .toast-dismiss[hidden] {
+                display: none;
+            }
+            .toast-dismiss:hover {
+                background: rgba(255, 255, 255, 0.14);
+            }
+            .toast-dismiss:focus-visible {
+                outline: 2px solid currentColor;
+                outline-offset: 1px;
+            }
+            .toast-dismiss svg {
+                width: 16px;
+                height: 16px;
+                fill: none;
+                stroke: currentColor;
+                stroke-width: 2;
+                stroke-linecap: round;
             }
 
             /* --- Image lightbox (M5 Proposal A; layout reworked 1.8.6,
@@ -2359,6 +2402,11 @@
                 }
                 .toast.show {
                     transform: translateX(-50%) translateY(0);
+                }
+                .toast-dismiss {
+                    width: 44px;
+                    height: 44px;
+                    margin: -8px -12px -8px 0;
                 }
                 /* Toolbar sheds everything non-essential into the menu */
                 .desktop-only {
@@ -2976,7 +3024,12 @@
             <span id="footer-title" hidden></span><span id="footer-sep" hidden> · </span>Markdown Webbook
         </footer>
 
-        <div id="toast" class="toast" role="status" aria-live="polite"></div>
+        <div id="toast" class="toast" role="status" aria-live="polite" aria-atomic="true">
+            <span id="toast-message" class="toast-message"></span>
+            <button id="toast-dismiss" class="toast-dismiss" type="button" aria-label="Dismiss notification" title="Dismiss notification" hidden>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"></path></svg>
+            </button>
+        </div>
 
         <div id="lightbox" class="lightbox" role="dialog" aria-modal="true" aria-label="Image preview" hidden>
             <button id="lightbox-close" class="lightbox-btn" aria-label="Close image preview" title="Close (Esc)">
@@ -7563,15 +7616,76 @@ if(__exports != exports)module.exports = exports;return module.exports}));
     /* =============================== UI (R5, R7) =========================== */
 
     var UI = {
-        toast: function (msg, isError) {
+        _toastTimer: null,
+        _toastPriority: 0,
+        _toastDuration: null,
+        _toastDismissBound: false,
+
+        toast: function (msg, isError, options) {
             var t = $("toast");
-            t.textContent = msg;
-            t.classList.toggle("is-error", !!isError);
-            t.classList.add("show");
+            if (!t) return false;
+            var message = $("toast-message") || t;
+            var dismiss = $("toast-dismiss");
+            var opts = options || {};
+            var persistent = !!opts.persistent;
+            var priority = persistent ? 2 : isError ? 1 : 0;
+
+            /* An unrelated routine confirmation must not erase an important
+               action-required warning. A new warning or error may supersede it. */
+            if (t.classList.contains("show") && UI._toastPriority === 2 && priority === 0)
+                return false;
+
             clearTimeout(UI._toastTimer);
-            UI._toastTimer = setTimeout(function () {
-                t.classList.remove("show");
-            }, 2200);
+            UI._toastTimer = null;
+            var assertive = !!opts.assertive;
+            /* Configure the live region before changing its text. This gives
+               assistive technology the correct announcement priority for the
+               incoming message rather than changing semantics afterwards. */
+            t.setAttribute("role", assertive ? "alert" : "status");
+            t.setAttribute("aria-live", assertive ? "assertive" : "polite");
+            t.setAttribute("aria-atomic", "true");
+            message.textContent = String(msg == null ? "" : msg);
+            t.classList.toggle("is-error", !!isError);
+            t.classList.toggle("is-persistent", persistent);
+            t.classList.add("show");
+            UI._toastPriority = priority;
+
+            if (dismiss) {
+                dismiss.hidden = !persistent;
+                if (!UI._toastDismissBound) {
+                    dismiss.addEventListener("click", UI.dismissToast);
+                    UI._toastDismissBound = true;
+                }
+            }
+
+            if (!persistent) {
+                var duration = Number(opts.duration);
+                if (!Number.isFinite(duration) || duration < 0)
+                    duration = isError ? 5200 : 2200;
+                UI._toastDuration = duration;
+                UI._toastTimer = setTimeout(UI.dismissToast, duration);
+            } else {
+                UI._toastDuration = null;
+            }
+            return true;
+        },
+
+        dismissToast: function () {
+            clearTimeout(UI._toastTimer);
+            UI._toastTimer = null;
+            UI._toastDuration = null;
+            var t = $("toast");
+            if (t) {
+                t.classList.remove("show", "is-persistent");
+                t.classList.remove("is-error");
+                t.setAttribute("role", "status");
+                t.setAttribute("aria-live", "polite");
+            }
+            var message = $("toast-message");
+            if (message) message.textContent = "";
+            var dismiss = $("toast-dismiss");
+            if (dismiss) dismiss.hidden = true;
+            UI._toastPriority = 0;
         },
 
         showLoading: function () {
@@ -7607,6 +7721,11 @@ if(__exports != exports)module.exports = exports;return module.exports}));
         _activeOperations: Object.create(null),
         _loadingOperationId: null,
         _lastPersistenceWarningAt: 0,
+        /* Tracks only the persistent warning that describes the current
+           document source failing to save. A later successful document save
+           makes that warning obsolete; preference-write warnings remain
+           independent and must not be dismissed by this path. */
+        _documentPersistenceWarningMessage: null,
 
         createImportContext: function (origin, fileMeta) {
             var meta = fileMeta || {};
@@ -7670,14 +7789,38 @@ if(__exports != exports)module.exports = exports;return module.exports}));
         notifyPersistenceFailure: function (message) {
             var now = Date.now();
             var toast = $("toast");
-            /* Deduplicate only while the persistence warning itself is still
-               visible. A time-only throttle can suppress a later warning
-               after an intervening success toast has replaced the first one. */
+            var nextMessage = message || "Applied for this session, but couldn't save on this device";
+            var visibleMessage = $("toast-message");
+            /* Deduplicate the same warning while it is still visible, not
+               every persistence warning indiscriminately. A failed document
+               save and a failed preference write are distinct outcomes; the
+               latter must not be swallowed by the former. */
             if (now - App._lastPersistenceWarningAt < 3500 && toast &&
                 toast.classList.contains("show") &&
-                /couldn't save on this device/i.test(toast.textContent)) return;
+                toast.classList.contains("is-persistent") && visibleMessage &&
+                visibleMessage.textContent === nextMessage) return;
             App._lastPersistenceWarningAt = now;
-            UI.toast(message || "Applied for this session, but couldn't save on this device", true);
+            UI.toast(nextMessage, true, {
+                persistent: true,
+                assertive: true,
+            });
+        },
+
+        clearDocumentPersistenceWarning: function () {
+            var previous = App._documentPersistenceWarningMessage;
+            App._documentPersistenceWarningMessage = null;
+            if (!previous) return false;
+
+            var toast = $("toast");
+            var message = $("toast-message");
+            /* Do not clear an unrelated preference warning that may have
+               superseded the document warning in the single-toast surface. */
+            if (!toast || !toast.classList.contains("show") ||
+                !toast.classList.contains("is-persistent") || !message ||
+                message.textContent !== previous) return false;
+
+            UI.dismissToast();
+            return true;
         },
 
         /* True while the focus sits in an editable control — the global
@@ -7917,9 +8060,15 @@ if(__exports != exports)module.exports = exports;return module.exports}));
                         /* Do not let the ordinary "Opened…" confirmation below
                            overwrite this warning. A document that is only present
                            in memory is not durably saved. */
-                        App.notifyPersistenceFailure(
-                            "Couldn't save on this device — a refresh may lose this document",
-                        );
+                        App._documentPersistenceWarningMessage =
+                            "Couldn't save on this device — a refresh may lose this document";
+                        App.notifyPersistenceFailure(App._documentPersistenceWarningMessage);
+                    } else {
+                        /* A successfully committed and persisted replacement
+                           resolves any earlier warning about losing the prior
+                           in-memory-only source. Leave unrelated preference
+                           persistence warnings untouched. */
+                        App.clearDocumentPersistenceWarning();
                     }
                 }
 
@@ -9292,6 +9441,24 @@ if(__exports != exports)module.exports = exports;return module.exports}));
             storageAvailable: function () { return !!Storage.available; },
             settleTables: function (root) { Enhancer.settleTables(root || App.dom.content); },
             updateTableAffordance: function (scroller) { return Enhancer.updateTableAffordance(scroller); },
+            toast: function (message, isError, options) { return UI.toast(message, isError, options); },
+            toastDismiss: function () { UI.dismissToast(); },
+            persistenceWarning: function () { App.notifyPersistenceFailure(); },
+            toastState: function () {
+                var toast = $("toast");
+                var dismiss = $("toast-dismiss");
+                return {
+                    visible: !!toast && toast.classList.contains("show"),
+                    error: !!toast && toast.classList.contains("is-error"),
+                    persistent: !!toast && toast.classList.contains("is-persistent"),
+                    dismissVisible: !!dismiss && !dismiss.hidden,
+                    role: toast ? toast.getAttribute("role") : null,
+                    live: toast ? toast.getAttribute("aria-live") : null,
+                    message: $("toast-message") ? $("toast-message").textContent : toast ? toast.textContent : "",
+                    duration: UI._toastDuration,
+                    timerActive: UI._toastTimer !== null,
+                };
+            },
         },
         downloadName: function () {
             return Exporter.downloadName();

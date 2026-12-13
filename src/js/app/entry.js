@@ -224,6 +224,24 @@
             storageAvailable: function () { return !!Storage.available; },
             settleTables: function (root) { Enhancer.settleTables(root || App.dom.content); },
             updateTableAffordance: function (scroller) { return Enhancer.updateTableAffordance(scroller); },
+            toast: function (message, isError, options) { return UI.toast(message, isError, options); },
+            toastDismiss: function () { UI.dismissToast(); },
+            persistenceWarning: function () { App.notifyPersistenceFailure(); },
+            toastState: function () {
+                var toast = $("toast");
+                var dismiss = $("toast-dismiss");
+                return {
+                    visible: !!toast && toast.classList.contains("show"),
+                    error: !!toast && toast.classList.contains("is-error"),
+                    persistent: !!toast && toast.classList.contains("is-persistent"),
+                    dismissVisible: !!dismiss && !dismiss.hidden,
+                    role: toast ? toast.getAttribute("role") : null,
+                    live: toast ? toast.getAttribute("aria-live") : null,
+                    message: $("toast-message") ? $("toast-message").textContent : toast ? toast.textContent : "",
+                    duration: UI._toastDuration,
+                    timerActive: UI._toastTimer !== null,
+                };
+            },
         },
         downloadName: function () {
             return Exporter.downloadName();
