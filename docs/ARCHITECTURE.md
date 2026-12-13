@@ -82,7 +82,7 @@ markdown-webbook/
 | Import and metadata | `documents/media-tools.js`, `metadata.js`, `url-import.js` | Apply the shared import-time media policy, edit publication metadata and perform user-initiated bounded/cancellable remote Markdown imports. The controller owns operation identity, provenance and commit eligibility. |
 | Reader interactions | `reader/navigation.js`, `find.js`, `command-palette.js`, `help.js`, `lightbox.js` | Table of contents, scrollspy/progress, search, command execution, shortcut help, and image preview/zoom/pan. |
 | Application orchestration | `application/controller.js` | Own app state, boot sequence, document lifecycle, render/update coordination, settings synchronisation, file import and error presentation. |
-| UI wiring | `ui/ui.js`, `ui/event-bindings.js` | Provide shared transient UI helpers and attach toolbar, document menu, keyboard and drag/drop event handlers to the controller. |
+| UI wiring | `ui/ui.js`, `ui/event-bindings.js` | Provide context-sensitive single-toast feedback and attach toolbar, empty-state import, table-scroll, document-menu, keyboard and drag/drop handlers to the controller. |
 
 ### Composition order
 
@@ -97,7 +97,7 @@ markdown-webbook/
 
 The `App` controller is intentionally retained as the orchestration point. Each import receives a monotonically identified operation context containing its origin, filename/extension provenance and cancellation signal where available. The context follows source reading, preparation and rendering; a commit is accepted only if its operation has not been cancelled and no later-started operation has already committed. Large-document deferred renders retain the same context. The controller does not keep shared pending filename state.
 
-The large DOM event-binding method has been moved into its own UI module; this separates UI wiring from document/lifecycle logic without creating a generic event bus or replacing the existing state model. `MarkdownSource` is a narrow scanner shared by media stripping and strict raw-HTML stripping. It masks fenced blocks, indented code blocks and matched variable-length inline code spans while preserving LF, CRLF and standalone CR line boundaries, then restores protected source after transformations. Find similarly tracks and unwraps only its own `<mark>` nodes, leaving the rendered content subtree in place.
+The large DOM event-binding method has been moved into its own UI module; this separates UI wiring from document/lifecycle logic without creating a generic event bus or replacing the existing state model. `MarkdownSource` is a narrow scanner shared by media stripping and strict raw-HTML stripping. It masks fenced blocks, indented code blocks and matched variable-length inline code spans while preserving LF, CRLF and standalone CR line boundaries, then restores protected source after transformations. Find similarly tracks and unwraps only its own `<mark>` nodes, leaving the rendered content subtree in place. Wide-table enhancement records real overflow on the scroll wrapper, makes only pannable regions keyboard-focusable, and updates a small start/middle/end state used by CSS edge cues when scroll-driven timelines are unavailable. `UI.toast()` retains the single-toast model: routine confirmations are brief, recoverable errors last longer, and action-required persistence warnings can remain until dismissed without stealing focus.
 
 ## Markdown processing and security
 

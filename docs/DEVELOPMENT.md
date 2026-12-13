@@ -116,8 +116,8 @@ The CI workflow does not run the optional Playwright smoke test.
 
 ## Package and version conventions
 
-- `package.json` is version `1.8.8`.
-- `src/js/app/index.js` defines runtime `APP_VERSION` as `1.8.8`.
+- `package.json` is version `1.8.9`.
+- `src/js/app/index.js` defines runtime `APP_VERSION` as `1.8.9`.
 - `build.js` checks package/runtime version agreement.
 - The root package owns `build` and `verify` scripts; there is no `npm test` script.
 - `package-lock.json` is the root npm lockfile.
@@ -133,7 +133,7 @@ Run the focused CommonMark source-transformation fixtures:
 node tools/verify_v188_source.js
 ```
 
-The fixture file is `tools/fixtures/v188-source-processing.json`; 27 assertions compare exact transformed input/output, including preservation of code examples and reference definitions across LF, CRLF and standalone CR line endings.
+The fixture file is `tools/fixtures/v188-source-processing.json`; 27 assertions compare exact transformed input/output, including preservation of code examples and reference definitions across LF, CRLF and standalone CR line endings. The script and fixture retain their v1.8.8 names because that is when this regression corpus was introduced; its current output label explicitly identifies it as part of the v1.8.9 regression suite.
 
 A small repeatable CPU benchmark is also included:
 
@@ -184,3 +184,17 @@ In the latest implementation-environment run, `node tools/verify_v188_source.js`
 The second GitHub Actions log reported 181 passes and 11 failures in the 192-check jsdom harness. Inspection showed that the failed-persistence test left an unsaved source in the shared jsdom application; later import and reader tests then encountered the intentional unsaved-document confirmation guard, while the harness did not provide a confirm response. The fixture now restores and verifies a durable `mdwb:current` document in `finally`, and a dedicated asynchronous test covers declining and retrying a URL import. That adds one regression case beyond the 192 checks recorded in the supplied run, so the next full-suite run will report 193 checks. The source-save warning also cannot be overwritten by the normal open-success toast. The full jsdom suite could not be rerun in the implementation environment: Node.js 22.16.0 is below jsdom 30.1.0's declared engine range, and network restrictions prevented installing compatible dependencies. The harness engine guard remains unchanged. Run `npm ci` and `npm run verify` under Node.js 24 (as CI does) for full-suite confirmation; the locally blocked command is not a passing result.
 
 The U3 failed-storage regression deliberately leaves a current-session-only document while exercising the unsaved-document confirmation guard. Its `finally` cleanup restores the storage method and commits a known durable fixture, verifying both the live source and `mdwb:current` payload before later tests proceed. This prevents URL, clipboard, deferred-load and Find tests from inheriting an unsaved state or depending on jsdom's unimplemented native confirmation behaviour. A separate URL recovery regression explicitly tests both declining and accepting replacement of an unsaved document.
+
+
+## v1.8.9 reader-interaction checks
+
+The v1.8.9 refinement adds an empty-state clipboard/URL entry point, keyboard and assistive-technology affordances for wide tables, an explicit Find truncation state, and differentiated toast lifetimes. The existing v1.8.8 URL cancellation/timeout/import-ownership implementation is retained and its visible Cancel, Escape, close and retry interactions are checked by the v1.8.9 browser smoke suite. The matching Find benchmark is `tools/benchmark_v189_browser.py`; it measures the built v1.8.9 artifact at the same 100 KB, 500 KB and 1 MB sizes as the v1.8.8 baseline benchmark.
+
+Run the release-specific jsdom regressions with the root verification command (`npm run verify`); it includes `tools/verify_v189_ui.js` after the preserved v1.8.8 source and application suites. For actual browser interactions, run:
+
+```bash
+python tools/smoke_v189.py
+python tools/benchmark_v189_browser.py
+```
+
+The browser suite uses the exact `dist/markdown_webbook.html` artifact. It attempts direct `file://` navigation first and reports a managed-browser fallback separately when local-file navigation is blocked. The fallback must not be reported as proof of direct `file://` compatibility. It checks the empty-state entry actions, URL cancellation and retry state, overflow affordances and keyboard scrolling, Find truncation at the 2,000-match boundary, and context-sensitive toast dismissal/announcement state, in addition to the existing U1–U5 scenarios.
