@@ -2472,11 +2472,12 @@ setTimeout(() => {
   });
 
   check("V188-U3", "failed preference writes remain session-applied and are not reported saved", () => {
-    const storage = window.localStorage;
-    const descriptor = Object.getOwnPropertyDescriptor(storage, "setItem");
-    const original = storage.setItem;
+    const storageProto = window.Storage && window.Storage.prototype;
+    const descriptor = storageProto && Object.getOwnPropertyDescriptor(storageProto, "setItem");
+    if (!storageProto || !descriptor || typeof descriptor.value !== "function")
+      return bad("Storage.prototype.setItem could not be instrumented");
     try {
-      Object.defineProperty(storage, "setItem", { configurable: true, value: function () {
+      Object.defineProperty(storageProto, "setItem", { configurable: true, writable: true, value: function () {
         const err = new window.DOMException("quota exceeded", "QuotaExceededError");
         throw err;
       } });
@@ -2506,8 +2507,7 @@ setTimeout(() => {
               " meta=" + JSON.stringify(metaSession) + " pub=" + [pubResult, pubSession] +
               " toast=" + toastText());
     } finally {
-      if (descriptor) Object.defineProperty(storage, "setItem", descriptor);
-      else { try { delete storage.setItem; } catch (e) { storage.setItem = original; } }
+      Object.defineProperty(storageProto, "setItem", descriptor);
     }
   });
 

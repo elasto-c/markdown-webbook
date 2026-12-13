@@ -199,6 +199,9 @@
             cancel: function (context) {
                 App.cancelImport(context);
             },
+            handleFile: function (file) {
+                App.handleFile(file);
+            },
             current: function () {
                 if (!App.current) return null;
                 return {
