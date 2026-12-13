@@ -80,7 +80,7 @@ Run the root verification script:
 npm run verify
 ```
 
-The harness is `tools/verify_refactor.js`. It executes the built standalone HTML under jsdom using the real vendored `marked`, real DOMPurify and the assembled application. It exercises Markdown parsing, sanitisation, application integration, preferences, persistence, navigation, search, command palette, imports, clipboard handling, media stripping, exports, publication, lightbox interaction and security/containment guarantees.
+The harness is `tools/verify_refactor.js`. It executes the built standalone HTML under jsdom using the real vendored `marked`, real DOMPurify and the assembled application. It exercises Markdown parsing, sanitisation, application integration, preferences, persistence, navigation, search, command palette, imports, clipboard handling, media stripping, exports, publication, lightbox interaction and security/containment guarantees. v1.8.8 adds focused assertions for CommonMark code-context protection, reference and balanced image destinations, operation commit ownership, session-only preference fallback, and non-destructive Find cleanup.
 
 The supplied v1.8.7 baseline recorded 182 jsdom checks. The refactored result should be reported using the actual output of `npm run verify`; do not remove or weaken assertions to preserve a historical count.
 
@@ -94,7 +94,7 @@ python -m playwright install chromium
 python tools/smoke_v187.py
 ```
 
-The latest baseline browser smoke script is `tools/smoke_v187.py`. It drives real browser interactions and checks the recent document-menu, import, clipboard, media, publication, metadata and lightbox behaviour. Historical `smoke_v171.py` through `smoke_v186.py` scripts are retained as baseline tooling.
+The v1.8.7 baseline smoke script remains `tools/smoke_v187.py`. The v1.8.8 targeted script is `tools/smoke_v188.py`; it covers media request suppression and pass-through, import cancellation/size handling, persistence denial and non-destructive Find interactions. Historical `smoke_v171.py` through `smoke_v187.py` scripts are retained as baseline tooling.
 
 Report separately whether this optional browser suite was run, passed, or could not run because Python Playwright or its Chromium browser was unavailable.
 
@@ -120,3 +120,63 @@ The CI workflow does not run the optional Playwright smoke test.
 - The root package owns `build` and `verify` scripts; there is no `npm test` script.
 - `package-lock.json` is the root npm lockfile.
 - Do not add dependencies for source concatenation or browser runtime functionality.
+
+## v1.8.8 intake and source-transform checks
+
+The v1.8.8 hard intake ceiling is **10 MiB of source bytes**. Local `File.size` is checked before reading, local streams and URL response streams count bytes as they are consumed, and clipboard/drop text is checked as UTF-8 after the browser or drag event has supplied the string. URL requests have a 30-second timeout. The timeout and size policy are intentionally separate from the existing large-document loading-feedback threshold.
+
+Run the focused CommonMark source-transformation fixtures:
+
+```bash
+node tools/verify_v188_source.js
+```
+
+The fixture file is `tools/fixtures/v188-source-processing.json`; 27 assertions compare exact transformed input/output, including preservation of code examples and reference definitions across LF, CRLF and standalone CR line endings.
+
+A small repeatable CPU benchmark is also included:
+
+```bash
+node tools/benchmark_v188.js
+```
+
+On the implementation environment (Node.js 22.16.0), the measured median times were:
+
+| Source bytes | Scanner mask/unmask | Media-strip pass | `marked.parse` |
+|---:|---:|---:|---:|
+| 102,400 | 7.2 ms | 12.7 ms | 12.4 ms |
+| 512,000 | 24.5 ms | 50.8 ms | 42.7 ms |
+| 1,048,576 | 56.8 ms | 94.3 ms | 87.3 ms |
+| 5,242,880 | 257.6 ms | 511.3 ms | 485.4 ms |
+| 10,485,760 | 453.0 ms | 877.0 ms | 1,006.2 ms |
+
+These are three-run medians after one warmup, using a mixed Markdown corpus with Unicode prose, headings, a table, inline/reference links, inline and fenced code, and media syntax. They measure Node CPU time for the named stages only; they exclude sanitisation, enhancement, DOM construction, browser memory and main-thread scheduling. They provide an implementation-environment reference for the source stages at the selected ceiling. At exactly 10 MiB, scanner, media-strip and Markdown-parse stages together take about 2.34 seconds in this Node run; DOMPurify, enhancement, insertion and browser memory are additional costs. The measurements do not prove that 10 MiB is responsive on every target device, so the ceiling should be revisited if real-device profiling indicates unacceptable delays.
+
+The v1.8.8 browser-targeted smoke script is:
+
+```bash
+python tools/smoke_v188.py
+```
+
+It first attempts to open the committed artifact through `file://`. If browser policy blocks that navigation, it falls back to loading the exact artifact HTML through Playwright `set_content` with an in-memory `localStorage` adapter. Media and URL-import network behaviour is stubbed/controlled by the harness. A fallback run exercises the built application in Chromium but does not certify direct `file://` operation. A successful run requires Playwright and its Chromium executable to be installed; a missing browser is an unavailable test, not a pass.
+
+For browser-side Find measurements on documents with many short text nodes and nested inline formatting, run:
+
+```bash
+python tools/benchmark_v188_browser.py
+```
+
+A Chromium 144 run on the implementation environment (headless Linux) measured the median of the middle two of four repeated `MDWebbook.find.run("needle")` calls after rendering each document:
+
+| Source bytes | Median Find query + prior-mark cleanup | Matches (2,000 cap) | Find marks remaining after close |
+|---:|---:|---:|---:|
+| 102,410 | 18.55 ms | 2,000 | 0 |
+| 512,050 | 15.15 ms | 2,000 | 0 |
+| 1,048,600 | 16.35 ms | 2,000 | 0 |
+
+The input repeats paragraphs containing bold and linked text, producing many separate text nodes. These measurements include the current DOM scan, cleanup of the previous query's marks and insertion of the next query's marks; document parsing/rendering is not included. The existing 2,000-match limit is reached at each size. The environment blocks `file://` navigation with a managed Chromium policy, so these results use the exact distribution HTML loaded through Playwright `set_content` with an in-memory `localStorage` adapter. They are useful for relative regression checks, not a substitute for performance testing from a normal browser profile or on lower-powered devices.
+
+### v1.8.8 implementation validation note
+
+In the implementation environment, `node tools/verify_v188_source.js` passed all 27 exact source-transformation fixtures. The targeted Chromium 144 smoke run passed 17 checks with no failures and one skipped condition: the managed browser policy rejected direct `file://` navigation (`ERR_BLOCKED_BY_ADMINISTRATOR`), so the same built artifact was exercised through Playwright `set_content` with in-memory storage. That fallback is not evidence that direct `file://` works in this managed browser profile.
+
+The full jsdom verification harness did not run: the available Node.js was 22.16.0, below the declared engine range, and the environment could not install a compatible jsdom dependency set. The harness's engine guard was left unchanged. Run `npm install` and `npm run verify` under Node.js 24 (as CI does) to complete that suite; the blocked command is not a passing result.
