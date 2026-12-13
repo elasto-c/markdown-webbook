@@ -249,6 +249,37 @@ def main():
         page.wait_for_function("() => MDWebbook.imports.current() && MDWebbook.imports.current().source === '# Retry successful' && !MDWebbook.openUrlDialog.state().open", timeout=8000)
         check("U4-timeout-retry-preserves-url", retained_url == "https://import.example.test/timeout.md" and page.evaluate("MDWebbook.imports.current().source") == "# Retry successful", retained_url)
 
+        # Fetch implementations vary their low-level wording; users should get
+        # one actionable message and the dialog must remain retryable.
+        page.evaluate("""() => {
+            window.fetch = () => Promise.reject(new TypeError('Failed to fetch'));
+            MDWebbook.openUrlDialog.submit('https://import.example.test/offline.md');
+        }""")
+        page.wait_for_function("() => /couldn't reach that url/i.test(document.getElementById('toast').textContent)", timeout=5000)
+        network_state = page.evaluate("({state:MDWebbook.openUrlDialog.state(), toast:document.getElementById('toast').textContent})")
+        check("U4-network-errors-are-actionable-and-retryable", network_state["state"]["open"] and not network_state["state"]["busy"] and "check it and your connection" in network_state["toast"].lower(), network_state)
+
+        # Reject HTML and binary payloads without replacing the current document.
+        guarded_before = page.evaluate("MDWebbook.imports.current().source")
+        page.evaluate("""() => {
+            window.fetch = () => Promise.resolve({ok:true, status:200, statusText:'OK',
+                headers:{get:(k)=>/content-type/i.test(k)?'text/html; charset=utf-8':null},
+                body:new ReadableStream({start(c) { c.enqueue(new TextEncoder().encode('<!doctype html><html><body>Not Markdown</body></html>')); c.close(); }})});
+            MDWebbook.openUrlDialog.submit('https://import.example.test/page.md');
+        }""")
+        page.wait_for_function("() => /html page, not a markdown file/i.test(document.getElementById('toast').textContent)", timeout=5000)
+        html_guarded = page.evaluate("MDWebbook.imports.current().source") == guarded_before
+        page.evaluate("""() => {
+            window.fetch = () => Promise.resolve({ok:true, status:200, statusText:'OK',
+                headers:{get:(k)=>/content-type/i.test(k)?'application/octet-stream':null},
+                body:new ReadableStream({start(c) { c.enqueue(new Uint8Array([80,75,0,0,66,73,78])); c.close(); }})});
+            MDWebbook.openUrlDialog.submit('https://import.example.test/blob.md');
+        }""")
+        page.wait_for_function("() => /binary file, not markdown/i.test(document.getElementById('toast').textContent)", timeout=5000)
+        binary_guarded = page.evaluate("MDWebbook.imports.current().source") == guarded_before
+        check("U4-HTML-and-binary-responses-do-not-commit", html_guarded and binary_guarded, {"html":html_guarded,"binary":binary_guarded})
+        page.evaluate("MDWebbook.openUrlDialog.close()")
+
         # U5: Find mark cleanup retains live nodes and task/disclosure/table state.
         page.set_viewport_size({"width": 480, "height": 900})
         page.evaluate("""() => {

@@ -309,6 +309,13 @@
                 OpenUrl.setBusy(false);
                 if (error && error.name === "AbortError") return;
                 var message = error && error.message ? error.message : "Couldn't reach that url — check it and your connection";
+                /* Fetch implementations use different low-level network error
+                   strings (Chromium: Failed to fetch; Safari: Load failed;
+                   Firefox: NetworkError). Keep those details out of the UI and
+                   provide one actionable, browser-independent message. */
+                if (/failed to fetch|fetch failed|load failed|networkerror|network request failed/i.test(message)) {
+                    message = "Couldn't reach that url — check it and your connection";
+                }
                 if (/size limit/i.test(message)) message = "That file is too large to open (maximum " + App.formatImportLimit() + ")";
                 UI.toast(message, true);
             };
@@ -318,9 +325,20 @@
                 typeof window.ReadableStream === "function" &&
                 typeof TextDecoder === "function" &&
                 typeof AbortController === "function") {
-                request = Promise.resolve().then(function () {
-                    return window.fetch(parsed.url, { credentials: "omit", signal: context.signal });
-                }).then(function (response) {
+                /* Start the request in the initiating user action rather than
+                   deferring the call to a microtask. This makes ownership and
+                   cancellation observable immediately, and still normalises a
+                   synchronous fetch throw into the same rejection path. */
+                var fetchPromise;
+                try {
+                    fetchPromise = window.fetch(parsed.url, {
+                        credentials: "omit",
+                        signal: context.signal,
+                    });
+                } catch (fetchError) {
+                    fetchPromise = Promise.reject(fetchError);
+                }
+                request = Promise.resolve(fetchPromise).then(function (response) {
                     if (!response.ok) {
                         try { if (response.body) Promise.resolve(response.body.cancel()).catch(function () {}); } catch (e) {}
                         throw new Error("Couldn't load the file — the server returned " + response.status + (response.statusText ? " (" + response.statusText + ")" : ""));
