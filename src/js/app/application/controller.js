@@ -112,6 +112,8 @@
                 btnToc: $("btn-toc"),
                 btnDocs: $("btn-docs"),
                 btnOpenEmpty: $("btn-open-empty"),
+                btnPasteEmpty: $("btn-paste-empty"),
+                btnUrlEmpty: $("btn-url-empty"),
                 fileInput: $("file-input"),
                 btnSearch: $("btn-search"),
                 btnAa: $("btn-aa"),

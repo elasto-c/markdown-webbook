@@ -6,7 +6,7 @@ This guide explains how to open, read, configure, export and publish Markdown do
 
 1. Obtain `dist/markdown_webbook.html` from the project repository, or build it from source using the instructions in [Development](DEVELOPMENT.md).
 2. Open the HTML file in a modern browser. It can be opened directly from disk with `file://`; a web server is not required.
-3. Import a Markdown document using the document menu, the file-open shortcut, drag and drop, URL import or clipboard paste.
+3. From the empty state, choose **Open a Markdown file**, **Paste from clipboard** or **Open from URL**; drag and drop remains available anywhere on the page. The same import routes also remain in the document menu and keyboard shortcuts.
 4. Use the reader controls and document menu to navigate, adjust the reading experience, and export or publish the document.
 
 ## Importing documents

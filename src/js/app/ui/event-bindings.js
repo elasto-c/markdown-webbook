@@ -12,6 +12,13 @@
             App.dom.btnOpenEmpty.addEventListener("click", function () {
                 App.dom.fileInput.click();
             });
+            App.dom.btnPasteEmpty.addEventListener("click", function () {
+                /* Keep readText() inside this direct user-gesture call stack. */
+                App.pasteFromClipboard();
+            });
+            App.dom.btnUrlEmpty.addEventListener("click", function () {
+                OpenUrl.openEditor();
+            });
 
             App.dom.fileInput.addEventListener(
                 "change",

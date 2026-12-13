@@ -2034,6 +2034,35 @@
             .btn-primary:active {
                 transform: scale(0.98);
             }
+            .empty-secondary-actions {
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                flex-wrap: wrap;
+                gap: var(--space-2);
+                margin-top: var(--space-2);
+            }
+            .empty-secondary-action {
+                min-height: 44px;
+                padding: 8px var(--space-3);
+                border: 1px solid var(--border-soft);
+                border-radius: var(--radius-md);
+                background: transparent;
+                color: var(--secondary-text);
+                font: inherit;
+                font-size: 0.85rem;
+                cursor: pointer;
+                transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+            }
+            .empty-secondary-action:hover {
+                background: var(--btn-hover);
+                border-color: var(--border-color);
+                color: var(--text-color);
+            }
+            .empty-secondary-action:focus-visible {
+                outline: 2px solid var(--accent-color);
+                outline-offset: 2px;
+            }
             .link-btn {
                 background: none;
                 border: none;
@@ -2274,6 +2303,13 @@
                 }
                 .container {
                     padding: var(--space-4) var(--space-4) var(--space-12);
+                }
+                .empty-secondary-actions {
+                    gap: var(--space-1);
+                }
+                .empty-secondary-action {
+                    padding-left: var(--space-2);
+                    padding-right: var(--space-2);
                 }
                 .toc-sidebar {
                     width: 100%;
@@ -2877,6 +2913,14 @@
                 <button id="btn-open-empty" type="button" class="btn-primary">
                     Open a Markdown file
                 </button>
+                <div class="empty-secondary-actions" role="group" aria-label="Other ways to open a document">
+                    <button id="btn-paste-empty" type="button" class="empty-secondary-action">
+                        Paste from clipboard
+                    </button>
+                    <button id="btn-url-empty" type="button" class="empty-secondary-action">
+                        Open from URL
+                    </button>
+                </div>
                 <p class="empty-hint">
                     Everything stays on this device — no server, no upload, no
                     account.
@@ -7583,6 +7627,8 @@ if(__exports != exports)module.exports = exports;return module.exports}));
                 btnToc: $("btn-toc"),
                 btnDocs: $("btn-docs"),
                 btnOpenEmpty: $("btn-open-empty"),
+                btnPasteEmpty: $("btn-paste-empty"),
+                btnUrlEmpty: $("btn-url-empty"),
                 fileInput: $("file-input"),
                 btnSearch: $("btn-search"),
                 btnAa: $("btn-aa"),
@@ -8412,6 +8458,13 @@ if(__exports != exports)module.exports = exports;return module.exports}));
             App.dom.btnDocs.addEventListener("click", App.toggleDocs);
             App.dom.btnOpenEmpty.addEventListener("click", function () {
                 App.dom.fileInput.click();
+            });
+            App.dom.btnPasteEmpty.addEventListener("click", function () {
+                /* Keep readText() inside this direct user-gesture call stack. */
+                App.pasteFromClipboard();
+            });
+            App.dom.btnUrlEmpty.addEventListener("click", function () {
+                OpenUrl.openEditor();
             });
 
             App.dom.fileInput.addEventListener(

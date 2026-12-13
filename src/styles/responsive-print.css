@@ -8,6 +8,13 @@
                 .container {
                     padding: var(--space-4) var(--space-4) var(--space-12);
                 }
+                .empty-secondary-actions {
+                    gap: var(--space-1);
+                }
+                .empty-secondary-action {
+                    padding-left: var(--space-2);
+                    padding-right: var(--space-2);
+                }
                 .toc-sidebar {
                     width: 100%;
                     max-width: 100%;
