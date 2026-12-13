@@ -43,7 +43,10 @@
             },
             set: function (k, v) {
                 var ok = Settings.set(k, v);
-                if (ok) App.syncSettingsUi();
+                if (ok) {
+                    App.syncSettingsUi();
+                    if (!Settings.lastPersisted) App.notifyPersistenceFailure();
+                }
                 return ok;
             },
             all: function () {
@@ -149,9 +152,10 @@
             },
             setIncludeMenu: function (v) {
                 if (!App.current) return false;
-                DocPref.set(App.current.id, "pubMenu", !!v);
+                var saved = DocPref.set(App.current.id, "pubMenu", !!v);
                 App.syncPubMenuUi();
-                return true;
+                if (!saved) App.notifyPersistenceFailure();
+                return saved;
             },
         },
         metaDialog: {
@@ -234,8 +238,9 @@
                 return MediaTools.stripEnabled;
             },
             setStrip: function (v) {
-                MediaTools.setStrip(!!v);
+                var saved = MediaTools.setStrip(!!v);
                 App.syncStripUi();
+                if (!saved) App.notifyPersistenceFailure();
                 return MediaTools.stripEnabled;
             },
             state: function () {

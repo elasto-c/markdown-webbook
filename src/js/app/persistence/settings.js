@@ -57,7 +57,7 @@
             )
                 return false;
             Settings.data[key] = value;
-            Settings.persist();
+            Settings.lastPersisted = Settings.persist();
             Settings.apply(key);
             return true;
         },
@@ -75,10 +75,11 @@
         },
 
         persist: function () {
-            Storage.setJSON("settings", Settings.data);
+            var settingsSaved = Storage.setJSON("settings", Settings.data);
             /* The pre-paint script reads the resolved theme to avoid a
-               flash; keep it in sync with the preference. */
-            Storage.setJSON("theme", Settings.resolvedTheme());
+               flash; both records must succeed before persistence is reported. */
+            var themeSaved = Storage.setJSON("theme", Settings.resolvedTheme());
+            return settingsSaved && themeSaved;
         },
 
         apply: function (key) {

@@ -491,9 +491,10 @@
         togglePubMenu: function () {
             if (!App.current) return;
             var next = !Publication.includeMenu(App.current.id);
-            DocPref.set(App.current.id, "pubMenu", next);
+            var saved = DocPref.set(App.current.id, "pubMenu", next);
             App.syncPubMenuUi();
-            UI.toast(
+            if (!saved) App.notifyPersistenceFailure();
+            else UI.toast(
                 next
                     ? "Publication will include the document menu"
                     : "Publication will be the document only",
@@ -515,9 +516,10 @@
         },
 
         toggleStripMedia: function () {
-            MediaTools.setStrip(!MediaTools.stripEnabled);
+            var saved = MediaTools.setStrip(!MediaTools.stripEnabled);
             App.syncStripUi();
-            UI.toast(
+            if (!saved) App.notifyPersistenceFailure();
+            else UI.toast(
                 MediaTools.stripEnabled
                     ? "Remote media will be stripped when importing"
                     : "Remote media will be kept when importing",

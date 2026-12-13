@@ -140,13 +140,16 @@
                     .trim()
                     .slice(0, 300);
             });
-            DocPref.set(App.current.id, "meta", out);
+            var saved = DocPref.set(App.current.id, "meta", out);
+            /* DocPref keeps a failed write in session memory, so the current
+               document reflects the edit without claiming it is durable. */
+            App.applyTitle(Meta.effectiveMeta().title);
+            if (!saved) {
+                App.notifyPersistenceFailure();
+                return;
+            }
             Meta.close();
             UI.toast("Metadata saved");
-            /* Every surface that names the document follows the captured
-               title immediately: toolbar, footer, browser tab — and this
-               form's own placeholder the next time it opens. */
-            App.applyTitle(Meta.effectiveMeta().title);
         },
 
         close: function () {

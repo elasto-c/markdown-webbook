@@ -4486,8 +4486,16 @@ if(__exports != exports)module.exports = exports;return module.exports}));
        so they survive across sessions and also work for embedded books. */
 
     var DocPref = {
+        /* Failed writes remain available for this session only. This keeps
+           task ticks and publication/metadata choices coherent in memory
+           without changing the persisted mdwb: payload or key structure. */
+        session: Object.create(null),
+
         get: function (docId, key, fallback) {
             if (!docId) return fallback;
+            var sessionPrefs = DocPref.session[docId];
+            if (sessionPrefs && key in sessionPrefs && sessionPrefs[key] != null)
+                return sessionPrefs[key];
             var prefs = Storage.getJSON("docpref:" + docId, null);
             return prefs && key in prefs && prefs[key] != null
                 ? prefs[key]
@@ -4497,8 +4505,15 @@ if(__exports != exports)module.exports = exports;return module.exports}));
         set: function (docId, key, value) {
             if (!docId) return false;
             var prefs = Storage.getJSON("docpref:" + docId, {}) || {};
+            var sessionPrefs = DocPref.session[docId];
+            if (sessionPrefs) {
+                for (var existing in sessionPrefs) prefs[existing] = sessionPrefs[existing];
+            }
             prefs[key] = value;
-            return Storage.setJSON("docpref:" + docId, prefs);
+            var saved = Storage.setJSON("docpref:" + docId, prefs);
+            if (saved) delete DocPref.session[docId];
+            else DocPref.session[docId] = prefs;
+            return saved;
         },
     };
 
@@ -4613,7 +4628,7 @@ if(__exports != exports)module.exports = exports;return module.exports}));
             )
                 return false;
             Settings.data[key] = value;
-            Settings.persist();
+            Settings.lastPersisted = Settings.persist();
             Settings.apply(key);
             return true;
         },
@@ -4631,10 +4646,11 @@ if(__exports != exports)module.exports = exports;return module.exports}));
         },
 
         persist: function () {
-            Storage.setJSON("settings", Settings.data);
+            var settingsSaved = Storage.setJSON("settings", Settings.data);
             /* The pre-paint script reads the resolved theme to avoid a
-               flash; keep it in sync with the preference. */
-            Storage.setJSON("theme", Settings.resolvedTheme());
+               flash; both records must succeed before persistence is reported. */
+            var themeSaved = Storage.setJSON("theme", Settings.resolvedTheme());
+            return settingsSaved && themeSaved;
         },
 
         apply: function (key) {
@@ -5167,7 +5183,7 @@ if(__exports != exports)module.exports = exports;return module.exports}));
 
         setStrip: function (on) {
             MediaTools.stripEnabled = !!on;
-            Storage.setJSON("stripMedia", MediaTools.stripEnabled);
+            return Storage.setJSON("stripMedia", MediaTools.stripEnabled);
         },
 
         prepare: function (md) {
@@ -5595,13 +5611,16 @@ if(__exports != exports)module.exports = exports;return module.exports}));
                     .trim()
                     .slice(0, 300);
             });
-            DocPref.set(App.current.id, "meta", out);
+            var saved = DocPref.set(App.current.id, "meta", out);
+            /* DocPref keeps a failed write in session memory, so the current
+               document reflects the edit without claiming it is durable. */
+            App.applyTitle(Meta.effectiveMeta().title);
+            if (!saved) {
+                App.notifyPersistenceFailure();
+                return;
+            }
             Meta.close();
             UI.toast("Metadata saved");
-            /* Every surface that names the document follows the captured
-               title immediately: toolbar, footer, browser tab — and this
-               form's own placeholder the next time it opens. */
-            App.applyTitle(Meta.effectiveMeta().title);
         },
 
         close: function () {
@@ -6624,8 +6643,10 @@ if(__exports != exports)module.exports = exports;return module.exports}));
                     label: "Toggle light / dark theme",
                     run: function () {
                         var cur = Settings.resolvedTheme();
-                        Settings.set("theme", cur === "dark" ? "light" : "dark");
-                        App.syncSettingsUi();
+                        if (Settings.set("theme", cur === "dark" ? "light" : "dark")) {
+                            App.syncSettingsUi();
+                            if (!Settings.lastPersisted) App.notifyPersistenceFailure();
+                        }
                     },
                 },
                 {
@@ -7910,9 +7931,10 @@ if(__exports != exports)module.exports = exports;return module.exports}));
         togglePubMenu: function () {
             if (!App.current) return;
             var next = !Publication.includeMenu(App.current.id);
-            DocPref.set(App.current.id, "pubMenu", next);
+            var saved = DocPref.set(App.current.id, "pubMenu", next);
             App.syncPubMenuUi();
-            UI.toast(
+            if (!saved) App.notifyPersistenceFailure();
+            else UI.toast(
                 next
                     ? "Publication will include the document menu"
                     : "Publication will be the document only",
@@ -7934,9 +7956,10 @@ if(__exports != exports)module.exports = exports;return module.exports}));
         },
 
         toggleStripMedia: function () {
-            MediaTools.setStrip(!MediaTools.stripEnabled);
+            var saved = MediaTools.setStrip(!MediaTools.stripEnabled);
             App.syncStripUi();
-            UI.toast(
+            if (!saved) App.notifyPersistenceFailure();
+            else UI.toast(
                 MediaTools.stripEnabled
                     ? "Remote media will be stripped when importing"
                     : "Remote media will be kept when importing",
@@ -8452,6 +8475,7 @@ if(__exports != exports)module.exports = exports;return module.exports}));
                 var prev = Settings.get(key);
                 if (!Settings.set(key, btn.getAttribute("data-value"))) return;
                 App.syncSettingsUi();
+                if (!Settings.lastPersisted) App.notifyPersistenceFailure();
                 if (
                     key === "rawHtml" &&
                     App.current &&
@@ -8493,7 +8517,8 @@ if(__exports != exports)module.exports = exports;return module.exports}));
                 if (idx == null) return;
                 var tasks = DocPref.get(App.current.id, "tasks", {}) || {};
                 tasks[idx] = !!box.checked;
-                DocPref.set(App.current.id, "tasks", tasks);
+                if (!DocPref.set(App.current.id, "tasks", tasks))
+                    App.notifyPersistenceFailure();
             });
 
             /* Content clicks (delegated, one listener, M1 1.1): per-block
@@ -8895,7 +8920,10 @@ if(__exports != exports)module.exports = exports;return module.exports}));
             },
             set: function (k, v) {
                 var ok = Settings.set(k, v);
-                if (ok) App.syncSettingsUi();
+                if (ok) {
+                    App.syncSettingsUi();
+                    if (!Settings.lastPersisted) App.notifyPersistenceFailure();
+                }
                 return ok;
             },
             all: function () {
@@ -9001,9 +9029,10 @@ if(__exports != exports)module.exports = exports;return module.exports}));
             },
             setIncludeMenu: function (v) {
                 if (!App.current) return false;
-                DocPref.set(App.current.id, "pubMenu", !!v);
+                var saved = DocPref.set(App.current.id, "pubMenu", !!v);
                 App.syncPubMenuUi();
-                return true;
+                if (!saved) App.notifyPersistenceFailure();
+                return saved;
             },
         },
         metaDialog: {
@@ -9060,6 +9089,12 @@ if(__exports != exports)module.exports = exports;return module.exports}));
             maxBytes: function () { return MAX_IMPORT_BYTES; },
             timeoutMs: function () { return URL_IMPORT_TIMEOUT_MS; },
         },
+        testing: {
+            stripRawHtml: function (md) { return Parser.stripRawHtml(md); },
+            docPrefGet: function (key, fallback) {
+                return App.current ? DocPref.get(App.current.id, key, fallback) : fallback;
+            },
+            settingsPersisted: function () { return !!Settings.lastPersisted; },
             storageAvailable: function () { return !!Storage.available; },
         },
         downloadName: function () {
@@ -9080,8 +9115,9 @@ if(__exports != exports)module.exports = exports;return module.exports}));
                 return MediaTools.stripEnabled;
             },
             setStrip: function (v) {
-                MediaTools.setStrip(!!v);
+                var saved = MediaTools.setStrip(!!v);
                 App.syncStripUi();
+                if (!saved) App.notifyPersistenceFailure();
                 return MediaTools.stripEnabled;
             },
             state: function () {

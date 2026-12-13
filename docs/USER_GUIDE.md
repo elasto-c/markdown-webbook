@@ -54,7 +54,7 @@ preserves your reading settings — theme colours, typeface, measure and page
 margins are reproduced on paper with full-bleed themed backgrounds, and wide
 tables/code relax their on-screen constraints so nothing is clipped.
 
-All settings persist per browser under the `mdwb:*` `localStorage` namespace.
+Settings and per-document preferences persist per browser under the `mdwb:*` `localStorage` namespace. When a browser blocks storage or a write fails, applicable changes can still take effect for the current session; Markdown Webbook reports that the change could not be saved for a later session. The reader remains usable without durable preference storage.
 
 ## Publishing workflow
 

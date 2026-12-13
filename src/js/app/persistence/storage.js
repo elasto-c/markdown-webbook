@@ -49,8 +49,16 @@
        so they survive across sessions and also work for embedded books. */
 
     var DocPref = {
+        /* Failed writes remain available for this session only. This keeps
+           task ticks and publication/metadata choices coherent in memory
+           without changing the persisted mdwb: payload or key structure. */
+        session: Object.create(null),
+
         get: function (docId, key, fallback) {
             if (!docId) return fallback;
+            var sessionPrefs = DocPref.session[docId];
+            if (sessionPrefs && key in sessionPrefs && sessionPrefs[key] != null)
+                return sessionPrefs[key];
             var prefs = Storage.getJSON("docpref:" + docId, null);
             return prefs && key in prefs && prefs[key] != null
                 ? prefs[key]
@@ -60,7 +68,14 @@
         set: function (docId, key, value) {
             if (!docId) return false;
             var prefs = Storage.getJSON("docpref:" + docId, {}) || {};
+            var sessionPrefs = DocPref.session[docId];
+            if (sessionPrefs) {
+                for (var existing in sessionPrefs) prefs[existing] = sessionPrefs[existing];
+            }
             prefs[key] = value;
-            return Storage.setJSON("docpref:" + docId, prefs);
+            var saved = Storage.setJSON("docpref:" + docId, prefs);
+            if (saved) delete DocPref.session[docId];
+            else DocPref.session[docId] = prefs;
+            return saved;
         },
     };

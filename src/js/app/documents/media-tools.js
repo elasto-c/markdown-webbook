@@ -63,7 +63,7 @@
 
         setStrip: function (on) {
             MediaTools.stripEnabled = !!on;
-            Storage.setJSON("stripMedia", MediaTools.stripEnabled);
+            return Storage.setJSON("stripMedia", MediaTools.stripEnabled);
         },
 
         prepare: function (md) {

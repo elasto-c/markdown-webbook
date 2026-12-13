@@ -118,6 +118,7 @@
                 var prev = Settings.get(key);
                 if (!Settings.set(key, btn.getAttribute("data-value"))) return;
                 App.syncSettingsUi();
+                if (!Settings.lastPersisted) App.notifyPersistenceFailure();
                 if (
                     key === "rawHtml" &&
                     App.current &&
@@ -159,7 +160,8 @@
                 if (idx == null) return;
                 var tasks = DocPref.get(App.current.id, "tasks", {}) || {};
                 tasks[idx] = !!box.checked;
-                DocPref.set(App.current.id, "tasks", tasks);
+                if (!DocPref.set(App.current.id, "tasks", tasks))
+                    App.notifyPersistenceFailure();
             });
 
             /* Content clicks (delegated, one listener, M1 1.1): per-block

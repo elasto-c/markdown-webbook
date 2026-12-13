@@ -2471,6 +2471,46 @@ setTimeout(() => {
       ? ok() : bad(JSON.stringify(current));
   });
 
+  check("V188-U3", "failed preference writes remain session-applied and are not reported saved", () => {
+    const storage = window.localStorage;
+    const descriptor = Object.getOwnPropertyDescriptor(storage, "setItem");
+    const original = storage.setItem;
+    try {
+      Object.defineProperty(storage, "setItem", { configurable: true, value: function () {
+        const err = new window.DOMException("quota exceeded", "QuotaExceededError");
+        throw err;
+      } });
+      const settingsAccepted = W.settings.set("theme", "dark");
+      const settingApplied = root.getAttribute("data-theme") === "dark";
+      const settingNotSaved = W.testing.settingsPersisted() === false;
+      W.openMarkdown("# Persistence\n\n- [ ] retain task state");
+      const task = doc.querySelector("#content input.task-checkbox");
+      task.checked = true;
+      task.dispatchEvent(new window.Event("change", { bubbles: true }));
+      const taskPrefs = W.testing.docPrefGet("tasks", {});
+      W.metaDialog.open();
+      doc.getElementById("mf-title").value = "Session metadata";
+      W.metaDialog.save();
+      const metaStayedOpen = W.metaDialog.state().open;
+      const metaSession = W.testing.docPrefGet("meta", {});
+      const pubResult = W.publication.setIncludeMenu(false);
+      const pubSession = W.publication.includeMenu() === false;
+      const warning = /couldn't save on this device/i.test(toastText());
+      return settingsAccepted && settingApplied && settingNotSaved &&
+        taskPrefs && taskPrefs["0"] === true && metaStayedOpen &&
+        metaSession && metaSession.title === "Session metadata" &&
+        pubResult === false && pubSession && warning
+        ? ok("settings, tasks, metadata and publication remain in session")
+        : bad("settings=" + [settingsAccepted, settingApplied, settingNotSaved] +
+              " tasks=" + JSON.stringify(taskPrefs) + " metadataOpen=" + metaStayedOpen +
+              " meta=" + JSON.stringify(metaSession) + " pub=" + [pubResult, pubSession] +
+              " toast=" + toastText());
+    } finally {
+      if (descriptor) Object.defineProperty(storage, "setItem", descriptor);
+      else { try { delete storage.setItem; } catch (e) { storage.setItem = original; } }
+    }
+  });
+
   check("V188-U4-POLICY", "input limits and timeout policy are exposed consistently", () => {
     const limit = W.imports.maxBytes();
     const timeout = W.imports.timeoutMs();
