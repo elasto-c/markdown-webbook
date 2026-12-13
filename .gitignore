@@ -12,3 +12,6 @@ tools/*.png
 .DS_Store
 Thumbs.db
 *.log
+
+# Local dry-run release assets (CI attaches these to a tagged release)
+release-assets/

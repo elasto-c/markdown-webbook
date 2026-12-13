@@ -1,0 +1,90 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  validate-and-package:
+    name: Verify source and package standalone assets
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout tagged source
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Show tool versions
+        run: node --version && npm --version && python --version
+
+      - name: Install exact npm dependencies
+        run: npm ci
+
+      - name: Build canonical distribution
+        run: npm run build
+
+      - name: Verify committed distribution parity
+        run: |
+          git diff --exit-code --stat -- dist/ \
+            || (echo "::error::Tagged dist/ artifact is stale" && exit 1)
+
+      - name: Run complete automated verification
+        run: npm run verify
+
+      - name: Check the public demo is serving this tagged version
+        run: python tools/check_live_demo.py --expect "$(node -p "require('./package.json').version")"
+
+      - name: Create versioned HTML and SHA-256 sidecar
+        run: node tools/package_release.js --out release-assets --tag "${GITHUB_REF_NAME}"
+
+      - name: Verify release checksum
+        working-directory: release-assets
+        run: sha256sum --check markdown-webbook-*.html.sha256
+
+      - name: Upload release assets for the publish job
+        uses: actions/upload-artifact@v4
+        with:
+          name: markdown-webbook-release-assets
+          path: release-assets/*
+          if-no-files-found: error
+
+  browser-compatibility:
+    name: Required Chromium / Firefox / WebKit matrix
+    needs: validate-and-package
+    uses: ./.github/workflows/browser-compatibility.yml
+
+  publish-release:
+    name: Publish verified GitHub Release
+    needs: [validate-and-package, browser-compatibility]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download verified standalone assets
+        uses: actions/download-artifact@v4
+        with:
+          name: markdown-webbook-release-assets
+          path: release-assets
+
+      - name: Publish assets to the existing pushed tag
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" release-assets/* \
+            --repo "${GITHUB_REPOSITORY}" \
+            --verify-tag \
+            --title "Markdown Webbook ${GITHUB_REF_NAME}" \
+            --generate-notes
