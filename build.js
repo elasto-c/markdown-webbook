@@ -40,6 +40,7 @@ const APP_MODULES = [
     "src/js/app/core/utilities.js",
     "src/js/app/core/slugger.js",
     "src/js/app/markdown/engine.js",
+    "src/js/app/markdown/source-scanner.js",
     "src/js/app/markdown/sanitizer.js",
     "src/js/app/markdown/highlighter.js",
     "src/js/app/markdown/enhancer.js",

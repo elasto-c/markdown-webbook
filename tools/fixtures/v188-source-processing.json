@@ -1,0 +1,164 @@
+[
+  {
+    "id": "fenced-backtick-info",
+    "kind": "media",
+    "input": "```js\n![literal](https://example.test/a.png)\n```\n\n![real](https://example.test/b.png)",
+    "expected": "```js\n![literal](https://example.test/a.png)\n```\n\n"
+  },
+  {
+    "id": "fenced-tilde-info",
+    "kind": "media",
+    "input": "~~~python\n<img src=\"https://example.test/x.png\">\n~~~\n\n<img src=\"https://example.test/y.png\">",
+    "expected": "~~~python\n<img src=\"https://example.test/x.png\">\n~~~\n\n"
+  },
+  {
+    "id": "indented-code",
+    "kind": "media",
+    "input": "\n    ![literal](https://example.test/a.png)\n\n![real](https://example.test/b.png)",
+    "expected": "\n    ![literal](https://example.test/a.png)\n\n"
+  },
+  {
+    "id": "multiline-inline-code-span",
+    "kind": "media",
+    "input": "A `![literal](https://example.test/a.png) and\ncontinued` then ![real](https://example.test/b.png)",
+    "expected": "A `![literal](https://example.test/a.png) and\ncontinued` then "
+  },
+  {
+    "id": "variable-backtick-delimiter",
+    "kind": "media",
+    "input": "A ``code ` ![literal](https://example.test/a.png)`` then ![real](https://example.test/b.png)",
+    "expected": "A ``code ` ![literal](https://example.test/a.png)`` then "
+  },
+  {
+    "id": "escaped-image-opener",
+    "kind": "media",
+    "input": "\\![literal](https://example.test/a.png) then ![real](https://example.test/b.png)",
+    "expected": "\\![literal](https://example.test/a.png) then "
+  },
+  {
+    "id": "balanced-parentheses-destination",
+    "kind": "media",
+    "input": "![chart](https://example.test/chart_(1).png)",
+    "expected": ""
+  },
+  {
+    "id": "angle-bracket-destination-and-title",
+    "kind": "media",
+    "input": "![chart](<https://example.test/a.png> \"Chart\")",
+    "expected": ""
+  },
+  {
+    "id": "reference-image-only-definition",
+    "kind": "media",
+    "input": "![chart][diagram]\n\n[diagram]: https://example.test/a.png",
+    "expected": "\n\n"
+  },
+  {
+    "id": "reference-shared-with-ordinary-link",
+    "kind": "media",
+    "input": "![chart][diagram] and [source][diagram]\n\n[diagram]: https://example.test/a.png",
+    "expected": " and [source][diagram]\n\n[diagram]: https://example.test/a.png"
+  },
+  {
+    "id": "collapsed-reference-image",
+    "kind": "media",
+    "input": "![diagram][]\n\n[diagram]: https://example.test/chart.png",
+    "expected": "\n\n"
+  },
+  {
+    "id": "shortcut-reference-image",
+    "kind": "media",
+    "input": "![diagram]\n\n[diagram]: https://example.test/chart.png",
+    "expected": "\n\n"
+  },
+  {
+    "id": "reference-definition-in-code-is-not-resolved",
+    "kind": "media",
+    "input": "```md\n![diagram]\n\n[diagram]: https://example.test/chart.png\n```\n\n![diagram]",
+    "expected": "```md\n![diagram]\n\n[diagram]: https://example.test/chart.png\n```\n\n![diagram]"
+  },
+  {
+    "id": "linked-badge",
+    "kind": "media",
+    "input": "[![badge](https://example.test/badge.svg)](https://example.test/project)",
+    "expected": ""
+  },
+  {
+    "id": "code-blank-lines-byte-preserved",
+    "kind": "media",
+    "input": "```\nfirst\n\n\n![literal](https://example.test/a.png)\n\n\n```\n\n![real](https://example.test/b.png)",
+    "expected": "```\nfirst\n\n\n![literal](https://example.test/a.png)\n\n\n```\n\n"
+  },
+  {
+    "id": "raw-html-after-indented-closing-fence",
+    "kind": "raw",
+    "input": "  ```html\n  <div>keep</div>\n   ```\n<div>strip</div>",
+    "expected": "  ```html\n  <div>keep</div>\n   ```\nstrip"
+  },
+  {
+    "id": "raw-html-after-indented-code",
+    "kind": "raw",
+    "input": "    <div>literal</div>\n\n<div>strip</div>",
+    "expected": "    <div>literal</div>\n\nstrip"
+  },
+  {
+    "id": "multiline-html-comment",
+    "kind": "raw",
+    "input": "<!-- start\n<script>bad</script>\nend -->\nvisible",
+    "expected": "\n\n\nvisible"
+  },
+  {
+    "id": "autolinks-preserved-html-tags-stripped",
+    "kind": "raw",
+    "input": "<https://example.test> <me@example.test> <b title=\">\">text</b>",
+    "expected": "<https://example.test> <me@example.test> text"
+  },
+  {
+    "id": "escaped-html-opener",
+    "kind": "raw",
+    "input": "\\<b>escaped</b> <b>strip</b>",
+    "expected": "\\<b>escaped strip"
+  },
+  {
+    "id": "blockquote-reference-image-definition",
+    "kind": "media",
+    "input": "> ![chart][diagram]\n> [diagram]: https://example.test/a.png",
+    "expected": "> \n"
+  },
+  {
+    "id": "blockquote-reference-shared-with-link",
+    "kind": "media",
+    "input": "> ![chart][diagram] and [source][diagram]\n> [diagram]: https://example.test/a.png",
+    "expected": ">  and [source][diagram]\n> [diagram]: https://example.test/a.png"
+  },
+  {
+    "id": "standalone-cr-fenced-media-protection",
+    "kind": "media",
+    "input": "~~~md\r![literal](https://example.test/code.png)\r~~~\r![real](https://example.test/real.png)",
+    "expected": "~~~md\r![literal](https://example.test/code.png)\r~~~\r"
+  },
+  {
+    "id": "standalone-cr-fenced-raw-html-protection",
+    "kind": "raw",
+    "input": "```html\r<div>literal</div>\r ```\r<div>strip</div>",
+    "expected": "```html\r<div>literal</div>\r ```\rstrip"
+  },
+  {
+    "id": "escaped-backtick-does-not-open-inline-code",
+    "kind": "media",
+    "input": "A \\`literal delimiter and ![real](https://example.test/real.png)",
+    "expected": "A \\`literal delimiter and "
+  },
+  {
+    "id": "unmatched-backtick-does-not-protect-following-media",
+    "kind": "media",
+    "input": "A `unmatched delimiter and ![real](https://example.test/real.png)",
+    "expected": "A `unmatched delimiter and "
+  },
+  {
+    "id": "shorter-tilde-run-does-not-close-longer-fence",
+    "kind": "media",
+    "input": "~~~~md\n![literal](https://example.test/code.png)\n~~~\n![still literal](https://example.test/still-code.png)\n~~~~\n![real](https://example.test/real.png)",
+    "expected": "~~~~md\n![literal](https://example.test/code.png)\n~~~\n![still literal](https://example.test/still-code.png)\n~~~~\n"
+  }
+]

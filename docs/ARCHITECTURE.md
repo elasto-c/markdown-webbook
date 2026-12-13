@@ -37,6 +37,7 @@ markdown-webbook/
 │   │       │   └── slugger.js
 │   │       ├── markdown/
 │   │       │   ├── engine.js
+│   │       │   ├── source-scanner.js
 │   │       │   ├── parser.js
 │   │       │   ├── sanitizer.js
 │   │       │   ├── highlighter.js
@@ -74,7 +75,7 @@ markdown-webbook/
 |---|---|---|
 | Runtime scope | `app/index.js`, `app/entry.js` | Open and close the private IIFE; define shared constants; preserve error guards, public test hooks and startup. |
 | Core | `core/utilities.js`, `core/slugger.js` | DOM lookup, media-query safety, hashing, animation-frame helper and unique Unicode heading IDs. |
-| Markdown | `markdown/engine.js`, `parser.js`, `sanitizer.js`, `highlighter.js`, `enhancer.js` | Configure vendored marked; parse frontmatter and Markdown; apply raw-HTML policy; sanitise generated markup and URL schemes; highlight code; apply heading, figure, task-list and other post-render enhancements. |
+| Markdown | `markdown/engine.js`, `source-scanner.js`, `parser.js`, `sanitizer.js`, `highlighter.js`, `enhancer.js` | Configure vendored marked; protect CommonMark code contexts during source transformations; parse frontmatter and Markdown; apply raw-HTML policy; sanitise generated markup and URL schemes; highlight code; apply heading, figure, task-list and other post-render enhancements. |
 | Persistence | `persistence/storage.js`, `persistence/settings.js` | Use the existing `mdwb:` localStorage namespace; manage per-document overrides and reader settings. |
 | Document state | `documents/source.js` | Restore and persist the current document, retain import provenance, and create safely escaped embedded-document payloads. |
 | Export and publication | `documents/exporter.js`, `documents/publication.js` | Copy/download Markdown and rendered text, generate standalone HTML, and build publishable replicas with authoring controls removed. Publication uses document source and per-document preferences. |

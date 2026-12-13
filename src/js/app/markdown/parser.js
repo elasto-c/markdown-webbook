@@ -30,53 +30,75 @@
            sanitises whatever remains afterwards. */
         stripRawHtml: function (md) {
             var text = String(md == null ? "" : md);
-            var lines = text.split("\n");
-            var out = [];
-            var fence = null; /* "```" | "~~~" marker when inside a fence */
-            var indented = false;
+            /* Use the same CommonMark code-context scanner as media stripping.
+               This protects info-string fences, correctly indented closers,
+               indented code and multi-line inline code spans consistently. */
+            var masked = MarkdownSource.maskCode(text);
+            return MarkdownSource.unmaskCode(
+                Parser.stripRawHtmlSource(masked.text),
+                masked.stash,
+            );
+        },
 
-            var FENCE_RE = /^\s{0,3}(`{3,}|~{3,})/;
-
-            for (var i = 0; i < lines.length; i++) {
-                var line = lines[i];
-
-                if (fence) {
-                    out.push(line);
-                    if (
-                        line.indexOf(fence.marker) === 0 &&
-                        /^\s{0,3}(`{3,}|~{3,})\s*$/.test(line) &&
-                        line.match(/^\s{0,3}(`{3,}|~{3,})/)[1].charAt(0) ===
-                            fence.marker.charAt(0)
-                    )
-                        fence = null;
-                    continue;
-                }
-
-                var fm = FENCE_RE.exec(line);
-                if (fm && !indented) {
-                    fence = { marker: fm[1] };
-                    out.push(line);
-                    continue;
-                }
-
-                /* Indented code block run (4+ spaces), incl. blank lines
-                   inside the run. */
-                if (/^ {4,}\S/.test(line)) {
-                    indented = true;
-                    out.push(line);
-                    continue;
-                }
-                if (indented) {
-                    if (!line.trim()) {
-                        out.push(line);
-                        continue;
+        /* Remove actual HTML token forms across line boundaries. Newlines in
+           removed comments/tags are retained so adjacent Markdown blocks do
+           not collapse together. URI/email autolinks are not HTML elements. */
+        stripRawHtmlSource: function (text) {
+            var out = "";
+            var i = 0;
+            function keepBreaks(value) { return value.replace(/[^\r\n]/g, ""); }
+            function tokenEnd(start) {
+                var quote = "";
+                for (var p = start; p < text.length; p++) {
+                    var ch = text.charAt(p);
+                    if (quote) {
+                        if (ch === quote) quote = "";
+                    } else if (ch === "\"" || ch === "'") {
+                        quote = ch;
+                    } else if (ch === ">") {
+                        return p + 1;
                     }
-                    indented = false;
                 }
-
-                out.push(Parser.stripLineRawHtml(line));
+                return -1;
             }
-            return out.join("\n");
+            while (i < text.length) {
+                if (text.slice(i, i + 4) === "<!--") {
+                    var commentEnd = text.indexOf("-->", i + 4);
+                    var commentStop = commentEnd < 0 ? text.length : commentEnd + 3;
+                    out += keepBreaks(text.slice(i, commentStop));
+                    i = commentStop;
+                    continue;
+                }
+                if (text.slice(i, i + 2) === "<?") {
+                    var piEnd = text.indexOf("?>", i + 2);
+                    var piStop = piEnd < 0 ? text.length : piEnd + 2;
+                    out += keepBreaks(text.slice(i, piStop));
+                    i = piStop;
+                    continue;
+                }
+                if (text.charAt(i) === "<" && !MarkdownSource.isEscaped(text, i)) {
+                    var rest = text.slice(i);
+                    var tagMatch = /^<\/?([A-Za-z][A-Za-z0-9:-]*)/.exec(rest);
+                    var declaration = /^<![A-Za-z]/.test(rest);
+                    if (tagMatch || declaration) {
+                        var end = tokenEnd(i + 1);
+                        if (end > 0) {
+                            var token = text.slice(i, end);
+                            /* CommonMark autolinks look like a scheme followed
+                               by a colon, not a tag name plus attributes. */
+                            if (!/^<[A-Za-z][A-Za-z0-9+.-]*:[^<>\s]*>$/.test(token) &&
+                                !/^<\/?[A-Za-z][A-Za-z0-9+.-]*@[^<>\s]+>$/.test(token)) {
+                                out += keepBreaks(token);
+                                i = end;
+                                continue;
+                            }
+                        }
+                    }
+                }
+                out += text.charAt(i);
+                i++;
+            }
+            return out;
         },
 
         /* Strip raw HTML from one free-text line: comments, processing

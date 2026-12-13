@@ -12,7 +12,7 @@
                remote media links render, read and export exactly as the
                author wrote them. No network fetching, no Data URI
                conversion, no rewriting of any kind happens.
-         on — the media-stripping AST pass (stripMedia) removes media
+         on — the media-stripping source pass (stripMedia) removes media
                constructs from the source BEFORE it is rendered or
                stored: markdown images (inline/angle-url/reference/
                shorthand-resolved, linked badge pattern), raw HTML
@@ -77,145 +77,274 @@
             }
         },
 
-        /* ---------- masking: keep code out of both passes ---------- */
+        /* ---------- CommonMark-aware source protection ---------- */
 
-        /* Replace fenced code blocks (line state) and inline code spans
-           with \u0000M<n>\u0000 placeholders. Placeholder-bearing lines
-           are never blank, so the whitespace clean-up cannot eat them. */
         maskCode: function (text) {
-            const stash = [];
-            const put = (seg) => {
-                stash.push(seg);
-                return `\u0000M${stash.length - 1}\u0000`;
-            };
-            const out = [];
-            let fence = null; /* opening marker, e.g. "```" or "~~~" */
-            for (const line of String(text).split("\n")) {
-                const fm = /^[ \t]{0,3}(`{3,}|~{3,})[ \t]*$/.exec(line);
-                if (fence) {
-                    if (
-                        fm &&
-                        fm[1].charAt(0) === fence.charAt(0) &&
-                        fm[1].length >= fence.length
-                    )
-                        fence = null;
-                    out.push(put(line));
-                    continue;
-                }
-                if (fm) {
-                    fence = fm[1];
-                    out.push(put(line));
-                    continue;
-                }
-                /* Inline code spans on the line (pairs only; a lone
-                   backtick is ordinary text). Multi-line spans degrade to
-                   "partially protected" — cosmetic, not correctness. */
-                out.push(line.replace(/(`+)([\s\S]*?)\1/g, (m) => put(m)));
-            }
-            return { text: out.join("\n"), stash };
+            return MarkdownSource.maskCode(text);
         },
 
         unmaskCode: function (text, stash) {
-            return String(text).replace(/\u0000M(\d+)\u0000/g, (m, n) => {
-                const v = stash[Number(n)];
-                return v == null ? m : v;
-            });
+            return MarkdownSource.unmaskCode(text, stash);
         },
 
-        /* Collapse blank runs left behind by removals (an image alone on
-           a line, a stripped video block, …). */
         tidyBlank: function (text) {
             return text.replace(/\n{3,}/g, "\n\n");
         },
 
-        normLabel: function (l) {
-            return String(l).trim().replace(/\s+/g, " ").toLowerCase();
+        normLabel: function (label) {
+            return String(label).trim().replace(/\\([\\!"#$%&'()*+,\-./:;<=>?@\[\]^_`{|}~])/g, "$1").replace(/\s+/g, " ").toLowerCase();
         },
 
-        /* -------------------------- strip pass -------------------------- */
+        isEscaped: function (text, index) {
+            return MarkdownSource.isEscaped(text, index);
+        },
 
-        /* Pure source-to-source rewrite: the input string is never
-           mutated, every stage feeds the next, and any unexpected shape
-           (a null here, a weird line there) degrades to "less is
-           removed" because each regex simply fails to match. */
+        findBracketEnd: function (text, start) {
+            if (text.charAt(start) !== "[") return -1;
+            var depth = 0;
+            for (var i = start; i < text.length; i++) {
+                var ch = text.charAt(i);
+                if (ch === "\\") { i++; continue; }
+                if (ch === "[") depth++;
+                else if (ch === "]") {
+                    depth--;
+                    if (!depth) return i;
+                }
+            }
+            return -1;
+        },
+
+        parseInlineDestination: function (text, open) {
+            if (text.charAt(open) !== "(") return null;
+            var i = open + 1;
+            while (/[ \t\r\n]/.test(text.charAt(i))) i++;
+            if (text.charAt(i) === "<") {
+                i++;
+                var closeAngle = -1;
+                for (; i < text.length; i++) {
+                    if (text.charAt(i) === "\\") { i++; continue; }
+                    if (text.charAt(i) === ">") { closeAngle = i; break; }
+                    if (text.charAt(i) === "\n" || text.charAt(i) === "\r") return null;
+                }
+                if (closeAngle < 0) return null;
+                i = closeAngle + 1;
+                while (/[ \t\r\n]/.test(text.charAt(i))) i++;
+                if (text.charAt(i) === ")") return { end: i + 1 };
+                var titleOpen = text.charAt(i);
+                if (titleOpen === '"' || titleOpen === "'" || titleOpen === "(") {
+                    var titleClose = titleOpen === "(" ? ")" : titleOpen;
+                    i++;
+                    for (; i < text.length; i++) {
+                        if (text.charAt(i) === "\\") { i++; continue; }
+                        if (text.charAt(i) === titleClose) break;
+                    }
+                    if (i >= text.length) return null;
+                    i++;
+                    while (/[ \t\r\n]/.test(text.charAt(i))) i++;
+                    return text.charAt(i) === ")" ? { end: i + 1 } : null;
+                }
+                return null;
+            }
+
+            var depth = 0;
+            for (; i < text.length; i++) {
+                var ch = text.charAt(i);
+                if (ch === "\\") { i++; continue; }
+                if (ch === "(" ) { depth++; continue; }
+                if (ch === ")") {
+                    if (depth) { depth--; continue; }
+                    return { end: i + 1 };
+                }
+                if (/\s/.test(ch) && depth === 0) {
+                    while (/[ \t\r\n]/.test(text.charAt(i))) i++;
+                    var q = text.charAt(i);
+                    if (q === '"' || q === "'" || q === "(") {
+                        var endChar = q === "(" ? ")" : q;
+                        i++;
+                        for (; i < text.length; i++) {
+                            if (text.charAt(i) === "\\") { i++; continue; }
+                            if (text.charAt(i) === endChar) break;
+                        }
+                        if (i >= text.length) return null;
+                        i++;
+                        while (/[ \t\r\n]/.test(text.charAt(i))) i++;
+                        return text.charAt(i) === ")" ? { end: i + 1 } : null;
+                    }
+                    return null;
+                }
+            }
+            return null;
+        },
+
+        parseImageAt: function (text, start, definitions) {
+            if (text.slice(start, start + 2) !== "![" || this.isEscaped(text, start)) return null;
+            var altEnd = this.findBracketEnd(text, start + 1);
+            if (altEnd < 0) return null;
+            var alt = text.slice(start + 2, altEnd);
+            var next = altEnd + 1;
+            if (text.charAt(next) === "(") {
+                var destination = this.parseInlineDestination(text, next);
+                if (!destination) return null;
+                return { start: start, end: destination.end, label: null, kind: "inline" };
+            }
+            if (text.charAt(next) === "[") {
+                var refEnd = this.findBracketEnd(text, next);
+                if (refEnd < 0) return null;
+                var label = text.slice(next + 1, refEnd) || alt;
+                var key = this.normLabel(label);
+                if (!definitions.has(key)) return null;
+                return { start: start, end: refEnd + 1, label: key, kind: "reference" };
+            }
+            var shortcut = this.normLabel(alt);
+            if (definitions.has(shortcut))
+                return { start: start, end: altEnd + 1, label: shortcut, kind: "reference" };
+            return null;
+        },
+
+        definitionLabel: function (line) {
+            /* Definitions are block-level Markdown and may sit inside a
+               blockquote. Inspect the same container-stripped line view as
+               the code-context scanner, without changing the source line. */
+            var view = MarkdownSource._blockView(line).text;
+            var indent = /^ {0,3}/.exec(view);
+            var start = indent ? indent[0].length : 0;
+            if (view.charAt(start) !== "[") return null;
+            var end = MediaTools.findBracketEnd(view, start);
+            if (end < 0 || view.charAt(end + 1) !== ":") return null;
+            return view.slice(start + 1, end);
+        },
+
+        collectDefinitions: function (text) {
+            var definitions = new Set();
+            MarkdownSource._lines(text).forEach(function (line) {
+                var label = MediaTools.definitionLabel(line.content);
+                if (label != null) definitions.add(MediaTools.normLabel(label));
+            });
+            return definitions;
+        },
+
+        removeMarkdownImages: function (text) {
+            var definitions = MediaTools.collectDefinitions(text);
+            var removals = [];
+            var imageLabels = new Set();
+            for (var i = 0; i < text.length - 1; i++) {
+                if (text.charAt(i) !== "!" || text.charAt(i + 1) !== "[" || MediaTools.isEscaped(text, i)) continue;
+                var image = MediaTools.parseImageAt(text, i, definitions);
+                if (!image) continue;
+                if (image.label) imageLabels.add(image.label);
+
+                /* A linked image/badge is one semantic media construct: remove
+                   its enclosing link as well, without consuming neighbouring text. */
+                if (i > 0 && text.charAt(i - 1) === "[" && !MediaTools.isEscaped(text, i - 1)) {
+                    var outerEnd = MediaTools.findBracketEnd(text, i - 1);
+                    if (outerEnd === image.end) {
+                        if (text.charAt(outerEnd + 1) === "(") {
+                            var outerDest = MediaTools.parseInlineDestination(text, outerEnd + 1);
+                            if (outerDest) {
+                                removals.push({ start: i - 1, end: outerDest.end });
+                                i = outerDest.end - 1;
+                                continue;
+                            }
+                        } else if (text.charAt(outerEnd + 1) === "[") {
+                            var outerRefEnd = MediaTools.findBracketEnd(text, outerEnd + 1);
+                            if (outerRefEnd >= 0) {
+                                var outerLabel = text.slice(outerEnd + 2, outerRefEnd) || text.slice(i + 1, outerEnd);
+                                if (definitions.has(MediaTools.normLabel(outerLabel))) {
+                                    removals.push({ start: i - 1, end: outerRefEnd + 1 });
+                                    i = outerRefEnd;
+                                    continue;
+                                }
+                            }
+                        }
+                    }
+                }
+                removals.push({ start: image.start, end: image.end });
+                i = image.end - 1;
+            }
+
+            /* Rebuild once from ordered source ranges. Repeated slice/concat
+               per image copied the remaining document for every removal,
+               turning image-heavy books into quadratic work. */
+            removals.sort(function (a, b) { return a.start - b.start; });
+            if (removals.length) {
+                var rebuilt = "";
+                var cursor = 0;
+                removals.forEach(function (range) {
+                    if (range.start < cursor) return;
+                    rebuilt += text.slice(cursor, range.start);
+                    cursor = range.end;
+                });
+                text = rebuilt + text.slice(cursor);
+            }
+
+            /* Definitions referenced by ordinary links remain available even
+               when the same label was also used by an image. */
+            var linkLabels = new Set();
+            for (var p = 0; p < text.length; p++) {
+                if (text.charAt(p) !== "[" || (p > 0 && text.charAt(p - 1) === "!") || MediaTools.isEscaped(text, p)) continue;
+                var close = MediaTools.findBracketEnd(text, p);
+                if (close < 0) continue;
+                var label = text.slice(p + 1, close);
+                if (!label.trim()) { p = close; continue; }
+                var lineStart = text.lastIndexOf("\n", p - 1) + 1;
+                var linePrefix = text.slice(lineStart, p);
+                if (/^ {0,3}$/.test(MarkdownSource._blockView(linePrefix).text) &&
+                    /^[ \t]*:/.test(text.slice(close + 1))) {
+                    /* A root-level or blockquoted reference definition is
+                       not a shortcut-link use. */
+                    p = close;
+                    continue;
+                }
+                if (text.charAt(close + 1) === "[") {
+                    var refClose = MediaTools.findBracketEnd(text, close + 1);
+                    if (refClose >= 0) {
+                        linkLabels.add(MediaTools.normLabel(text.slice(close + 2, refClose) || label));
+                        p = refClose;
+                        continue;
+                    }
+                }
+                var key = MediaTools.normLabel(label);
+                if (definitions.has(key)) linkLabels.add(key);
+                p = close;
+            }
+            var definitionRemovals = [];
+            MarkdownSource._lines(text).forEach(function (line) {
+                var label = MediaTools.definitionLabel(line.content);
+                if (label == null) return;
+                var key = MediaTools.normLabel(label);
+                if (imageLabels.has(key) && !linkLabels.has(key))
+                    definitionRemovals.push({ start: line.start, end: line.end });
+            });
+            if (definitionRemovals.length) {
+                var withoutDefinitions = "";
+                var definitionCursor = 0;
+                definitionRemovals.forEach(function (range) {
+                    withoutDefinitions += text.slice(definitionCursor, range.start);
+                    definitionCursor = range.end;
+                });
+                text = withoutDefinitions + text.slice(definitionCursor);
+            }
+            return text;
+        },
+
+        /* Pure source-to-source rewrite. Code contexts are masked once with
+           the shared scanner, transformed as Markdown/HTML syntax, then
+           restored byte-for-byte. */
         stripMedia: function (md) {
-            const masked = MediaTools.maskCode(md == null ? "" : md);
-            let s = masked.text;
+            var masked = MarkdownSource.maskCode(md == null ? "" : md);
+            var s = MediaTools.removeMarkdownImages(masked.text);
 
-            /* Reference definitions present in the document (CommonMark
-               label matching: case-insensitive, whitespace-collapsed). */
-            const defined = new Set();
-            s.replace(
-                /^[ \t]{0,3}\[([^\]]+)\]:[ \t]*/gm,
-                (m, label) => {
-                    defined.add(MediaTools.normLabel(label));
-                    return m;
-                },
-            );
-
-            /* Labels referenced by image constructs — full refs always;
-               shorthand refs only when a definition resolves them (a bare
-               literal "![word]" with no definition is text, not media). */
-            const imgLabels = new Set();
-            s.replace(/!\[[^\]]*\]\[([^\]]*)\]/g, (m, label) => {
-                imgLabels.add(MediaTools.normLabel(label));
-                return m;
-            });
-            s.replace(/!\[([^\]]*)\](?![\[(])/g, (m, label) => {
-                const key = MediaTools.normLabel(label);
-                if (defined.has(key)) imgLabels.add(key);
-                return m;
-            });
-
-            /* Linked images (the badge pattern): the whole link goes. */
-            s = s.replace(/\[\s*!\[[^\]]*\]\([^()]*\)\s*\]\s*\([^()]*\)/g, "");
-            s = s.replace(/\[\s*!\[[^\]]*\]\[[^\]]*\]\s*\]\s*\([^()]*\)/g, "");
-
-            /* Inline images: <url> form first, then bare-url form. */
-            s = s.replace(/!\[[^\]]*\]\(\s*<[^<>]*>[^()]*\)/g, "");
-            s = s.replace(/!\[[^\]]*\]\([^()]*\)/g, "");
-
-            /* Full-reference images, then shorthand images that a
-               definition actually resolves — a literal "![word]" with no
-               definition is text and stays. */
-            s = s.replace(/!\[[^\]]*\]\[[^\]]*\]/g, "");
-            s = s.replace(/!\[([^\]]*)\](?![\[(])/g, (m, label) =>
-                imgLabels.has(MediaTools.normLabel(label)) ? "" : m,
-            );
-
-            /* Raw HTML media: paired containers with their content, then
-               any leftover tags (void img/source/track, self-closing). */
-            s = s.replace(
-                /<(video|audio|picture)\b[^>]*>[\s\S]*?<\/\1\s*>/gi,
-                "",
-            );
+            /* Raw HTML media: paired containers with content, then remaining
+               void/self-closing media tags. This runs only outside code. */
+            s = s.replace(/<(video|audio|picture)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, "");
             s = s.replace(/<\/?(?:video|audio|picture)\b[^>]*\/?>/gi, "");
             s = s.replace(/<(?:img|source|track)\b[^>]*\/?>/gi, "");
 
-            /* Reference definitions used only by images. Remaining link
-               usage (full "[text][ref]" and shorthand "[text]") keeps a
-               definition alive even if an image shared the label. */
-            const linkLabels = new Set();
-            s.replace(/\[[^\]]+\]\[([^\]]*)\]/g, (m, label) => {
-                linkLabels.add(MediaTools.normLabel(label));
-                return m;
-            });
-            s.replace(/(^|\s)\[([^\]]+)\](?![\[(])(?!\s*:)/g, (m, pre, label) => {
-                linkLabels.add(MediaTools.normLabel(label));
-                return m;
-            });
-            s = s.replace(
-                /^[ \t]{0,3}\[([^\]]+)\]:[ \t]*<?([^\s>]*)>?(?:[ \t]+(?:"[^"]*"|'[^']*'|\([^)]*\)))?[ \t]*$/gm,
-                (m, label) =>
-                    linkLabels.has(MediaTools.normLabel(label)) ||
-                    !imgLabels.has(MediaTools.normLabel(label))
-                        ? m
-                        : "",
-            );
-
-            return MediaTools.tidyBlank(
-                MediaTools.unmaskCode(s, masked.stash),
+            /* Collapse excess spacing only in transformed prose. Doing this
+               after unmasking would rewrite blank lines inside literal code. */
+            return MarkdownSource.unmaskCode(
+                MediaTools.tidyBlank(s),
+                masked.stash,
             );
         },
-
     };

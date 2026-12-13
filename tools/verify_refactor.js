@@ -1794,6 +1794,21 @@ setTimeout(() => {
     return gone && kept
       ? ok() : bad("gone=" + gone + " kept=" + kept + " out=" + out.slice(0, 400));
   });
+  check("V188-U1", "CommonMark-aware media and strict-HTML source fixture corpus", () => {
+    const fixtures = JSON.parse(fs.readFileSync(
+      path.join(__dirname, "fixtures", "v188-source-processing.json"), "utf8"));
+    const failures = [];
+    for (const fixture of fixtures) {
+      const actual = fixture.kind === "raw"
+        ? W.testing.stripRawHtml(fixture.input)
+        : W.media.strip(fixture.input);
+      if (actual !== fixture.expected) failures.push(fixture.id);
+    }
+    return failures.length === 0
+      ? ok(fixtures.length + " exact source fixtures")
+      : bad(failures.join(", "));
+  });
+
   check("M09", "sanitiser: the app allow-list admits no data: uri any more", () => {
     const o = R(
       '![px](data:image/png;base64,iVBORw0KGgoAAAANSUhEUg) and [x](data:text/html,evil)',
