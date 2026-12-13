@@ -7,41 +7,58 @@ lang: en
 
 # Welcome to the Markdown Webbook
 
-This file is a **portable, self-contained Markdown reader**. It is one HTML
-file with no server, no account and no build step — it only ever reaches
-out to the network when you ask it to (Open from url…). This embedded
-sample book doubles as the manual — drop in
-your own `.md` file to read something else.
+This file is a **portable Markdown reader and publisher**. It is one HTML
+file with no application server, account or installation step. Reading,
+rendering and publishing happen locally in your browser. **Open from url…**
+makes an application network request only when you submit an address.
+Separately, when media in a document is left intact, your browser may load
+that media from its original host during normal page rendering. The
+**Strip media on import** setting controls whether supported embedded media
+constructs are removed before an imported document is rendered. This
+welcome book is embedded in this HTML file and doubles as the manual.
 
 ## Get a document in
 
 There are a few ways to load a book:
 
 1. Press the **document** button in the toolbar and pick a `.md`,
-   `.markdown` or `.mdx` file.
-2. Drag a `.md`, `.markdown`, `.mdx` or `.txt` file anywhere onto this page.
-3. Choose **Open from url…** in the document menu to fetch a `.md`,
-   `.markdown` or `.mdx` file straight from the web.
+   `.markdown`, `.mdown`, `.mdx` or `.txt` file.
+2. Drag a supported Markdown/text file anywhere onto this page.
+3. Choose **Open from url…** in the document menu to fetch an HTTP(S)
+   Markdown address. `.md`, `.markdown` and `.mdx` suffixes are accepted;
+   extensionless URL paths are accepted too.
 4. Choose **Paste from clipboard** — or press
    <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> — to render
    whatever Markdown text you last copied, with a toast confirming the
    outcome; no file needed.
 
-Whatever the route, the document you are reading stays on this device, so a
-refresh or an accidental close is never a disaster.
+## What Markdown Webbook remembers
 
-### Remote media at import time
+This HTML file contains an embedded welcome document, which is the content
+that opens when you reopen this copy. In a reader shell without an embedded
+document, Markdown Webbook can restore the last ordinary document it
+successfully saved in this browser's local storage. It keeps one current
+record, not a document library or recent-history list. If a document save
+fails, the current session remains readable, but a refresh may lose that
+unsaved document. The app will show a warning rather than claim it was saved.
 
-The **Strip remote media** switch in the document menu decides how
-media in an imported file is handled. **Off** (the default) keeps remote
-media exactly as the author wrote it: every `https://` image, video and
-audio url renders from its source and survives into every export.
-**On** runs a privacy pass over the source before it is rendered or
-stored: image, video and audio constructs are removed, so the document
-reads — and exports — as pure local text. Links, text and code are
-untouched, and Markdown examples inside code fences or code spans are
-structurally protected. Either way the decision is made at import time
-and the choice is remembered on this device.
+Reader position is kept in the current tab session where browser
+`sessionStorage` is available; it is not a durable bookmark across new tab
+sessions. Reader settings and per-document preferences are stored locally
+where the browser permits. Changes that could not be saved are available
+only for the current session.
+
+### Media on import
+
+The document menu's **Strip media on import** setting is off by default.
+When off, supported media constructs remain in the source; the browser may
+load image, audio or video resources from their original URLs or relative
+paths while rendering. When on, supported embedded media constructs are
+removed before the source is rendered and stored. The rule is based on
+Markdown/HTML syntax, not the destination host, so supported relative/local
+media paths are removed too. Ordinary links, prose and protected code
+examples remain. The choice is applied to subsequent imports and is stored
+locally when browser storage is available.
 
 ## What the reader supports
 
@@ -72,9 +89,10 @@ links all render the way your readers expect.
 - [ ] Search the page with <kbd>/</kbd>
 - [ ] Export or print it once you are done
 
-These checkboxes are **live**: tick one and your tick is saved on this
-device (keyed to this document), so it survives a refresh — and the Markdown
-source itself is never modified.
+These checkboxes are **live**: tick one and its state is saved per document
+when browser storage is available. If a write fails, the tick remains usable
+in the current session but is not guaranteed to survive a reload. The
+Markdown source itself is never modified.
 
 ### Tables
 
@@ -82,7 +100,7 @@ source itself is never modified.
 |:------- |:---------:|------:|
 | Alignment | yes | colons in the delimiter row are honoured |
 | Empty cells | yes | |
-| Wide tables | yes | columns keep a 150px floor and scroll sideways — no scrollbar, just drag or swipe |
+| Wide tables | yes | an overflow cue appears when needed; the scroll region is keyboard-focusable, and supports touch, keyboard scrolling and mouse drag |
 
 ### Code
 
@@ -132,8 +150,10 @@ their links keep working.
   to any section or runs any action from the keyboard.
 - Every heading offers a ¶ permalink on hover, so deep links are one click
   away.
-- The browser **back button** takes you out of the document, not to the last
-  heading you clicked, and a refresh puts you back where you were.
+- The browser **back button** follows normal browser history. Reading
+  position may be restored after a refresh in the same tab session when
+  `sessionStorage` is available; it is not a durable bookmark or a new-tab
+  reading-history feature.
 - If you arrive via a deep link such as
   [jump to the top](#welcome-to-the-markdown-webbook), the reader lands you
   in the right place.
@@ -151,8 +171,9 @@ Press the **Aa** button in the toolbar for the reading settings:
 - **Header accent** — an optional pastel tint for every heading: none, blue,
   orange, yellow or green.
 
-Every choice is saved on this device and applied without re-rendering the
-page. Code blocks wrap long lines by default — each block's own **Wrap**
+Choices are stored on this device when browser storage is available and
+applied without re-rendering the page. If storage rejects a write, the
+setting can remain active for the current session but is not durably saved. Code blocks wrap long lines by default — each block's own **Wrap**
 toggle switches it to horizontal scrolling — and every block has a copy
 button with a visible confirmation. Tables keep to the reading column:
 long cell content wraps instead of stretching the page.
@@ -161,8 +182,9 @@ long cell content wraps instead of stretching the page.
 
 Press <kbd>/</kbd> (or the search button) and a focused search layer opens
 right beneath the toolbar: every match is highlighted, the counter shows
-where you are, and <kbd>Enter</kbd> / <kbd>Shift+Enter</kbd> step through
-matches. <kbd>Esc</kbd> closes it and restores the text.
+where you are, and a `+` after 2,000 indicates that additional matches exist
+beyond the safety limit. <kbd>Enter</kbd> / <kbd>Shift+Enter</kbd> step through
+available matches. <kbd>Esc</kbd> closes it and restores the text.
 
 For everything else there is the **command palette**
 (<kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>K</kbd>): jump to any section or run any
@@ -171,8 +193,10 @@ action — open, export, theme, settings — without touching the mouse. Press
 
 ## Getting work out
 
-The **document menu** (toolbar, left) holds the export suite, and everything
-stays offline:
+The **document menu** (toolbar, left) holds the export suite. Copying,
+export generation and publication assembly happen locally. A document that
+retains embedded remote-media references may still cause the browser to load
+those resources when the exported HTML is opened:
 
 - **Copy Markdown** — the raw source, ready to paste anywhere.
 - **Copy rendered text** — the formatted document as plain text.
@@ -186,7 +210,7 @@ stays offline:
   authoring tools never travel with a publication: "Open Markdown file…",
   "Open from url…", "Paste from clipboard", "Edit HTML metadata" and
   "Export publishable HTML" are removed from its document menu, and the
-  "Strip remote media" and "Include document menu in publication"
+  "Strip media on import" and "Include document menu in publication"
   switches are gone, so a publication never carries an import, network or
   metadata entry point. The open-file (Ctrl+O), paste-from-clipboard
   (Ctrl/Cmd+Shift+V) and document-menu rows disappear from its shortcut
@@ -202,7 +226,7 @@ written into the exported head. Saving captures the form exactly as shown:
 an empty field clears its entry, an emptied title reads as *Untitled*, and
 a captured title is applied everywhere the document is named — the
 toolbar, the footer, the browser tab, the form's own placeholder and the
-downloads — and it survives a refresh. The **Include document menu in
+downloads — and it is stored locally when browser storage permits. The **Include document menu in
 publication** switch decides whether the published replica shows the
 document button and its menu at all — on, it reads like this app; off, the
 button and menu are hidden entirely.
@@ -214,7 +238,7 @@ HTML is sanitised, dangerous URL schemes are stripped, and external links
 open safely. Rather see pure Markdown output? The reading settings (the
 **Aa** button) have a **Raw HTML** switch. The whole application — parser,
 reader, and this sample book — lives in this single file, so you can email
-it, archive it, or open it from a USB stick in twenty years.
+it, archive it, or open it from removable storage without installing an app.
 
 *Happy reading.*
         

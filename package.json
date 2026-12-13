@@ -1,8 +1,8 @@
 {
   "name": "markdown-webbook",
-  "version": "1.8.9",
+  "version": "1.9.0",
   "private": true,
-  "description": "A portable, self-contained Markdown reading and publishing environment \u2014 one HTML file, zero runtime dependencies.",
+  "description": "A portable, self-contained Markdown reading and publishing environment — one HTML file, zero runtime dependencies.",
   "license": "MIT",
   "type": "commonjs",
   "engines": {
@@ -10,7 +10,7 @@
   },
   "scripts": {
     "build": "node build.js",
-    "verify": "node tools/verify_v188_source.js && node tools/verify_refactor.js && node tools/verify_v189_ui.js"
+    "verify": "node tools/verify_v188_source.js && node tools/verify_refactor.js && node tools/verify_v189_ui.js && node tools/verify_docs.js"
   },
   "devDependencies": {
     "jsdom": "^30.1.0"

@@ -798,9 +798,23 @@
                inline switch right. The long labels wrap within the fixed
                menu measure and read as plain body text whether the toggle
                is on or off — the switch itself carries the state. */
-            .menu-item .mi-label {
+            .menu-item .mi-copy {
                 min-width: 0;
                 flex: 1 1 auto;
+                display: flex;
+                flex-direction: column;
+                align-items: flex-start;
+                gap: 2px;
+            }
+            .menu-item .mi-label {
+                min-width: 0;
+                flex: 0 1 auto;
+            }
+            .menu-item .mi-copy .mi-note {
+                margin: 0;
+                font-size: 0.68rem;
+                line-height: 1.25;
+                color: var(--secondary-text);
             }
             #mi-strip .mi-label,
             #mi-pubmenu .mi-label {
@@ -2873,9 +2887,9 @@
                 Edit HTML metadata
             </button>
             <hr class="menu-sep" />
-            <button class="menu-item" id="mi-strip" role="menuitemcheckbox" aria-checked="false" type="button">
+            <button class="menu-item" id="mi-strip" role="menuitemcheckbox" aria-checked="false" type="button" title="Removes supported image, audio and video constructs on import, including relative media paths.">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>
-                <span class="mi-label">Strip remote media</span>
+                <span class="mi-copy"><span class="mi-label">Strip media on import</span><span class="mi-note">Includes relative paths</span></span>
                 <span class="pub-switch" aria-hidden="true"><span class="pub-knob"></span></span>
             </button>
             <button class="menu-item" id="mi-pubmenu" role="menuitemcheckbox" aria-checked="true" type="button">
@@ -3133,41 +3147,58 @@ lang: en
 
 # Welcome to the Markdown Webbook
 
-This file is a **portable, self-contained Markdown reader**. It is one HTML
-file with no server, no account and no build step — it only ever reaches
-out to the network when you ask it to (Open from url…). This embedded
-sample book doubles as the manual — drop in
-your own `.md` file to read something else.
+This file is a **portable Markdown reader and publisher**. It is one HTML
+file with no application server, account or installation step. Reading,
+rendering and publishing happen locally in your browser. **Open from url…**
+makes an application network request only when you submit an address.
+Separately, when media in a document is left intact, your browser may load
+that media from its original host during normal page rendering. The
+**Strip media on import** setting controls whether supported embedded media
+constructs are removed before an imported document is rendered. This
+welcome book is embedded in this HTML file and doubles as the manual.
 
 ## Get a document in
 
 There are a few ways to load a book:
 
 1. Press the **document** button in the toolbar and pick a `.md`,
-   `.markdown` or `.mdx` file.
-2. Drag a `.md`, `.markdown`, `.mdx` or `.txt` file anywhere onto this page.
-3. Choose **Open from url…** in the document menu to fetch a `.md`,
-   `.markdown` or `.mdx` file straight from the web.
+   `.markdown`, `.mdown`, `.mdx` or `.txt` file.
+2. Drag a supported Markdown/text file anywhere onto this page.
+3. Choose **Open from url…** in the document menu to fetch an HTTP(S)
+   Markdown address. `.md`, `.markdown` and `.mdx` suffixes are accepted;
+   extensionless URL paths are accepted too.
 4. Choose **Paste from clipboard** — or press
    <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> — to render
    whatever Markdown text you last copied, with a toast confirming the
    outcome; no file needed.
 
-Whatever the route, the document you are reading stays on this device, so a
-refresh or an accidental close is never a disaster.
+## What Markdown Webbook remembers
 
-### Remote media at import time
+This HTML file contains an embedded welcome document, which is the content
+that opens when you reopen this copy. In a reader shell without an embedded
+document, Markdown Webbook can restore the last ordinary document it
+successfully saved in this browser's local storage. It keeps one current
+record, not a document library or recent-history list. If a document save
+fails, the current session remains readable, but a refresh may lose that
+unsaved document. The app will show a warning rather than claim it was saved.
 
-The **Strip remote media** switch in the document menu decides how
-media in an imported file is handled. **Off** (the default) keeps remote
-media exactly as the author wrote it: every `https://` image, video and
-audio url renders from its source and survives into every export.
-**On** runs a privacy pass over the source before it is rendered or
-stored: image, video and audio constructs are removed, so the document
-reads — and exports — as pure local text. Links, text and code are
-untouched, and Markdown examples inside code fences or code spans are
-structurally protected. Either way the decision is made at import time
-and the choice is remembered on this device.
+Reader position is kept in the current tab session where browser
+`sessionStorage` is available; it is not a durable bookmark across new tab
+sessions. Reader settings and per-document preferences are stored locally
+where the browser permits. Changes that could not be saved are available
+only for the current session.
+
+### Media on import
+
+The document menu's **Strip media on import** setting is off by default.
+When off, supported media constructs remain in the source; the browser may
+load image, audio or video resources from their original URLs or relative
+paths while rendering. When on, supported embedded media constructs are
+removed before the source is rendered and stored. The rule is based on
+Markdown/HTML syntax, not the destination host, so supported relative/local
+media paths are removed too. Ordinary links, prose and protected code
+examples remain. The choice is applied to subsequent imports and is stored
+locally when browser storage is available.
 
 ## What the reader supports
 
@@ -3198,9 +3229,10 @@ links all render the way your readers expect.
 - [ ] Search the page with <kbd>/</kbd>
 - [ ] Export or print it once you are done
 
-These checkboxes are **live**: tick one and your tick is saved on this
-device (keyed to this document), so it survives a refresh — and the Markdown
-source itself is never modified.
+These checkboxes are **live**: tick one and its state is saved per document
+when browser storage is available. If a write fails, the tick remains usable
+in the current session but is not guaranteed to survive a reload. The
+Markdown source itself is never modified.
 
 ### Tables
 
@@ -3208,7 +3240,7 @@ source itself is never modified.
 |:------- |:---------:|------:|
 | Alignment | yes | colons in the delimiter row are honoured |
 | Empty cells | yes | |
-| Wide tables | yes | columns keep a 150px floor and scroll sideways — no scrollbar, just drag or swipe |
+| Wide tables | yes | an overflow cue appears when needed; the scroll region is keyboard-focusable, and supports touch, keyboard scrolling and mouse drag |
 
 ### Code
 
@@ -3258,8 +3290,10 @@ their links keep working.
   to any section or runs any action from the keyboard.
 - Every heading offers a ¶ permalink on hover, so deep links are one click
   away.
-- The browser **back button** takes you out of the document, not to the last
-  heading you clicked, and a refresh puts you back where you were.
+- The browser **back button** follows normal browser history. Reading
+  position may be restored after a refresh in the same tab session when
+  `sessionStorage` is available; it is not a durable bookmark or a new-tab
+  reading-history feature.
 - If you arrive via a deep link such as
   [jump to the top](#welcome-to-the-markdown-webbook), the reader lands you
   in the right place.
@@ -3277,8 +3311,9 @@ Press the **Aa** button in the toolbar for the reading settings:
 - **Header accent** — an optional pastel tint for every heading: none, blue,
   orange, yellow or green.
 
-Every choice is saved on this device and applied without re-rendering the
-page. Code blocks wrap long lines by default — each block's own **Wrap**
+Choices are stored on this device when browser storage is available and
+applied without re-rendering the page. If storage rejects a write, the
+setting can remain active for the current session but is not durably saved. Code blocks wrap long lines by default — each block's own **Wrap**
 toggle switches it to horizontal scrolling — and every block has a copy
 button with a visible confirmation. Tables keep to the reading column:
 long cell content wraps instead of stretching the page.
@@ -3287,8 +3322,9 @@ long cell content wraps instead of stretching the page.
 
 Press <kbd>/</kbd> (or the search button) and a focused search layer opens
 right beneath the toolbar: every match is highlighted, the counter shows
-where you are, and <kbd>Enter</kbd> / <kbd>Shift+Enter</kbd> step through
-matches. <kbd>Esc</kbd> closes it and restores the text.
+where you are, and a `+` after 2,000 indicates that additional matches exist
+beyond the safety limit. <kbd>Enter</kbd> / <kbd>Shift+Enter</kbd> step through
+available matches. <kbd>Esc</kbd> closes it and restores the text.
 
 For everything else there is the **command palette**
 (<kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>K</kbd>): jump to any section or run any
@@ -3297,8 +3333,10 @@ action — open, export, theme, settings — without touching the mouse. Press
 
 ## Getting work out
 
-The **document menu** (toolbar, left) holds the export suite, and everything
-stays offline:
+The **document menu** (toolbar, left) holds the export suite. Copying,
+export generation and publication assembly happen locally. A document that
+retains embedded remote-media references may still cause the browser to load
+those resources when the exported HTML is opened:
 
 - **Copy Markdown** — the raw source, ready to paste anywhere.
 - **Copy rendered text** — the formatted document as plain text.
@@ -3312,7 +3350,7 @@ stays offline:
   authoring tools never travel with a publication: "Open Markdown file…",
   "Open from url…", "Paste from clipboard", "Edit HTML metadata" and
   "Export publishable HTML" are removed from its document menu, and the
-  "Strip remote media" and "Include document menu in publication"
+  "Strip media on import" and "Include document menu in publication"
   switches are gone, so a publication never carries an import, network or
   metadata entry point. The open-file (Ctrl+O), paste-from-clipboard
   (Ctrl/Cmd+Shift+V) and document-menu rows disappear from its shortcut
@@ -3328,7 +3366,7 @@ written into the exported head. Saving captures the form exactly as shown:
 an empty field clears its entry, an emptied title reads as *Untitled*, and
 a captured title is applied everywhere the document is named — the
 toolbar, the footer, the browser tab, the form's own placeholder and the
-downloads — and it survives a refresh. The **Include document menu in
+downloads — and it is stored locally when browser storage permits. The **Include document menu in
 publication** switch decides whether the published replica shows the
 document button and its menu at all — on, it reads like this app; off, the
 button and menu are hidden entirely.
@@ -3340,7 +3378,7 @@ HTML is sanitised, dangerous URL schemes are stripped, and external links
 open safely. Rather see pure Markdown output? The reading settings (the
 **Aa** button) have a **Raw HTML** switch. The whole application — parser,
 reader, and this sample book — lives in this single file, so you can email
-it, archive it, or open it from a USB stick in twenty years.
+it, archive it, or open it from removable storage without installing an app.
 
 *Happy reading.*
         </script>
@@ -3448,7 +3486,7 @@ if(__exports != exports)module.exports = exports;return module.exports}));
 (function () {
     "use strict";
 
-    var APP_VERSION = "1.8.9";
+    var APP_VERSION = "1.9.0";
     var LS_PREFIX = "mdwb:";
     var MOBILE_QUERY = "(max-width: 720px)";
     var HEAVY_DOC_CHARS = 200 * 1024; /* show a loading state above this */
@@ -5034,7 +5072,7 @@ if(__exports != exports)module.exports = exports;return module.exports}));
 
          1. Doc-menu, always excluded (removed): "Open Markdown file…",
             "Open from url…", "Paste from clipboard", "Edit HTML metadata",
-            "Export publishable HTML", the "Strip remote media"
+            "Export publishable HTML", the "Strip media on import"
             switch and the "Include document menu in publication" switch.
          2. Shortcuts removed from the Help panel AND from the key
             listeners: Open a file (Ctrl+O), Paste from clipboard
@@ -5255,37 +5293,32 @@ if(__exports != exports)module.exports = exports;return module.exports}));
     };
 
 
-/* Import-time remote-media stripping and source preparation
+/* Import-time media stripping and source preparation
  * Dependencies: markdown/engine.js, persistence/storage.js and shared application constants.
  * This source fragment is assembled into the private application IIFE by build.js.
  */
 
-    /* ================= Remote media pipeline (1.8.1, simplified 1.8.6) ====
+    /* ================= Media pipeline (1.8.1, simplified 1.8.6) ==========
        A load-time media pass for every document obtained from a local
        file, a url, the clipboard or dragged text, driven by the
-       "Strip remote media" doc-menu switch (default off):
+       "Strip media on import" doc-menu switch (default off):
 
          off (default) — the source passes through COMPLETELY untouched:
                remote media links render, read and export exactly as the
                author wrote them. No network fetching, no Data URI
                conversion, no rewriting of any kind happens.
-         on — the media-stripping source pass (stripMedia) removes media
-               constructs from the source BEFORE it is rendered or
-               stored: markdown images (inline/angle-url/reference/
-               shorthand-resolved, linked badge pattern), raw HTML
-               video/audio/picture (paired + content) and img/source/
-               track. Links, text and code survive (maskCode masks
-               fences + inline code spans first, tidyBlank collapses
-               blank runs); shorthand images are removed only when a
-               definition resolves them (a literal ![word] text stays);
-               image-only reference defs are removed, defs shared with
-               link usage kept.
+         on — the source transformation removes supported media
+               constructs before rendering or storing: Markdown images
+               (inline, angle-destination and reference forms, including
+               linked badges), raw HTML video/audio/picture elements and
+               their content, plus img/source/track elements. The rule is
+               structural, not host-based: relative/local-path media is
+               removed too. Links, prose and protected code remain.
 
-       Which urls count as media is decided by STRUCTURE (the construct
-       the url appears in), never by extension. Because the pass runs
-       over the source with code masked out, examples documented inside
-       code fences, spans or indented blocks are structurally protected —
-       never pattern-matched.
+       Which source is removed is decided by the Markdown/HTML media
+       construct, not by whether its destination is remote, local or
+       relative. MarkdownSource masks supported fenced, indented and
+       matched inline-code contexts so literal examples are preserved.
 
        The Data URI embedding engine that shared this module from 1.8.1
        through 1.8.5 (fetch-based, then canvas-capture based) is gone:
@@ -8258,11 +8291,11 @@ if(__exports != exports)module.exports = exports;return module.exports}));
             );
         },
 
-        /* "Strip remote media" (1.8.1, reshaped 1.8.6): a global import
-           behaviour, persisted app-wide (not per document) and applied the
-           next time content arrives from a file, a url, the clipboard or
-           dragged text. Off (default) keeps remote media untouched; on,
-           the stripping pass runs before render and store. */
+        /* "Strip media on import": a global import behaviour, persisted app-wide
+           (not per document) and applied the next time content arrives from
+           a file, a URL, the clipboard or dragged text. Off (default) keeps
+           supported media syntax untouched; on, the structural stripping
+           pass runs before render and store, including relative/local paths. */
         syncStripUi: function () {
             var item = $("mi-strip");
             if (item)
@@ -8278,8 +8311,8 @@ if(__exports != exports)module.exports = exports;return module.exports}));
             if (!saved) App.notifyPersistenceFailure();
             else UI.toast(
                 MediaTools.stripEnabled
-                    ? "Remote media will be stripped when importing"
-                    : "Remote media will be kept when importing",
+                    ? "Supported media will be stripped on import"
+                    : "Supported media will be kept on import",
             );
         },
 

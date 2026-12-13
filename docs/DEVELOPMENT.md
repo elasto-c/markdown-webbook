@@ -86,39 +86,56 @@ The harness is `tools/verify_refactor.js`. It executes the built standalone HTML
 
 The supplied v1.8.7 baseline recorded 182 jsdom checks. The refactored result should be reported using the actual output of `npm run verify`; do not remove or weaken assertions to preserve a historical count.
 
-## Optional browser smoke test
+## Browser compatibility validation (G1)
 
-Where Playwright and Chromium are available:
+Browser testing is a release-quality check, not a substitute for the jsdom suite. Install the pinned Python Playwright package and browser engines:
 
 ```bash
-python -m pip install playwright
-python -m playwright install chromium
-python tools/smoke_v187.py
+python -m pip install -r requirements-browser.txt
+python -m playwright install chromium firefox webkit
 ```
 
-The v1.8.7 baseline smoke script remains `tools/smoke_v187.py`. The v1.8.8 targeted script is `tools/smoke_v188.py`; it covers media request suppression and pass-through, import cancellation/size handling, persistence denial and non-destructive Find interactions. Historical `smoke_v171.py` through `smoke_v187.py` scripts are retained as baseline tooling.
+Run the fast Chromium gate against both direct `file://` and local HTTP execution:
 
-Report separately whether this optional browser suite was run, passed, or could not run because Python Playwright or its Chromium browser was unavailable.
+```bash
+python tools/browser_compat.py --engine chromium --mode both --require-file
+```
+
+Run the full cross-engine matrix before a release:
+
+```bash
+python tools/browser_compat.py --engine all --mode both --require-file
+```
+
+The runner serves the exact `dist/markdown_webbook.html` bytes from a local HTTP server and separately navigates to the actual artifact file URL. It does not substitute `page.set_content()` for either mode. `--require-file` makes a blocked file-origin launch a failure, which is the CI/release setting. For restricted local environments, omit that flag to record a direct-file skip while still running HTTP mode; a skip is not a file-origin pass.
+
+The smoke suite covers startup, Markdown/GFM rendering, headings/TOC, Find, tasks, table overflow accessibility, reader settings, the import-time media policy, URL and local-file imports, current-document and tab-session recovery, settings restoration, startup storage denial, quota failure after startup, standalone/publishable generation, printing, drag/drop, clipboard when permissions are available, lightbox interaction, unexpected network requests and uncaught page errors. A derived no-embedded-source shell is used only to test the `Source.last` recovery branch; the primary test always uses the exact built artifact.
+
+When a managed local environment blocks both direct file navigation and loopback HTTP navigation, `python tools/browser_compat.py --engine chromium --mode memory` can run an in-memory diagnostic over the exact built artifact bytes. It is useful for interaction debugging only: it does not validate `file://`, HTTP origin behaviour, durable localStorage or clipboard permissions, and it is never used by CI or the release workflow. Its capability skips are reported separately.
+
+GitHub Actions runs the Chromium gate on ordinary pushes and pull requests. `.github/workflows/browser-compatibility.yml` provides the full Chromium/Firefox/WebKit matrix for manual invocation and as a required dependency of the tagged-release workflow. Playwright WebKit is not branded Safari; real Safari and Edge require separate manual validation and are not claimed as automated test results. Browser permission limitations are reported as skips only for the affected capability; unavailable browser executables fail the matrix.
+
+The historical `tools/smoke_v187.py`, `tools/smoke_v188.py` and `tools/smoke_v189.py` scripts remain available as version-specific regressions. The current cross-engine gate is `tools/browser_compat.py`.
 
 ## CI workflow
 
-`.github/workflows/ci.yml` performs the repository's automated workflow:
+`.github/workflows/ci.yml` performs the normal pull-request/push gate:
 
-1. Check out the repository.
-2. Set up Node.js 24.
-3. Install the root npm dependencies.
-4. Build the standalone artifact.
-5. Verify the committed `dist/` artifact matches the source build.
-6. Run `npm run verify`.
-7. Upload `dist/markdown_webbook.html` as a workflow artifact.
+1. Check out the repository and set up Node.js 24.
+2. Install the exact npm graph using `npm ci`.
+3. Build the standalone artifact and verify committed `dist/` parity.
+4. Run `npm run verify` (the retained v1.8.8 source corpus, jsdom regressions, v1.9.0 checks over the v1.8.9 UI corpus, and source-verified documentation checks).
+5. Install the pinned Python Playwright tooling and Chromium.
+6. Run `tools/browser_compat.py` in both `file://` and local HTTP modes with direct file execution required.
+7. Upload the canonical HTML build as a workflow artifact.
 
-The CI workflow does not run the optional Playwright smoke test.
+The full browser matrix is provided by `.github/workflows/browser-compatibility.yml` and is required by `.github/workflows/release.yml` before a release is published.
 
 ## Package and version conventions
 
-- `package.json` is version `1.8.9`.
-- `src/js/app/index.js` defines runtime `APP_VERSION` as `1.8.9`.
-- `build.js` checks package/runtime version agreement.
+- `package.json` is version `1.9.0`.
+- `src/js/app/index.js` defines runtime `APP_VERSION` as `1.9.0`.
+- `build.js` checks package/runtime/README version agreement.
 - The root package owns `build` and `verify` scripts; there is no `npm test` script.
 - `package-lock.json` is the root npm lockfile.
 - Do not add dependencies for source concatenation or browser runtime functionality.
@@ -133,7 +150,7 @@ Run the focused CommonMark source-transformation fixtures:
 node tools/verify_v188_source.js
 ```
 
-The fixture file is `tools/fixtures/v188-source-processing.json`; 27 assertions compare exact transformed input/output, including preservation of code examples and reference definitions across LF, CRLF and standalone CR line endings. The script and fixture retain their v1.8.8 names because that is when this regression corpus was introduced; its current output label explicitly identifies it as part of the v1.8.9 regression suite.
+The fixture file is `tools/fixtures/v188-source-processing.json`; 27 assertions compare exact transformed input/output, including preservation of code examples and reference definitions across LF, CRLF and standalone CR line endings. The script and fixture retain their v1.8.8 names because that is when this regression corpus was introduced; its current output label explicitly identifies it as v1.9.0 regression coverage while retaining the original v1.8.8 corpus name.
 
 A small repeatable CPU benchmark is also included:
 
@@ -186,9 +203,9 @@ The second GitHub Actions log reported 181 passes and 11 failures in the 192-che
 The U3 failed-storage regression deliberately leaves a current-session-only document while exercising the unsaved-document confirmation guard. Its `finally` cleanup restores the storage method and commits a known durable fixture, verifying both the live source and `mdwb:current` payload before later tests proceed. This prevents URL, clipboard, deferred-load and Find tests from inheriting an unsaved state or depending on jsdom's unimplemented native confirmation behaviour. A separate URL recovery regression explicitly tests both declining and accepting replacement of an unsaved document.
 
 
-## v1.8.9 reader-interaction checks
+## Retained v1.8.9 reader-interaction regression corpus
 
-The v1.8.9 refinement adds an empty-state clipboard/URL entry point, keyboard and assistive-technology affordances for wide tables, an explicit Find truncation state, and differentiated toast lifetimes. The existing v1.8.8 URL cancellation/timeout/import-ownership implementation is retained and its visible Cancel, Escape, close and retry interactions are checked by the v1.8.9 browser smoke suite. The matching Find benchmark is `tools/benchmark_v189_browser.py`; it measures the built v1.8.9 artifact at the same 100 KB, 500 KB and 1 MB sizes as the v1.8.8 baseline benchmark.
+The original v1.8.9 refinement added an empty-state clipboard/URL entry point, keyboard and assistive-technology affordances for wide tables, an explicit Find truncation state, and differentiated toast lifetimes. The existing v1.8.8 URL cancellation/timeout/import-ownership implementation is retained and its visible Cancel, Escape, close and retry interactions are checked by the v1.8.9 browser smoke suite. The matching Find benchmark is `tools/benchmark_v189_browser.py`; it measures the built v1.8.9 artifact at the same 100 KB, 500 KB and 1 MB sizes as the v1.8.8 baseline benchmark.
 
 Run the release-specific jsdom regressions with the root verification command (`npm run verify`); it includes `tools/verify_v189_ui.js` after the preserved v1.8.8 source and application suites. For actual browser interactions, run:
 
@@ -197,4 +214,35 @@ python tools/smoke_v189.py
 python tools/benchmark_v189_browser.py
 ```
 
-The browser suite uses the exact `dist/markdown_webbook.html` artifact. It attempts direct `file://` navigation first and reports a managed-browser fallback separately when local-file navigation is blocked. The fallback must not be reported as proof of direct `file://` compatibility. It checks the empty-state entry actions, URL cancellation and retry state, overflow affordances and keyboard scrolling, Find truncation at the 2,000-match boundary, and context-sensitive toast dismissal/announcement state, in addition to the existing U1–U5 scenarios.
+The historical browser smoke and benchmark scripts remain tied to the v1.8.9 artifact and are retained for comparison. The current `tools/browser_compat.py` gate uses the v1.9.0 artifact across Chromium, Firefox and WebKit, with file and HTTP origins reported separately. It checks the empty-state entry actions, URL cancellation and retry state, overflow affordances and keyboard scrolling, Find truncation at the 2,000-match boundary, and context-sensitive toast dismissal/announcement state, in addition to the existing U1–U5 scenarios.
+
+
+## Versioned standalone release (G2)
+
+The canonical distribution remains `dist/markdown_webbook.html`. The release package helper copies those exact bytes to a versioned asset and writes a standard SHA-256 sidecar; it does not rebuild or modify the HTML:
+
+```bash
+node tools/package_release.js --out ./release-assets --tag v1.9.0
+cd release-assets
+sha256sum --check markdown-webbook-v1.9.0.html.sha256
+```
+
+The resulting files are `markdown-webbook-v1.9.0.html` and `markdown-webbook-v1.9.0.html.sha256`. Checksum verification should be performed from the directory containing both files. The helper validates `package.json`, `package-lock.json`, runtime `APP_VERSION`, the canonical `dist/` artifact and the supplied tag before writing assets.
+
+`.github/workflows/release.yml` runs when the repository owner pushes a version tag. It rebuilds and verifies the source, checks the public Pages demo's embedded runtime version, packages and checksums the exact canonical HTML, waits for the full three-engine browser workflow, and only then publishes the two assets to the already-pushed tag. The workflow does not create or push a tag. Only its final publishing job has `contents: write`; validation jobs use read-only permissions.
+
+The repository archive does not configure GitHub Pages deployment. Before pushing a release tag, merge the release source to the configured Pages branch, allow the public demo to update, and confirm its runtime version. `tools/check_live_demo.py --expect 1.9.0` performs that check. The release workflow fails rather than claiming demo parity if the deployed demo is stale or unavailable. No remote release is created as part of local development or ZIP packaging.
+
+## Product-claims verification checklist (G4)
+
+Before a release, compare public descriptions with the current source and observable tests:
+
+- **Markdown and formats:** CommonMark/GFM features, frontmatter, raw HTML, footnotes, and local-file extensions.
+- **URL import:** HTTP(S) restriction, accepted suffixes, extensionless paths, filename inference, size limit and timeout.
+- **Media policy:** actual constructs stripped, relative-path behaviour, default state, storage identity and browser-loaded media when stripping is off.
+- **Recovery and storage:** one `mdwb:current` slot, embedded-document startup precedence, `sessionStorage` reading position, local reader settings, per-document preferences and session-only fallback after write failure.
+- **Browser/file-origin claims:** automated Chromium/Firefox/WebKit results, direct `file://` versus HTTP, storage/clipboard capability constraints, and separately recorded manual Safari/Edge validation.
+- **Export and publication:** what is embedded, what authoring controls are removed, and whether retained document media can still trigger browser requests.
+- **Product positioning:** no account/backend/telemetry, single-file distribution, verified demo version, and the current Releases-page/download route.
+
+`npm run verify` invokes `tools/verify_docs.js` for mechanical checks: internal Markdown links, version consistency and selected claims that have drifted before. It does not prove semantic accuracy; a contributor must still compare the claims above to the implementation and run the relevant browser checks.

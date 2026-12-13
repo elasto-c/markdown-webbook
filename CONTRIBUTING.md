@@ -28,11 +28,22 @@ npm run build
 npm run verify
 ```
 
-Run the optional Chromium smoke suite when Playwright and Chromium are available:
+Run the fast browser compatibility gate (Python Playwright and Chromium required):
 
 ```bash
-python tools/smoke_v187.py
+python -m pip install -r requirements-browser.txt
+python -m playwright install chromium
+python tools/browser_compat.py --engine chromium --mode both --require-file
 ```
+
+Before a release, install all engines and run the full matrix:
+
+```bash
+python -m playwright install chromium firefox webkit
+python tools/browser_compat.py --engine all --mode both --require-file
+```
+
+Playwright WebKit is not a claim of branded Safari testing. See [Development](docs/DEVELOPMENT.md) for file-origin reporting, release packaging, checksums and the product-claims checklist.
 
 If a change affects the source/build contract, verify that two consecutive builds are byte-identical and that the committed `dist/markdown_webbook.html` is updated. Preserve the security boundary for untrusted Markdown, the existing `mdwb:` storage keys, `window.MDWebbook`, publication/embedded-document flags, `file://` behaviour and single-file distribution.
 

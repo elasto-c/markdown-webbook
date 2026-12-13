@@ -1,0 +1,138 @@
+#!/usr/bin/env node
+"use strict";
+
+/* Lightweight product-claim and internal-link checks. This does not replace
+ * human review: it catches known, implementation-tied claims that drifted in
+ * previous releases and confirms that the canonical documentation links work. */
+const fs = require("node:fs");
+const path = require("node:path");
+
+const ROOT = path.resolve(__dirname, "..");
+const read = (rel) => fs.readFileSync(path.join(ROOT, rel), "utf8");
+const pkg = JSON.parse(read("package.json"));
+const lock = JSON.parse(read("package-lock.json"));
+const runtime = read("src/js/app/index.js");
+const verifySource = read("tools/verify_v188_source.js");
+const verifyUi = read("tools/verify_v189_ui.js");
+const html = read("src/index.html");
+const urlImport = read("src/js/app/documents/url-import.js");
+const fileInput = html.match(/<input\b[^>]*id=["']file-input["'][^>]*>/i)?.[0] || "";
+const readme = read("README.md");
+const guide = read("docs/USER_GUIDE.md");
+const architecture = read("docs/ARCHITECTURE.md");
+const development = read("docs/DEVELOPMENT.md");
+const sample = read("src/content/default-document.md");
+const changelog = read("CHANGELOG.md");
+const distribution = read("dist/markdown_webbook.html");
+const ciWorkflow = read(".github/workflows/ci.yml");
+const browserWorkflow = read(".github/workflows/browser-compatibility.yml");
+const releaseWorkflow = read(".github/workflows/release.yml");
+const releasePackager = read("tools/package_release.js");
+let passed = 0;
+let failed = 0;
+
+function check(name, ok, detail = "") {
+    console.log(`[${ok ? "PASS" : "FAIL"}] ${name}${detail ? ` — ${detail}` : ""}`);
+    if (ok) passed++;
+    else failed++;
+}
+
+function hasAll(text, fragments) {
+    return fragments.every((fragment) => text.includes(fragment));
+}
+
+const versionMatch = /\bAPP_VERSION\s*=\s*["']([^"']+)["']/.exec(runtime);
+check("package, lockfile and runtime versions agree",
+    !!versionMatch && pkg.version === lock.version &&
+    pkg.version === lock.packages?.[""]?.version && pkg.version === versionMatch[1],
+    `package=${pkg.version}, lock=${lock.version}, runtime=${versionMatch?.[1] || "missing"}`);
+check("README current version agrees with source",
+    readme.includes(`**Current version: ${pkg.version}**`));
+check("retained regression suites validate and label the current release",
+    verifySource.includes("v1.9.0 regression (v1.8.8 source preprocessing)") &&
+    verifyUi.includes('W.version !== "1.9.0"') &&
+    verifyUi.includes("v1.9.0 regression (v1.8.9 UI corpus)"));
+check("committed standalone carries the current runtime version",
+    distribution.includes(`APP_VERSION = "${pkg.version}"`));
+
+check("local file extension claims match the file input",
+    hasAll(fileInput, [".md", ".markdown", ".mdown", ".mdx", ".txt"]) &&
+    hasAll(guide, ["`.md`", "`.markdown`", "`.mdown`", "`.mdx`", "`.txt`"]));
+check("URL suffix validation matches implementation and guide",
+    urlImport.includes('EXTS: ["md", "markdown", "mdx"]') &&
+    urlImport.includes("if (match && OpenUrl.EXTS.indexOf(match[1].toLowerCase()) === -1)") &&
+    /extensionless paths are allowed/i.test(guide) &&
+    /extensionless URL paths are accepted/i.test(sample));
+check("guide does not imply implemented footnotes",
+    /footnotes are not currently implemented/i.test(guide) &&
+    !/footnotes-style behaviour/i.test(guide));
+check("current media control and docs use accurate label",
+    html.includes("Strip media on import") &&
+    guide.includes("Strip media on import") &&
+    sample.includes("Strip media on import") &&
+    !guide.includes("Strip remote media"));
+check("media policy describes structural removal, including relative paths",
+    /structural, not host-based/i.test(guide) && /relative\/local-path media/i.test(guide) &&
+    /relative\/local-path media/i.test(architecture) &&
+    /relative\/local\s+media paths are removed too/i.test(sample));
+check("welcome/sample network boundary is not absolute or misleading",
+    /application network request only when you submit an address/i.test(sample) &&
+    /browser may load/i.test(sample) &&
+    !/only ever reaches out to the network/i.test(sample) &&
+    !/nothing else ever leaves the device/i.test(sample));
+check("README network statement distinguishes URL import and browser media",
+    /explicitly requested Markdown URL import/i.test(readme) &&
+    /browser may load image, audio or video resources/i.test(readme));
+check("recovery documentation distinguishes the embedded welcome from one-slot restore",
+    /without embedded content/i.test(guide) &&
+    /mdwb:current/i.test(guide) &&
+    /not a document library or recent-history list/i.test(sample) &&
+    /sessionStorage/i.test(guide) &&
+    /new tab session/i.test(guide));
+check("documentation includes the source-claim release checklist",
+    /Product-claims verification checklist/i.test(development) &&
+    hasAll(development, ["Markdown and formats", "URL import", "Media policy", "Recovery and storage", "Browser/file-origin claims", "Export and publication"]));
+check("README links to demo, releases and canonical source distribution",
+    hasAll(readme, [
+        "https://elasto-c.github.io/markdown-webbook/dist/markdown_webbook.html",
+        "https://github.com/elasto-c/markdown-webbook/releases",
+        "https://raw.githubusercontent.com/elasto-c/markdown-webbook/main/dist/markdown_webbook.html",
+    ]));
+check("browser compatibility wording distinguishes WebKit from Safari",
+    /Playwright WebKit is an engine-level signal, not a claim that branded Safari/i.test(readme) &&
+    /Playwright WebKit is an engine-level test and is not proof/i.test(guide));
+check("CI runs Chromium and release workflow requires the cross-engine matrix",
+    /browser_compat\.py --engine chromium --mode both --require-file/.test(ciWorkflow) &&
+    hasAll(browserWorkflow, ["workflow_call:", "workflow_dispatch:", "[chromium, firefox, webkit]", "--mode both --require-file"]) &&
+    releaseWorkflow.includes("uses: ./.github/workflows/browser-compatibility.yml"));
+check("release workflow validates and publishes only versioned checksummed assets",
+    releaseWorkflow.includes("contents: write") && releaseWorkflow.includes('--repo "${GITHUB_REPOSITORY}"') &&
+    releaseWorkflow.includes("--verify-tag") && releaseWorkflow.includes("package_release.js") &&
+    releasePackager.includes("markdown-webbook-v${version}.html") &&
+    releasePackager.includes("sha256") && releasePackager.includes('tag !== "v" + version'));
+check("historical changelog remains intact and v1.9.0 entry exists",
+    changelog.includes("| 1.9.0 |") && changelog.includes("1.8.8") && changelog.includes("AST-driven"));
+
+const docs = [
+    "README.md", "CHANGELOG.md", "CONTRIBUTING.md",
+    "docs/USER_GUIDE.md", "docs/ARCHITECTURE.md", "docs/DEVELOPMENT.md",
+];
+let linkErrors = [];
+for (const rel of docs) {
+    const source = read(rel);
+    const linkPattern = /\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
+    let match;
+    while ((match = linkPattern.exec(source))) {
+        let target = match[1].replace(/^<|>$/g, "");
+        if (/^(?:https?:|mailto:|tel:|#)/i.test(target)) continue;
+        target = target.split(/[?#]/, 1)[0];
+        if (!target) continue;
+        const resolved = path.resolve(ROOT, path.dirname(rel), decodeURIComponent(target));
+        if (!fs.existsSync(resolved)) linkErrors.push(`${rel}: ${match[1]}`);
+    }
+}
+check("internal documentation links resolve", linkErrors.length === 0,
+    linkErrors.slice(0, 8).join("; "));
+
+console.log(`\nDocumentation and product-claim checks: ${passed} passed / ${failed} failed / ${passed + failed} total`);
+if (failed) process.exit(1);

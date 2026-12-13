@@ -551,11 +551,11 @@
             );
         },
 
-        /* "Strip remote media" (1.8.1, reshaped 1.8.6): a global import
-           behaviour, persisted app-wide (not per document) and applied the
-           next time content arrives from a file, a url, the clipboard or
-           dragged text. Off (default) keeps remote media untouched; on,
-           the stripping pass runs before render and store. */
+        /* "Strip media on import": a global import behaviour, persisted app-wide
+           (not per document) and applied the next time content arrives from
+           a file, a URL, the clipboard or dragged text. Off (default) keeps
+           supported media syntax untouched; on, the structural stripping
+           pass runs before render and store, including relative/local paths. */
         syncStripUi: function () {
             var item = $("mi-strip");
             if (item)
@@ -571,8 +571,8 @@
             if (!saved) App.notifyPersistenceFailure();
             else UI.toast(
                 MediaTools.stripEnabled
-                    ? "Remote media will be stripped when importing"
-                    : "Remote media will be kept when importing",
+                    ? "Supported media will be stripped on import"
+                    : "Supported media will be kept on import",
             );
         },
 

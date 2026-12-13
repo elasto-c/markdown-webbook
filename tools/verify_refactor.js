@@ -1825,7 +1825,7 @@ setTimeout(() => {
     const embedOk = sep && sep.tagName === "HR" && sep.nextElementSibling === embed &&
       embed.nextElementSibling === pub &&
       embed.getAttribute("aria-checked") === "false" &&
-      /Strip remote media/.test(embed.textContent) &&
+      /Strip media on import/.test(embed.textContent) &&
       !!embed.querySelector(".pub-switch .pub-knob") &&
       !!embed.querySelector(".mi-label");
     const css = /#mi-strip \.mi-label,\s*#mi-pubmenu \.mi-label\s*{/.test(html);
@@ -1847,7 +1847,7 @@ setTimeout(() => {
       window.localStorage.getItem("mdwb:stripMedia") === "false";
     /* The retired embedding switch never comes back. */
     const legacyGone = window.localStorage.getItem("mdwb:embedMedia") === null;
-    return on && off && legacyGone && /remote media/i.test(t1)
+    return on && off && legacyGone && /media will be stripped/i.test(t1)
       ? ok(t1) : bad("on=" + on + " off=" + off + " legacy=" + legacyGone +
                      " toast=" + t1);
   });
@@ -1953,8 +1953,8 @@ setTimeout(() => {
     const txt = doc.getElementById("content").textContent;
     const img = doc.querySelector("#content img");
     const rendered = txt.indexOf("Pasted Doc") !== -1;
-    /* Strip remote media is off by default: the remote url passes
-       through untouched — no fetching, no conversion. */
+    /* Strip media on import is off by default: supported media syntax passes
+       through untouched — browser loading is independent of app fetching. */
     const kept = !!img &&
       img.getAttribute("src") === "https://img/kept.png";
     const toasted = toastText().indexOf("Pasted Doc") !== -1;

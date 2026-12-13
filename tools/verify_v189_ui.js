@@ -1,4 +1,4 @@
-/* Focused v1.8.9 UI and interaction regressions.
+/* Retained v1.8.9 UI regression corpus, run against the current release.
  * Run after build with: node tools/verify_v189_ui.js
  * Uses the assembled artifact and the same Node/jsdom engine contract as
  * verify_refactor.js. Browser-only native scrolling and file:// behaviour
@@ -73,8 +73,8 @@ const mdResponse = (text) => ({
 (async () => {
   await wait(180);
   const W = window.MDWebbook;
-  if (!W || W.version !== "1.8.9") {
-    console.error("FATAL: v1.8.9 application failed to boot", W && W.version, noise.slice(0, 4));
+  if (!W || W.version !== "1.9.0") {
+    console.error("FATAL: v1.9.0 application failed to boot", W && W.version, noise.slice(0, 4));
     process.exitCode = 1;
     return;
   }
@@ -302,10 +302,10 @@ const mdResponse = (text) => ({
   for (const result of results) {
     console.log(`[${result.passed ? "PASS" : "FAIL"}] ${result.id} ${result.label}${result.passed ? "" : "\n       -> " + result.note}`);
   }
-  console.log(`\nv1.8.9 UI regressions: ${passed} passed / ${failed} failed / ${results.length} total`);
+  console.log(`\nv1.9.0 regression (v1.8.9 UI corpus): ${passed} passed / ${failed} failed / ${results.length} total`);
   await dom.window.close();
   if (failed) process.exitCode = 1;
 })().catch((error) => {
-  console.error("FATAL v1.8.9 UI verification error:", error);
+  console.error("FATAL v1.9.0 UI verification error:", error);
   process.exitCode = 1;
 });

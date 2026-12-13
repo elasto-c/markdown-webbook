@@ -479,9 +479,23 @@
                inline switch right. The long labels wrap within the fixed
                menu measure and read as plain body text whether the toggle
                is on or off — the switch itself carries the state. */
-            .menu-item .mi-label {
+            .menu-item .mi-copy {
                 min-width: 0;
                 flex: 1 1 auto;
+                display: flex;
+                flex-direction: column;
+                align-items: flex-start;
+                gap: 2px;
+            }
+            .menu-item .mi-label {
+                min-width: 0;
+                flex: 0 1 auto;
+            }
+            .menu-item .mi-copy .mi-note {
+                margin: 0;
+                font-size: 0.68rem;
+                line-height: 1.25;
+                color: var(--secondary-text);
             }
             #mi-strip .mi-label,
             #mi-pubmenu .mi-label {

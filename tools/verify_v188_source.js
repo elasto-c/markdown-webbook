@@ -50,5 +50,5 @@ for (const fixture of fixtures) {
     console.error("[FAIL] " + fixture.id + " :: " + error.message);
   }
 }
-console.log("\nv1.8.9 regression (v1.8.8 source preprocessing): " + passed + " passed / " + failed + " failed / " + fixtures.length + " total");
+console.log("\nv1.9.0 regression (v1.8.8 source preprocessing): " + passed + " passed / " + failed + " failed / " + fixtures.length + " total");
 process.exitCode = failed ? 1 : 0;

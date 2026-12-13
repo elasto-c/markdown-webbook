@@ -1,34 +1,29 @@
-/* Import-time remote-media stripping and source preparation
+/* Import-time media stripping and source preparation
  * Dependencies: markdown/engine.js, persistence/storage.js and shared application constants.
  * This source fragment is assembled into the private application IIFE by build.js.
  */
 
-    /* ================= Remote media pipeline (1.8.1, simplified 1.8.6) ====
+    /* ================= Media pipeline (1.8.1, simplified 1.8.6) ==========
        A load-time media pass for every document obtained from a local
        file, a url, the clipboard or dragged text, driven by the
-       "Strip remote media" doc-menu switch (default off):
+       "Strip media on import" doc-menu switch (default off):
 
          off (default) — the source passes through COMPLETELY untouched:
                remote media links render, read and export exactly as the
                author wrote them. No network fetching, no Data URI
                conversion, no rewriting of any kind happens.
-         on — the media-stripping source pass (stripMedia) removes media
-               constructs from the source BEFORE it is rendered or
-               stored: markdown images (inline/angle-url/reference/
-               shorthand-resolved, linked badge pattern), raw HTML
-               video/audio/picture (paired + content) and img/source/
-               track. Links, text and code survive (maskCode masks
-               fences + inline code spans first, tidyBlank collapses
-               blank runs); shorthand images are removed only when a
-               definition resolves them (a literal ![word] text stays);
-               image-only reference defs are removed, defs shared with
-               link usage kept.
+         on — the source transformation removes supported media
+               constructs before rendering or storing: Markdown images
+               (inline, angle-destination and reference forms, including
+               linked badges), raw HTML video/audio/picture elements and
+               their content, plus img/source/track elements. The rule is
+               structural, not host-based: relative/local-path media is
+               removed too. Links, prose and protected code remain.
 
-       Which urls count as media is decided by STRUCTURE (the construct
-       the url appears in), never by extension. Because the pass runs
-       over the source with code masked out, examples documented inside
-       code fences, spans or indented blocks are structurally protected —
-       never pattern-matched.
+       Which source is removed is decided by the Markdown/HTML media
+       construct, not by whether its destination is remote, local or
+       relative. MarkdownSource masks supported fenced, indented and
+       matched inline-code contexts so literal examples are preserved.
 
        The Data URI embedding engine that shared this module from 1.8.1
        through 1.8.5 (fetch-based, then canvas-capture based) is gone:

@@ -11,7 +11,7 @@
 
          1. Doc-menu, always excluded (removed): "Open Markdown file…",
             "Open from url…", "Paste from clipboard", "Edit HTML metadata",
-            "Export publishable HTML", the "Strip remote media"
+            "Export publishable HTML", the "Strip media on import"
             switch and the "Include document menu in publication" switch.
          2. Shortcuts removed from the Help panel AND from the key
             listeners: Open a file (Ctrl+O), Paste from clipboard
