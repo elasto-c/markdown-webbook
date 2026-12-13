@@ -74,11 +74,17 @@
             return bytes;
         },
 
-        notifyPersistenceFailure: function () {
+        notifyPersistenceFailure: function (message) {
             var now = Date.now();
-            if (now - App._lastPersistenceWarningAt < 3500) return;
+            var toast = $("toast");
+            /* Deduplicate only while the persistence warning itself is still
+               visible. A time-only throttle can suppress a later warning
+               after an intervening success toast has replaced the first one. */
+            if (now - App._lastPersistenceWarningAt < 3500 && toast &&
+                toast.classList.contains("show") &&
+                /couldn't save on this device/i.test(toast.textContent)) return;
             App._lastPersistenceWarningAt = now;
-            UI.toast("Applied for this session, but couldn't save on this device", true);
+            UI.toast(message || "Applied for this session, but couldn't save on this device", true);
         },
 
         /* True while the focus sits in an editable control — the global
@@ -313,9 +319,11 @@
                     doc.persisted = Source.saveDoc(doc);
                     if (!doc.persisted) {
                         App.persistFailed = true;
-                        UI.toast(
-                            "Couldn't save locally — a refresh may lose this document",
-                            true,
+                        /* Do not let the ordinary "Opened…" confirmation below
+                           overwrite this warning. A document that is only present
+                           in memory is not durably saved. */
+                        App.notifyPersistenceFailure(
+                            "Couldn't save on this device — a refresh may lose this document",
                         );
                     }
                 }
@@ -328,10 +336,15 @@
                 App.syncToolbar();
                 App.syncDownloadLabel();
 
-                if (origin === "restored")
-                    UI.toast('Restored "' + Meta.effectiveMeta().title + '"');
-                else if (origin === "imported" || origin === "pasted")
-                    UI.toast('Opened "' + Meta.effectiveMeta().title + '"');
+                /* A successful render is not the same as a durable save.
+                   Suppress success copy when local persistence failed; the
+                   warning above is the truthful outcome for this document. */
+                if (doc.persisted) {
+                    if (origin === "restored")
+                        UI.toast('Restored "' + Meta.effectiveMeta().title + '"');
+                    else if (origin === "imported" || origin === "pasted")
+                        UI.toast('Opened "' + Meta.effectiveMeta().title + '"');
+                }
                 App.finishImport(ctx);
                 return true;
             } catch (err) {

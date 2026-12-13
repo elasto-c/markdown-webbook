@@ -369,12 +369,20 @@
                         throw Object.assign(new Error("Import cancelled"), { name: "AbortError" });
                     if (OpenUrl.timeoutId) clearTimeout(OpenUrl.timeoutId);
                     OpenUrl.timeoutId = null;
+                    /* Keep the URL and dialog until the application accepts
+                       the document commit. In particular, a reader may reject
+                       the native confirmation for replacing an unsaved current
+                       document; closing first would discard the retry path. */
+                    var accepted = App.loadDocument(prepared, "url", context);
                     OpenUrl.activeContext = null;
-                    OpenUrl.setBusy(false);
-                    OpenUrl.draft = "";
-                    OpenUrl.input.value = "";
-                    OpenUrl.dismiss(true);
-                    App.loadDocument(prepared, "url", context);
+                    if (accepted) {
+                        OpenUrl.draft = "";
+                        OpenUrl.input.value = "";
+                        OpenUrl.dismiss(true);
+                    } else {
+                        OpenUrl.draft = OpenUrl.input.value;
+                        OpenUrl.setBusy(false);
+                    }
                 });
             }).catch(fail);
         },

@@ -1733,6 +1733,59 @@ setTimeout(() => {
       ? ok() : bad("html=" + htmlGuard + " bin=" + binGuard +
                    " toast=" + toastText());
   });
+
+  checkA("V188-U3-URL-RECOVERY", "URL import remains retryable when unsaved-document replacement is declined", async (Wl) => {
+    const storageProto = window.Storage && window.Storage.prototype;
+    const descriptor = storageProto && Object.getOwnPropertyDescriptor(storageProto, "setItem");
+    const originalConfirm = window.confirm;
+    if (!storageProto || !descriptor || typeof descriptor.value !== "function")
+      return bad("Storage.prototype.setItem could not be instrumented");
+    const url = "https://example.test/keep-url-on-decline.md";
+    try {
+      Object.defineProperty(storageProto, "setItem", {
+        configurable: true,
+        writable: true,
+        value: function (key, value) {
+          if (String(key) === "mdwb:current")
+            throw new window.DOMException("quota exceeded", "QuotaExceededError");
+          return descriptor.value.call(this, key, value);
+        },
+      });
+      Wl.openMarkdown("# Unsaved current document\n\nkeep this while confirmation is declined");
+    } finally {
+      Object.defineProperty(storageProto, "setItem", descriptor);
+    }
+
+    const before = Wl.imports.current().source;
+    let declinedState = null;
+    let declined = false;
+    let completed = false;
+    try {
+      window.confirm = () => false;
+      window.fetch = () => Promise.resolve(UrlStubs.md("# URL replacement\n\nretry this document"));
+      Wl.openUrlDialog.submit(url);
+      await drain(30);
+      declinedState = Wl.openUrlDialog.state();
+      const declinedCurrent = Wl.imports.current();
+      declined = declinedState.open && !declinedState.busy &&
+        doc.getElementById("mfu-url").value === url &&
+        declinedCurrent && declinedCurrent.source === before;
+
+      window.confirm = () => true;
+      Wl.openUrlDialog.submit(url);
+      await drain(30);
+      completed = !Wl.openUrlDialog.state().open &&
+        Wl.imports.current().source === "# URL replacement\n\nretry this document";
+    } finally {
+      window.confirm = originalConfirm;
+    }
+    return declined && completed
+      ? ok("declining replacement retains the URL; confirming retries and commits")
+      : bad("declined=" + declined + " completed=" + completed +
+            " state=" + JSON.stringify(declinedState) +
+            " source=" + Wl.imports.current().source);
+  });
+
   /* ------- v1.8.1: paste from clipboard + remote media pipeline ------- */
   check("M01", "menu: paste + strip placements, meta below print, toggle off", () => {
     const menu = doc.getElementById("doc-menu");
@@ -2495,17 +2548,50 @@ setTimeout(() => {
       const pubResult = W.publication.setIncludeMenu(false);
       const pubSession = W.publication.includeMenu() === false;
       const warning = /couldn't save on this device/i.test(toastText());
+      const noFalseSuccess = !/^Opened \"?Persistence/i.test(toastText());
+
+      /* A rejected replacement must leave an unsaved document intact. The
+         harness explicitly chooses Cancel here rather than relying on
+         jsdom's unimplemented native confirm dialog. */
+      const unsavedSource = W.imports.current().source;
+      const originalConfirm = window.confirm;
+      let confirmationProtected = false;
+      try {
+        window.confirm = () => false;
+        W.openMarkdown("# Must not replace the unsaved document");
+        confirmationProtected = W.imports.current().source === unsavedSource;
+      } finally {
+        window.confirm = originalConfirm;
+      }
+
       return settingsAccepted && settingApplied && settingNotSaved &&
         taskPrefs && taskPrefs["0"] === true && metaStayedOpen &&
         metaSession && metaSession.title === "Session metadata" &&
-        pubResult === false && pubSession && warning
-        ? ok("settings, tasks, metadata and publication remain in session")
+        pubResult === false && pubSession && warning && noFalseSuccess && confirmationProtected
+        ? ok("session-only preferences and unsaved replacement guard verified")
         : bad("settings=" + [settingsAccepted, settingApplied, settingNotSaved] +
               " tasks=" + JSON.stringify(taskPrefs) + " metadataOpen=" + metaStayedOpen +
               " meta=" + JSON.stringify(metaSession) + " pub=" + [pubResult, pubSession] +
+              " confirm=" + confirmationProtected + " noFalseSuccess=" + noFalseSuccess +
               " toast=" + toastText());
     } finally {
       Object.defineProperty(storageProto, "setItem", descriptor);
+      /* The failed-write fixture deliberately leaves a non-persisted source.
+         Restore a durable fixture so later URL, clipboard and deferred-load
+         checks don't inherit the unsaved-document confirmation state. */
+      const savedConfirm = window.confirm;
+      const recoverySource = "# Verification recovery\n\nA clean persisted fixture.";
+      try {
+        window.confirm = () => true;
+        W.openMarkdown(recoverySource);
+        const current = W.imports.current();
+        const stored = JSON.parse(window.localStorage.getItem("mdwb:current") || "null");
+        if (!current || current.source !== recoverySource || !stored || stored.source !== recoverySource) {
+          throw new Error("Could not restore a durable document fixture after U3 storage-failure test");
+        }
+      } finally {
+        window.confirm = savedConfirm;
+      }
     }
   });
 

@@ -169,6 +169,49 @@ def main():
         persistence_ok = persistence["accepted"] and persistence["applied"] and not persistence["persisted"] and persistence["taskSavedInSession"] and persistence["metadataRetained"] and not persistence["publicationWrite"] and persistence["publicationApplied"]
         check("U3-session-applied-not-durably-saved", persistence_ok, persistence)
 
+        # U3: a rendered document whose source could not be saved must not be
+        # followed by an ordinary success toast that contradicts the warning.
+        save_outcome = page.evaluate("""() => {
+            const store = localStorage;
+            const original = store.setItem;
+            Object.defineProperty(store, 'setItem', {configurable:true, value(key, value) {
+                if (String(key) === 'mdwb:current') throw new DOMException('quota', 'QuotaExceededError');
+                return original.call(store, key, value);
+            }});
+            MDWebbook.openMarkdown('# Unsaved source outcome');
+            const toast = document.getElementById('toast').textContent;
+            Object.defineProperty(store, 'setItem', {configurable:true, value:original});
+            return {warning:/couldn't save on this device/i.test(toast), noFalseSuccess:!/Opened "/.test(toast), toast};
+        }""")
+        check("U3-no-success-toast-when-source-save-fails",
+              save_outcome["warning"] and save_outcome["noFalseSuccess"], save_outcome)
+
+        # U3/U4: declining replacement of an unsaved document keeps the URL
+        # dialog and input available; accepting a retry commits the same URL.
+        page.evaluate("""() => {
+            window.confirm = () => false;
+            window.fetch = () => Promise.resolve({ok:true, status:200, statusText:'OK',
+                headers:{get:(k)=>/content-type/i.test(k)?'text/markdown':null},
+                body:new ReadableStream({start(c) { c.enqueue(new TextEncoder().encode('# URL retry after decline')); c.close(); }})});
+            MDWebbook.openUrlDialog.open();
+            MDWebbook.openUrlDialog.submit('https://import.example.test/retry-after-decline.md');
+        }""")
+        page.wait_for_function("() => !MDWebbook.openUrlDialog.state().busy", timeout=5000)
+        declined = page.evaluate("""() => ({state:MDWebbook.openUrlDialog.state(),
+            url:document.getElementById('mfu-url').value,
+            source:MDWebbook.imports.current().source})""")
+        declined_ok = declined["state"]["open"] and declined["url"] == "https://import.example.test/retry-after-decline.md" and declined["source"].startswith("# Unsaved source outcome")
+        check("U3-U4-declined-replacement-retains-retry-dialog", declined_ok, declined)
+        page.evaluate("""() => {
+            window.confirm = () => true;
+            MDWebbook.openUrlDialog.submit(document.getElementById('mfu-url').value);
+        }""")
+        page.wait_for_function("() => MDWebbook.imports.current().source === '# URL retry after decline' && !MDWebbook.openUrlDialog.state().open", timeout=8000)
+        check("U3-U4-confirmed-retry-commits-document",
+              page.evaluate("MDWebbook.imports.current().source") == "# URL retry after decline",
+              page.evaluate("MDWebbook.imports.current()"))
+        page.evaluate("window.confirm = () => true")
+
         # U4: cancellation aborts the operation and late completion is ignored.
         before = page.evaluate("MDWebbook.imports.current().source")
         page.evaluate("""() => {
