@@ -11,10 +11,10 @@ Thank you for considering a change to Markdown Webbook. The project is a local-f
 
 ## Development setup
 
-Use Node.js in the root package's supported verification range (`^22.22.2 || ^24.15.0 || >=26.0.0`) for the complete npm workflow. Then install dependencies:
+Use Node.js in the root package's supported verification range (`^22.22.2 || ^24.15.0 || >=26.0.0`) for the complete npm workflow. Then install the exact locked dependencies:
 
 ```bash
-npm install
+npm ci
 ```
 
 The dependency-free build script itself supports Node.js 16 and newer; see [Development](docs/DEVELOPMENT.md) for the distinction.

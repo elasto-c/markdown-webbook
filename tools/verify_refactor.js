@@ -8,15 +8,14 @@
 const fs = require("fs");
 const path = require("path");
 
-/* ---- Node gate: fail fast, before require("jsdom") detonates ----------------
- * The verification stack (jsdom 30 + undici 8, see package-lock.json) declares
- * engines "^22.22.2 || ^24.15.0 || >=26.0.0". Outside that range the require of
- * jsdom itself crashes at module load deep inside undici ("TypeError:
- * webidl.util.markAsUncloneable is not a function" — undici's CacheStorage
- * calls worker_threads.markAsUncloneable, an API from the Node >= 22.10/23
- * era). npm only WARNS (EBADENGINE) at install time, so the mismatch would
- * otherwise surface as that opaque TypeError before a single check runs.
- * Refuse early, with the fix spelled out.
+/* ---- Node gate: fail fast before loading the verification dependencies -----
+ * jsdom 30.1.0 (plus its @asamuzakjp selector/CSS dependencies) declares
+ * engines "^22.22.2 || ^24.15.0 || >=26.0.0". The locked undici 8.14.1 also
+ * requires Node >=22.19.0. These are dependency runtime constraints, not a
+ * requirement of Markdown Webbook's dependency-free build or browser runtime.
+ * npm normally warns about EBADENGINE rather than stopping, so fail here with
+ * the actual supported ranges instead of exposing a lower-level dependency
+ * failure after the suite has started.
  */
 (function nodeGate() {
   const [maj, min, pat] = process.versions.node.split(".").map(Number);
@@ -27,11 +26,10 @@ const path = require("path");
   if (!ok) {
     console.error(
       `[markdown-webbook verify] Node ${process.versions.node} is outside the ` +
-      `verification stack's engine range (^22.22.2 || ^24.15.0 || >=26.0.0 — ` +
-      `jsdom 30 + undici 8; on older Node the require of jsdom crashes inside ` +
-      `undici with "webidl.util.markAsUncloneable is not a function"). ` +
-      `CI pins node-version: 24 in .github/workflows/ci.yml — run the verify ` +
-      `suite on Node >= 24 (or >= 22.22.2).`
+      `verification dependencies' supported range (^22.22.2 || ^24.15.0 || >=26.0.0; ` +
+      `see package.json and package-lock.json). This is not a requirement of ` +
+      `the standalone build or browser application. Use Node 22.22.2+, Node ` +
+      `24.15.0+, or Node 26+. GitHub Actions uses Node 24.`
     );
     process.exit(1);
   }

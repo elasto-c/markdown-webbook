@@ -14,14 +14,15 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
-          # The verification stack (jsdom 30 + undici 8) declares engines
-          # "^22.22.2 || ^24.15.0 || >=26.0.0"; on Node 20 `require("jsdom")`
-          # crashes inside undici ("webidl.util.markAsUncloneable is not a
-          # function"). Node 24 is the line the harness is developed on.
+          # jsdom 30.1.0 declares ^22.22.2 || ^24.15.0 || >=26.0.0.
+          # Node 24 is an explicitly supported line for the full verifier.
           node-version: 24
 
-      - name: Install verification dependencies (jsdom)
-        run: npm install
+      - name: Show Node and npm versions
+        run: node --version && npm --version
+
+      - name: Install verification dependencies from lockfile
+        run: npm ci
 
       - name: Build the artifact (-> dist/)
         run: npm run build

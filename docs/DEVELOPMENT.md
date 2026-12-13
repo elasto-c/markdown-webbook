@@ -5,7 +5,9 @@
 There are two different Node.js requirements:
 
 - **Standalone build:** `build.js` uses Node.js built-ins only and documents a minimum of Node.js 16. No npm packages are needed to run `node build.js` directly.
-- **Repository verification workflow:** the root `package.json` engine range is `^22.22.2 || ^24.15.0 || >=26.0.0`. The jsdom 30 / undici 8 verification stack requires this range; the harness checks the engine before loading jsdom. The GitHub Actions workflow selects Node.js 24.
+- **Repository verification workflow:** the root `package.json` engine range is `^22.22.2 || ^24.15.0 || >=26.0.0`, matching jsdom 30.1.0's declared minimum. The locked undici 8.14.1 package additionally requires Node.js 22.19.0 or newer. The harness checks the supported range before loading jsdom, and GitHub Actions uses the supported Node.js 24 line.
+
+These constraints are not requirements of the distributed browser application or the dependency-free build. They come from the selected development/test dependency versions. Lowering only the root `engines` field would hide npm's warning without making those dependencies supported on an older runtime. Supporting an older Node line would require intentionally selecting an older jsdom/dependency stack and running the complete suite against it.
 
 The root package is the one supported npm development workflow. It owns the build and verification scripts and the `jsdom` development dependency. There is no separate tools package manifest.
 
@@ -14,10 +16,10 @@ The root package is the one supported npm development workflow. It owns the buil
 From the repository root:
 
 ```bash
-npm install
+npm ci
 ```
 
-This installs the verification dependency. It is not required for building or using the standalone application.
+`npm ci` installs the exact dependency graph captured in `package-lock.json` and fails if the manifest and lockfile disagree. It is not required for building or using the standalone application.
 
 ## Build
 
@@ -177,6 +179,6 @@ The input repeats paragraphs containing bold and linked text, producing many sep
 
 ### v1.8.8 implementation validation note
 
-In the implementation environment, `node tools/verify_v188_source.js` passed all 27 exact source-transformation fixtures. The targeted Chromium 144 smoke run passed 17 checks with no failures and one skipped condition: the managed browser policy rejected direct `file://` navigation (`ERR_BLOCKED_BY_ADMINISTRATOR`), so the same built artifact was exercised through Playwright `set_content` with in-memory storage. That fallback is not evidence that direct `file://` works in this managed browser profile.
+In the implementation environment, `node tools/verify_v188_source.js` passed all 27 exact source-transformation fixtures. The targeted Chromium 144 smoke run passed 19 checks with no failures and one skipped condition: the managed browser policy rejected direct `file://` navigation (`ERR_BLOCKED_BY_ADMINISTRATOR`), so the same built artifact was exercised through Playwright `set_content` with in-memory storage. That fallback is not evidence that direct `file://` works in this managed browser profile.
 
-The full jsdom verification harness did not run: the available Node.js was 22.16.0, below the declared engine range, and the environment could not install a compatible jsdom dependency set. The harness's engine guard was left unchanged. Run `npm install` and `npm run verify` under Node.js 24 (as CI does) to complete that suite; the blocked command is not a passing result.
+The full jsdom verification harness did not run in the original implementation environment: Node.js 22.16.0 is below jsdom 30.1.0's declared engine range, and that environment could not install a compatible dependency set. The harness's engine guard was left unchanged. Run `npm ci` and `npm run verify` under Node.js 24 (as CI does) to complete that suite; the blocked command is not a passing result.
