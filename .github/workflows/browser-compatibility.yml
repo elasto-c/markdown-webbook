@@ -1,7 +1,6 @@
-name: Browser Compatibility
+name: Optional Browser Compatibility Diagnostic
 
 on:
-  workflow_call:
   workflow_dispatch:
 
 permissions:

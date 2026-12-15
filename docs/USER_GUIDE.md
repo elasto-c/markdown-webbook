@@ -83,6 +83,6 @@ A standalone export contains the reader and current document in one HTML file. I
 
 ## Compatibility and network behaviour
 
-Automated browser compatibility validation runs against Chromium, Firefox and Playwright WebKit. Playwright WebKit is an engine-level test and is not proof of testing branded Safari. Real Safari and Edge versions require separate manual validation before making a version-specific compatibility claim. The standalone artifact is tested separately from `file://` and local HTTP; browser storage and clipboard permissions may differ by origin.
+Optional browser compatibility diagnostics are available for Chromium, Firefox and Playwright WebKit. Playwright WebKit is an engine-level test and is not proof of testing branded Safari. Real Safari and Edge versions require separate manual validation before making a version-specific compatibility claim. The optional diagnostic tests the standalone artifact separately from `file://` and local HTTP; browser storage and clipboard permissions may differ by origin.
 
 The application makes an application-initiated network request only when the user submits an HTTP(S) Markdown URL. Independently, the browser may load media resources retained in a document when **Strip media on import** is off. No account, application backend, analytics or telemetry is used. Clipboard import depends on the browser's Async Clipboard API and its permission/security-context rules; where unavailable or denied, the user receives an error rather than an automatic fallback that bypasses the browser's permission model.

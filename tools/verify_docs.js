@@ -114,17 +114,19 @@ check("README links to demo, releases and canonical source distribution",
 check("browser compatibility wording distinguishes WebKit from Safari",
     /Playwright WebKit is an engine-level signal, not a claim that branded Safari/i.test(readme) &&
     /Playwright WebKit is an engine-level test and is not proof/i.test(guide));
-check("CI runs Chromium and release workflow requires the cross-engine matrix",
-    /browser_compat\.py --engine chromium --mode both --require-file/.test(ciWorkflow) &&
-    hasAll(browserWorkflow, ["workflow_call:", "workflow_dispatch:", "[chromium, firefox, webkit]", "--mode both --require-file"]) &&
-    releaseWorkflow.includes("uses: ./.github/workflows/browser-compatibility.yml"));
+check("Playwright compatibility tooling is retained as an optional manual diagnostic",
+    !/browser_compat\.py --engine chromium/.test(ciWorkflow) &&
+    browserWorkflow.includes("workflow_dispatch:") &&
+    !browserWorkflow.includes("workflow_call:") &&
+    !releaseWorkflow.includes("browser-compatibility.yml") &&
+    /optional/i.test(development) && /not a mandatory CI or release gate/i.test(development));
 check("release workflow validates and publishes only versioned checksummed assets",
     releaseWorkflow.includes("contents: write") && releaseWorkflow.includes('--repo "${GITHUB_REPOSITORY}"') &&
     releaseWorkflow.includes("--verify-tag") && releaseWorkflow.includes("package_release.js") &&
     releasePackager.includes("markdown-webbook-v${version}.html") &&
     releasePackager.includes("sha256") && releasePackager.includes('tag !== "v" + version'));
-check("historical changelog remains intact and v1.9.0 entry exists",
-    changelog.includes("| 1.9.0 |") && changelog.includes("1.8.8") && changelog.includes("AST-driven"));
+check("historical changelog remains intact and current v1.9.1 entry exists",
+    changelog.includes("| 1.9.1 |") && changelog.includes("| 1.9.0 |") && changelog.includes("1.8.8") && changelog.includes("AST-driven"));
 
 const docs = [
     "README.md", "CHANGELOG.md", "CONTRIBUTING.md",

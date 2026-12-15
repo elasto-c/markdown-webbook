@@ -86,50 +86,46 @@ The harness is `tools/verify_refactor.js`. It executes the built standalone HTML
 
 The supplied v1.8.7 baseline recorded 182 jsdom checks. The refactored result should be reported using the actual output of `npm run verify`; do not remove or weaken assertions to preserve a historical count.
 
-## Browser compatibility validation (G1)
+## Optional browser compatibility diagnostics
 
-Browser testing is a release-quality check, not a substitute for the jsdom suite. Install the pinned Python Playwright package and browser engines:
+The Playwright compatibility tooling remains available for manual diagnosis and pre-release investigation, but it is **not a mandatory CI or release gate** in this implementation sequence. The automated jsdom/source verification remains the required logic gate. Keep browser results honest: a missing engine or blocked origin is unavailable/skipped, not a pass.
+
+Install the pinned Python Playwright package and browser engines when browser-level diagnosis is needed:
 
 ```bash
 python -m pip install -r requirements-browser.txt
 python -m playwright install chromium firefox webkit
 ```
 
-Run the fast Chromium gate against both direct `file://` and local HTTP execution:
+Run one engine against direct `file://` and local HTTP execution:
 
 ```bash
 python tools/browser_compat.py --engine chromium --mode both --require-file
 ```
 
-Run the full cross-engine matrix before a release:
+Run the full diagnostic matrix:
 
 ```bash
 python tools/browser_compat.py --engine all --mode both --require-file
 ```
 
-The runner serves the exact `dist/markdown_webbook.html` bytes from a local HTTP server and separately navigates to the actual artifact file URL. It does not substitute `page.set_content()` for either mode. `--require-file` makes a blocked file-origin launch a failure, which is the CI/release setting. For restricted local environments, omit that flag to record a direct-file skip while still running HTTP mode; a skip is not a file-origin pass.
+The runner serves the exact `dist/markdown_webbook.html` bytes from a local HTTP server and separately navigates to the actual artifact file URL. It does not substitute `page.set_content()` for either mode. `--require-file` makes a blocked file-origin launch a failure; omit it in a constrained local environment only when recording a direct-file skip while still running HTTP mode. A skip is not a file-origin pass. The optional `--mode memory` diagnostic exercises the exact artifact in memory, but it does not validate `file://`, HTTP origin behaviour, durable localStorage or clipboard permissions.
 
-The smoke suite covers startup, Markdown/GFM rendering, headings/TOC, Find, tasks, table overflow accessibility, reader settings, the import-time media policy, URL and local-file imports, current-document and tab-session recovery, settings restoration, startup storage denial, quota failure after startup, standalone/publishable generation, printing, drag/drop, clipboard when permissions are available, lightbox interaction, unexpected network requests and uncaught page errors. A derived no-embedded-source shell is used only to test the `Source.last` recovery branch; the primary test always uses the exact built artifact.
+The smoke suite covers startup, Markdown/GFM rendering, hierarchical TOC disclosures, print contents, Find, tasks, table overflow accessibility, reader settings, import/media behaviour, persistence, export/publication and lightbox interactions. Browser permission limitations are reported for the affected capability. Playwright WebKit is an engine-level test, not proof of branded Safari; real Safari and Edge require separate manual validation.
 
-When a managed local environment blocks both direct file navigation and loopback HTTP navigation, `python tools/browser_compat.py --engine chromium --mode memory` can run an in-memory diagnostic over the exact built artifact bytes. It is useful for interaction debugging only: it does not validate `file://`, HTTP origin behaviour, durable localStorage or clipboard permissions, and it is never used by CI or the release workflow. Its capability skips are reported separately.
-
-GitHub Actions runs the Chromium gate on ordinary pushes and pull requests. `.github/workflows/browser-compatibility.yml` provides the full Chromium/Firefox/WebKit matrix for manual invocation and as a required dependency of the tagged-release workflow. Playwright WebKit is not branded Safari; real Safari and Edge require separate manual validation and are not claimed as automated test results. Browser permission limitations are reported as skips only for the affected capability; unavailable browser executables fail the matrix.
-
-The historical `tools/smoke_v187.py`, `tools/smoke_v188.py` and `tools/smoke_v189.py` scripts remain available as version-specific regressions. The current cross-engine gate is `tools/browser_compat.py`.
+The historical `tools/smoke_v187.py`, `tools/smoke_v188.py` and `tools/smoke_v189.py` scripts remain available as version-specific regressions. The current optional cross-engine diagnostic is `tools/browser_compat.py`.
 
 ## CI workflow
 
-`.github/workflows/ci.yml` performs the normal pull-request/push gate:
+`.github/workflows/ci.yml` performs the required pull-request/push gate:
 
 1. Check out the repository and set up Node.js 24.
 2. Install the exact npm graph using `npm ci`.
 3. Build the standalone artifact and verify committed `dist/` parity.
-4. Run `npm run verify` (the retained v1.8.8 source corpus, jsdom regressions, v1.9.0 checks over the v1.8.9 UI corpus, and source-verified documentation checks).
-5. Install the pinned Python Playwright tooling and Chromium.
-6. Run `tools/browser_compat.py` in both `file://` and local HTTP modes with direct file execution required.
-7. Upload the canonical HTML build as a workflow artifact.
+4. Run `npm run verify`, including the retained source/application suites, v1.9.1 navigation/print regressions and documentation checks.
+5. Upload the canonical HTML build as a workflow artifact.
 
-The full browser matrix is provided by `.github/workflows/browser-compatibility.yml` and is required by `.github/workflows/release.yml` before a release is published.
+The Playwright Chromium/Firefox/WebKit workflow remains available through manual `workflow_dispatch`, but it is not called by ordinary CI or the tagged-release workflow. This keeps browser tooling available without making browser installation or origin policy a mandatory build/release dependency.
 
 ## Package and version conventions
 

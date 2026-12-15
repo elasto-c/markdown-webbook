@@ -32,7 +32,7 @@ The **Strip media on import** preference (off by default) removes supported embe
 
 The canonical build is [`dist/markdown_webbook.html`](dist/markdown_webbook.html). It contains the HTML shell, styles, application code, vendored Markdown/sanitisation libraries and embedded welcome document. The build is reproducible and the CI workflow checks the committed distribution against its sources. Tagged releases attach a byte-identical, versioned standalone file and SHA-256 sidecar.
 
-The automated compatibility gate covers Chromium, Firefox and WebKit. Playwright WebKit is an engine-level signal, not a claim that branded Safari has been tested. The project records direct `file://` and local HTTP results separately; file-origin storage and clipboard capabilities can vary by browser.
+Optional Playwright compatibility checks are retained for Chromium, Firefox and WebKit and can be run manually. They report direct `file://` and local HTTP results separately; an in-memory diagnostic is not counted as either. Playwright WebKit is an engine-level signal, not a claim that branded Safari has been tested. These browser checks are not mandatory CI or release gates.
 
 ## Documentation
 
