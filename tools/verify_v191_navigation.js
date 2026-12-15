@@ -143,11 +143,12 @@ function report() {
     await open(fixture);
     const originalSource = W.imports.current().source;
 
-    check("N1-ORDER", "TOC preserves heading order and all ten headings", () => {
+    check("N1-ORDER", "TOC preserves heading order and all fourteen headings", () => {
         const actual = links().map((link) => link.textContent);
         const expected = [
             "mdwb-toc-branch-1", "Alpha child", "Deep target", "Alpha level four",
-            "Repeat", "Repeat", "Beta", "Beta child", "Beta deep", "Gamma",
+            "Alpha level five", "Alpha level six", "Repeat", "Repeat", "Beta",
+            "Beta child", "Beta deep", "Gamma",
             "Gamma child", "Unicode 東京",
         ];
         return actual.length === expected.length && actual.every((value, index) => value === expected[index]);
@@ -278,7 +279,8 @@ function report() {
     check("N1-DUPLICATES", "duplicate heading labels retain distinct stable destinations", () => {
         const repeated = links().filter((link) => link.textContent === "Repeat");
         return repeated.length === 2 && repeated[0].dataset.target !== repeated[1].dataset.target &&
-            document.getElementById(repeated[0].dataset.target) && document.getElementById(repeated[1].dataset.target);
+            !!document.getElementById(repeated[0].dataset.target) &&
+            !!document.getElementById(repeated[1].dataset.target);
     });
 
     // Print preparation is shared with the exact heading list used by the TOC.
