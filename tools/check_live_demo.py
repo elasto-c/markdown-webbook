@@ -11,7 +11,7 @@ VERSION_RE = re.compile(rb'\bAPP_VERSION\s*=\s*["\']([^"\']+)["\']')
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--expect", required=True, help="Expected application version, e.g. 1.9.0")
+    parser.add_argument("--expect", required=True, help="Expected application version, e.g. 1.9.1")
     parser.add_argument("--url", default=DEFAULT_URL)
     parser.add_argument("--timeout", type=float, default=20)
     args = parser.parse_args()

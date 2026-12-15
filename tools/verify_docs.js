@@ -28,6 +28,8 @@ const ciWorkflow = read(".github/workflows/ci.yml");
 const browserWorkflow = read(".github/workflows/browser-compatibility.yml");
 const releaseWorkflow = read(".github/workflows/release.yml");
 const releasePackager = read("tools/package_release.js");
+const navigationVerify = read("tools/verify_v191_navigation.js");
+const packageScripts = pkg.scripts || {};
 let passed = 0;
 let failed = 0;
 
@@ -49,11 +51,22 @@ check("package, lockfile and runtime versions agree",
 check("README current version agrees with source",
     readme.includes(`**Current version: ${pkg.version}**`));
 check("retained regression suites validate and label the current release",
-    verifySource.includes("v1.9.0 regression (v1.8.8 source preprocessing)") &&
-    verifyUi.includes('W.version !== "1.9.0"') &&
-    verifyUi.includes("v1.9.0 regression (v1.8.9 UI corpus)"));
+    verifySource.includes("v1.9.1 regression (v1.8.8 source preprocessing)") &&
+    verifyUi.includes('W.version !== "1.9.1"') &&
+    verifyUi.includes("v1.9.1 regression (v1.8.9 UI corpus)"));
 check("committed standalone carries the current runtime version",
     distribution.includes(`APP_VERSION = "${pkg.version}"`));
+check("v1.9.1 navigation/print suite is part of npm verification",
+    packageScripts.verify.includes("tools/verify_v191_navigation.js") &&
+    navigationVerify.includes("beforeprint") && navigationVerify.includes("afterprint") &&
+    navigationVerify.includes("H6-ACTIVE-PATH") && navigationVerify.includes("N2-PRINT-CLEANUP"));
+check("v1.9.1 documentation describes hierarchical TOC and print contents",
+    /independently collapsible/i.test(guide) && /generated hierarchical \*\*Contents\*\*/i.test(guide) &&
+    /Nav\.buildHeadingList/.test(architecture));
+check("Playwright compatibility tooling is optional, not a CI/release gate",
+    !/browser_compat\.py --engine chromium/.test(ciWorkflow) &&
+    !releaseWorkflow.includes("browser-compatibility.yml") &&
+    browserWorkflow.includes("workflow_dispatch:") && !browserWorkflow.includes("workflow_call:"));
 
 check("local file extension claims match the file input",
     hasAll(fileInput, [".md", ".markdown", ".mdown", ".mdx", ".txt"]) &&

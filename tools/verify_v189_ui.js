@@ -73,8 +73,8 @@ const mdResponse = (text) => ({
 (async () => {
   await wait(180);
   const W = window.MDWebbook;
-  if (!W || W.version !== "1.9.0") {
-    console.error("FATAL: v1.9.0 application failed to boot", W && W.version, noise.slice(0, 4));
+  if (!W || W.version !== "1.9.1") {
+    console.error("FATAL: v1.9.1 application failed to boot", W && W.version, noise.slice(0, 4));
     process.exitCode = 1;
     return;
   }
@@ -302,10 +302,10 @@ const mdResponse = (text) => ({
   for (const result of results) {
     console.log(`[${result.passed ? "PASS" : "FAIL"}] ${result.id} ${result.label}${result.passed ? "" : "\n       -> " + result.note}`);
   }
-  console.log(`\nv1.9.0 regression (v1.8.9 UI corpus): ${passed} passed / ${failed} failed / ${results.length} total`);
+  console.log(`\nv1.9.1 regression (v1.8.9 UI corpus): ${passed} passed / ${failed} failed / ${results.length} total`);
   await dom.window.close();
   if (failed) process.exitCode = 1;
 })().catch((error) => {
-  console.error("FATAL v1.9.0 UI verification error:", error);
+  console.error("FATAL v1.9.1 UI verification error:", error);
   process.exitCode = 1;
 });

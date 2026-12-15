@@ -187,7 +187,7 @@
                 stroke-linejoin: round;
             }
 
-            /* --- TOC drawer --- */
+            /* --- TOC drawer and hierarchical outline --- */
             .toc-sidebar {
                 position: fixed;
                 top: var(--header-height);
@@ -230,17 +230,27 @@
                 padding: 0;
                 margin: 0;
             }
-            .toc-list .toc-list {
-                padding-left: var(--space-3);
-            }
             .toc-list li {
                 margin: 2px 0;
+                min-width: 0;
+            }
+            .toc-row {
+                display: flex;
+                align-items: stretch;
+                gap: 2px;
+                min-width: 0;
+                border-radius: var(--radius-sm);
+            }
+            .toc-row.is-active {
+                background: var(--btn-active);
             }
             .toc-link {
                 display: block;
+                flex: 1 1 auto;
+                min-width: 0;
                 color: var(--secondary-text);
                 text-decoration: none;
-                padding: 4px var(--space-2);
+                padding: 6px var(--space-2);
                 border-radius: var(--radius-sm);
                 line-height: 1.4;
                 border-left: 2px solid transparent;
@@ -253,6 +263,64 @@
                 color: var(--accent-color);
                 font-weight: 600;
                 border-left-color: var(--accent-color);
+            }
+            .toc-toggle {
+                flex: 0 0 34px;
+                width: 34px;
+                min-width: 34px;
+                min-height: 34px;
+                align-self: stretch;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                border: 0;
+                border-radius: var(--radius-sm);
+                padding: 0;
+                color: var(--secondary-text);
+                background: transparent;
+                cursor: pointer;
+                transition: color 0.15s ease, background-color 0.15s ease;
+            }
+            .toc-toggle:hover {
+                color: var(--icon-hover);
+                background: var(--btn-hover);
+            }
+            .toc-toggle[aria-disabled="true"] {
+                cursor: default;
+                color: var(--secondary-text);
+                opacity: 0.65;
+            }
+            .toc-toggle:focus-visible {
+                outline: 2px solid var(--accent-color);
+                outline-offset: 1px;
+            }
+            .toc-chevron {
+                width: 15px;
+                height: 15px;
+                fill: none;
+                stroke: currentColor;
+                stroke-width: 2;
+                stroke-linecap: round;
+                stroke-linejoin: round;
+                transition: transform 0.16s ease;
+            }
+            .toc-toggle[aria-expanded="true"] .toc-chevron {
+                transform: rotate(90deg);
+            }
+            .toc-branch {
+                list-style: none;
+                margin: 2px 0 3px 11px !important;
+                padding: 2px 0 2px 11px !important;
+                border-left: 1px solid var(--border-soft);
+            }
+            .toc-branch[hidden] {
+                display: none !important;
+            }
+            .toc-branch > li > .toc-row .toc-link {
+                padding-left: var(--space-2);
+            }
+            .toc-toggle[aria-disabled="true"] .toc-chevron {
+                opacity: 0.9;
             }
 
             .scrim {

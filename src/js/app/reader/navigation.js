@@ -8,25 +8,14 @@
     var Nav = {
         headings: [],
         activeId: null,
+        _branchId: 0,
 
-        buildToC: function (headings) {
-            this.headings = headings;
-            var host = $("toc-content");
-            host.innerHTML = "";
-
-            if (!headings.length) {
-                var p = document.createElement("p");
-                p.className = "toc-empty";
-                p.textContent =
-                    "This document has no headings, so there is no outline to show.";
-                host.appendChild(p);
-                return;
-            }
-
+        /* Build the existing heading hierarchy once from Enhancer's records.
+           Both the interactive outline and print contents use this function,
+           so skipped heading levels and generated IDs cannot drift apart. */
+        buildHeadingList: function (headings, listClass, linkClass) {
             var rootUl = document.createElement("ul");
-            rootUl.className = "toc-list";
-            host.appendChild(rootUl);
-
+            rootUl.className = listClass || "toc-list";
             var stack = [{ level: 0, ul: rootUl, li: null }];
 
             headings.forEach(function (h) {
@@ -39,13 +28,13 @@
                 var parent = stack[stack.length - 1];
                 var targetUl = parent.ul;
 
+                /* A deeper heading belongs to the nearest preceding heading
+                   with a lower level. Missing levels never create placeholders. */
                 if (h.level > parent.level && parent.li) {
-                    var sub = parent.li.querySelector(
-                        ":scope > ul",
-                    );
+                    var sub = parent.li.querySelector(":scope > ul");
                     if (!sub) {
                         sub = document.createElement("ul");
-                        sub.className = "toc-list";
+                        sub.className = listClass || "toc-list";
                         parent.li.appendChild(sub);
                     }
                     targetUl = sub;
@@ -53,19 +42,162 @@
 
                 var li = document.createElement("li");
                 var a = document.createElement("a");
-                a.className = "toc-link";
+                a.className = linkClass || "toc-link";
                 a.href = "#" + h.id;
                 a.textContent = h.text;
                 a.dataset.target = h.id;
                 li.appendChild(a);
                 targetUl.appendChild(li);
-
                 stack.push({ level: h.level, ul: targetUl, li: li });
             });
+
+            return rootUl;
+        },
+
+        nextBranchId: function () {
+            var id;
+            do {
+                this._branchId += 1;
+                id = "mdwb-toc-branch-" + this._branchId;
+            } while (document.getElementById(id));
+            return id;
+        },
+
+        addBranchControls: function (rootUl) {
+            var items = rootUl.querySelectorAll("li");
+            Array.prototype.forEach.call(items, function (li) {
+                var link = li.querySelector(":scope > a.toc-link");
+                var branch = li.querySelector(":scope > ul");
+                if (!link) return;
+
+                var row = document.createElement("div");
+                row.className = "toc-row";
+                li.insertBefore(row, link);
+                row.appendChild(link);
+
+                if (!branch) return;
+
+                branch.classList.add("toc-branch");
+                branch.id = Nav.nextBranchId();
+                branch.hidden = true;
+
+                var toggle = document.createElement("button");
+                toggle.type = "button";
+                toggle.className = "toc-toggle";
+                toggle.setAttribute("aria-expanded", "false");
+                toggle.setAttribute("aria-controls", branch.id);
+                toggle.setAttribute("aria-label", "Expand section: " + link.textContent);
+                toggle.title = "Expand section";
+                toggle.innerHTML =
+                    '<svg class="toc-chevron" viewBox="0 0 24 24" aria-hidden="true">' +
+                    '<path d="m9 18 6-6-6-6"></path></svg>';
+                row.appendChild(toggle);
+            });
+        },
+
+        setBranchExpanded: function (button, expanded) {
+            var id = button && button.getAttribute("aria-controls");
+            var branch = id ? document.getElementById(id) : null;
+            if (!branch || !branch.classList.contains("toc-branch")) return false;
+            branch.hidden = !expanded;
+            button.setAttribute("aria-expanded", expanded ? "true" : "false");
+            var link = button.parentElement && button.parentElement.querySelector("a.toc-link");
+            var label = link ? link.textContent : "section";
+            button.setAttribute(
+                "aria-label",
+                (expanded ? "Collapse section: " : "Expand section: ") + label,
+            );
+            button.title = expanded ? "Collapse section" : "Expand section";
+            return true;
+        },
+
+        toggleBranch: function (button) {
+            if (!button) return;
+            var id = button.getAttribute("aria-controls");
+            var branch = id ? document.getElementById(id) : null;
+            if (!branch) return;
+            var expanded = button.getAttribute("aria-expanded") === "true";
+            if (!expanded) {
+                Nav.setBranchExpanded(button, true);
+                return;
+            }
+
+            /* Never hide the current heading. This prevents a collapsed active
+               path from being immediately reopened by every scrollspy frame. */
+            var activeLink = null;
+            var links = $("toc-content").querySelectorAll("a.toc-link");
+            Array.prototype.forEach.call(links, function (link) {
+                if (link.dataset.target === Nav.activeId) activeLink = link;
+            });
+            if (activeLink && branch.contains(activeLink)) return;
+
+            /* If keyboard focus is inside a branch, return it to the disclosure
+               before hiding descendants so focus is never stranded. */
+            if (branch.contains(document.activeElement)) button.focus();
+            Nav.setBranchExpanded(button, false);
+        },
+
+        expandAncestors: function (link) {
+            if (!link) return;
+            var item = link.closest("li");
+            while (item && item.parentElement) {
+                var branch = item.parentElement;
+                if (!branch.classList || !branch.classList.contains("toc-branch")) break;
+                var parentItem = branch.parentElement;
+                var toggle = parentItem && parentItem.querySelector(":scope > .toc-row > .toc-toggle");
+                if (toggle && branch.hidden) Nav.setBranchExpanded(toggle, true);
+                item = parentItem;
+            }
+        },
+
+        syncActiveBranchControls: function (activeLink) {
+            var toggles = $("toc-content").querySelectorAll("button.toc-toggle");
+            Array.prototype.forEach.call(toggles, function (button) {
+                var branch = document.getElementById(button.getAttribute("aria-controls"));
+                var containsActive = !!(activeLink && branch && branch.contains(activeLink));
+                button.setAttribute("aria-disabled", containsActive ? "true" : "false");
+                var rowLink = button.parentElement && button.parentElement.querySelector("a.toc-link");
+                var label = rowLink ? rowLink.textContent : "section";
+                if (containsActive) {
+                    button.title = "This section contains the current heading";
+                    button.setAttribute("aria-label", "Expanded section contains the current heading: " + label);
+                } else {
+                    var expanded = button.getAttribute("aria-expanded") === "true";
+                    button.title = expanded ? "Collapse section" : "Expand section";
+                    button.setAttribute("aria-label", (expanded ? "Collapse section: " : "Expand section: ") + label);
+                }
+            });
+        },
+
+        buildToC: function (headings) {
+            this.headings = headings || [];
+            this.activeId = null;
+            this._branchId = 0;
+            var host = $("toc-content");
+            host.innerHTML = "";
+
+            if (!this.headings.length) {
+                var p = document.createElement("p");
+                p.className = "toc-empty";
+                p.textContent =
+                    "This document has no headings, so there is no outline to show.";
+                host.appendChild(p);
+                return;
+            }
+
+            var rootUl = this.buildHeadingList(this.headings, "toc-list", "toc-link");
+            this.addBranchControls(rootUl);
+            host.appendChild(rootUl);
         },
 
         bind: function () {
             $("toc-content").addEventListener("click", function (e) {
+                var toggle = e.target.closest("button.toc-toggle");
+                if (toggle) {
+                    e.preventDefault();
+                    Nav.toggleBranch(toggle);
+                    return;
+                }
                 var link = e.target.closest("a.toc-link");
                 if (!link) return;
                 e.preventDefault();
@@ -137,15 +269,33 @@
         },
 
         setActive: function (id) {
-            if (this.activeId === id) return;
+            if (!id) return;
+            var changed = this.activeId !== id;
             this.activeId = id;
+            var activeLink = null;
             var links = $("toc-content").querySelectorAll("a.toc-link");
             Array.prototype.forEach.call(links, function (a) {
                 var isActive = a.dataset.target === id;
                 a.classList.toggle("active", isActive);
-                if (isActive) a.setAttribute("aria-current", "true");
-                else a.removeAttribute("aria-current");
+                var row = a.closest(".toc-row");
+                if (row) row.classList.toggle("is-active", isActive);
+                if (isActive) {
+                    a.setAttribute("aria-current", "true");
+                    activeLink = a;
+                } else {
+                    a.removeAttribute("aria-current");
+                }
             });
+
+            /* An active descendant must remain visible. Calling this on every
+               update is cheap: only collapsed ancestors are changed. */
+            this.expandAncestors(activeLink);
+            this.syncActiveBranchControls(activeLink);
+            if (changed && activeLink && !isMobileWidth()) {
+                try {
+                    activeLink.scrollIntoView({ block: "nearest" });
+                } catch (e) {}
+            }
         },
 
         onScroll: function () {
@@ -201,8 +351,6 @@
 
         updateActive: function () {
             var headings = Nav.headings;
-            /* A document without headings has no scrollspy state to update
-               — and reading headings[0] unguarded once crashed the load. */
             if (!headings.length) return;
             var scrollY = window.scrollY || window.pageYOffset || 0;
             var fromTop = scrollY + HEADING_SCROLL_OFFSET;
@@ -217,7 +365,6 @@
                 if (top <= fromTop) activeId = headings[i].id;
             }
 
-            /* Bottom edge: mark the last section as active. */
             var doc = document.documentElement;
             var atBottom =
                 window.innerHeight + scrollY >=
@@ -225,24 +372,9 @@
             if (atBottom) activeId = headings[headings.length - 1].id;
 
             Nav.setActive(activeId);
-            var activeLink = $("toc-content").querySelector(
-                'a.toc-link[data-target="' +
-                    (activeId && activeId.replace(/"/g, '\\"')) +
-                    '"]',
-            );
-            if (activeLink && isMobileWidth() === false) {
-                try {
-                    activeLink.scrollIntoView({ block: "nearest" });
-                } catch (e) {}
-            }
         },
 
         restoreScroll: function () {
-            /* Render-triggering setting changes (Raw HTML) pin the exact
-               live position: the hash branch would yank the reader back to
-               the last TOC/permalink anchor, and the sessionStorage value
-               can be up to 400 ms stale. Consume-once, restored immediately
-               and again after two frames (post-layout settle). */
             if (App._keepScrollY != null) {
                 var pinned = App._keepScrollY;
                 App._keepScrollY = null;
@@ -302,8 +434,6 @@
             } catch (e) {}
         },
 
-        /* Unthrottled variant for render-triggering setting changes: the
-           persisted position must match the pinned one exactly. */
         saveScrollNow: function () {
             Nav._lastSave = Date.now();
             if (!App.current) return;

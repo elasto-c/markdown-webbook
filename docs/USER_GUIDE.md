@@ -40,7 +40,9 @@ Markdown Webbook uses `marked` with GitHub Flavoured Markdown enabled, followed 
 
 **Raw HTML policy.** The reading settings provide `Raw HTML: Sanitise / Strip`. Sanitise passes rendered HTML through DOMPurify and the application's URL restrictions. Strip removes raw HTML from Markdown source while protecting supported code contexts. This does not replace the sanitisation boundary for rendered output.
 
-**Printing.** Use Document menu → **Print / save as PDF**, or <kbd>Ctrl</kbd>+<kbd>P</kbd>. Print styling carries the reader's supported typography and theme settings into the browser's print flow.
+**Contents navigation.** Open the Contents drawer to see the document outline. Entries with nested headings have their own independently collapsible disclosure control: use the heading text to navigate, or the chevron button to expand/collapse that branch. The current heading's ancestor path is opened automatically so the active section remains visible. Branches that contain the current heading cannot be collapsed until navigation moves outside them.
+
+**Printing.** Use Document menu → **Print / save as PDF**, or <kbd>Ctrl</kbd>+<kbd>P</kbd>. For documents with headings, the print output begins with a generated hierarchical **Contents** section. Its links reuse the document's heading IDs. Documents without headings do not receive an empty contents section. Browser pagination and PDF link behaviour depend on the browser's print implementation; page numbers and native PDF outline bookmarks are not generated. Print styling carries the reader's supported typography and theme settings into the browser's print flow.
 
 ## Media on import
 

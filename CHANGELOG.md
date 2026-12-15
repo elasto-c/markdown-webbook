@@ -6,6 +6,7 @@ This file records the historical release information carried forward from the or
 
 | Version | Highlights |
 |---|---|
+| 1.9.1 | **Document navigation and PDF contents**: extends the existing nested TOC with independent accessible branch disclosures, keeps the active heading path visible during scrollspy/hash navigation, and generates a print-only hierarchical contents section from the same heading records and IDs used by the reader outline. Print preparation is idempotent and cleaned after printing; documents without headings receive no contents section. |
 | 1.9.0 | **Browser, distribution and product-confidence release**: adds a Chromium/Firefox/WebKit Playwright compatibility gate with separate direct `file://` and local HTTP execution; prepares versioned standalone release HTML with a SHA-256 sidecar and a gated tag-based GitHub Release workflow; clarifies browser-loaded media versus explicit URL-import network activity and renames the setting to **Strip media on import** without changing its `mdwb:stripMedia` key or syntax-based behaviour; verifies current documentation claims and links; and documents the one-slot current-document recovery, tab-session reading position and storage-failure fallback. |
 | 1.1.0 (P0) | Parser replaced (vendored marked + DOMPurify), import flows, persistence, sanitisation policy, nested TOC + scrollspy, a11y fundamentals — 34 broken constructs → 0 |
 | 1.2.0 (P1) | Reader controls (Aa popover), typography tokens, find-in-page, export suite, responsive/touch, reading aids |

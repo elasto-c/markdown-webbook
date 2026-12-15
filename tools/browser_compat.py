@@ -29,7 +29,7 @@ from playwright.sync_api import Browser, BrowserType, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 ARTIFACT = ROOT / "dist" / "markdown_webbook.html"
-EXPECTED_VERSION = "1.9.0"
+EXPECTED_VERSION = "1.9.1"
 PNG = (
     b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
     b"\x08\x06\x00\x00\x00\x1f\x15\xc4\x89\x00\x00\x00\nIDATx\x9cc\x00\x01"
@@ -259,12 +259,175 @@ def smoke_mode(browser: Browser, engine: str, mode: str, file_url: str,
         and page.locator("#content pre code").count() == 1,
     )
 
-    # Contents navigation and Find are critical reader paths.
+    # Hierarchical TOC: parent links and branch disclosures are independent;
+    # active descendants reveal their ancestors. The print contents use the
+    # same heading records and are removed after the print lifecycle.
+    toc_fixture = (
+        "# First branch\n\n## First child\n\n### Deep target\n\n"
+        "# Second branch\n\n## Second child\n"
+    )
+    page.evaluate("source => MDWebbook.openMarkdown(source)", toc_fixture)
+    page.wait_for_function("() => document.querySelectorAll('#toc-content a.toc-link').length === 5")
     try:
         page.locator("#btn-toc").click(timeout=4000)
         toc_count = page.locator("#toc-content a.toc-link").count()
-        record("contents links generated", toc_count >= 2)
+        record("contents links generated", toc_count == 5)
+        disclosure_state = page.evaluate("""() => {
+          const links = Array.from(document.querySelectorAll('#toc-content a.toc-link'));
+          const parents = links.filter(a => a.closest('li').querySelector(':scope > ul.toc-branch'));
+          const buttons = Array.from(document.querySelectorAll('#toc-content button.toc-toggle'));
+          const leavesHaveNone = links.filter(a => !a.closest('li').querySelector(':scope > ul.toc-branch'))
+            .every(a => !a.closest('li').querySelector(':scope > .toc-row > button.toc-toggle'));
+          return {parents:parents.length, buttons:buttons.length, leavesHaveNone,
+            valid:buttons.every(b => b.type === 'button' && b.getAttribute('aria-controls') &&
+              document.getElementById(b.getAttribute('aria-controls')))};
+        }""")
+        record("parent disclosures and leaf semantics", disclosure_state["parents"] == 3
+               and disclosure_state["buttons"] == 3 and disclosure_state["leavesHaveNone"]
+               and disclosure_state["valid"], str(disclosure_state))
+        branch_result = page.evaluate("""() => {
+          const first = Array.from(document.querySelectorAll('#toc-content a.toc-link'))
+            .find(a => a.textContent === 'First branch');
+          const li = first.closest('li');
+          const button = li.querySelector(':scope > .toc-row > .toc-toggle');
+          const branch = li.querySelector(':scope > ul.toc-branch');
+          const hash = location.hash;
+          button.click(); const opened = !branch.hidden && button.getAttribute('aria-expanded') === 'true';
+          button.click(); const closed = branch.hidden && button.getAttribute('aria-expanded') === 'false';
+          return {opened, closed, hashUnchanged:location.hash === hash};
+        }""")
+        record("disclosure toggles independently of heading navigation",
+               branch_result["opened"] and branch_result["closed"] and branch_result["hashUnchanged"],
+               str(branch_result))
+        # A collapsed descendant is intentionally not clickable until its
+        # parent is expanded. Exercise the other supported reveal route first:
+        # direct heading-hash navigation must open the active ancestor path.
+        deep_id = page.locator("#content h3").filter(has_text="Deep target").get_attribute("id")
+        page.evaluate("id => { location.hash = '#' + id; }", deep_id)
+        page.wait_for_function("""() => {
+          const active = document.querySelector('#toc-content a.toc-link.active');
+          return !!active && active.textContent === 'Deep target' &&
+            Array.from(document.querySelectorAll('#toc-content button.toc-toggle[aria-expanded="true"]')).length >= 2;
+        }""")
+        active_path = page.evaluate("""() => {
+          const active = document.querySelector('#toc-content a.toc-link.active');
+          if (!active || active.textContent !== 'Deep target') return false;
+          let item = active.closest('li'); let depth = 0;
+          while (item && item.parentElement?.classList.contains('toc-branch')) {
+            const branch = item.parentElement; const parent = branch.parentElement;
+            const toggle = parent.querySelector(':scope > .toc-row > .toc-toggle');
+            if (!toggle || branch.hidden || toggle.getAttribute('aria-expanded') !== 'true') return false;
+            depth++; item = parent;
+          }
+          return depth === 2;
+        }""")
+        record("active heading reveals its complete ancestor path", bool(active_path))
+        # Now the formerly hidden link is visible and can be activated normally.
+        page.locator("#toc-content a.toc-link").filter(has_text="Deep target").click(timeout=4000)
+        record("expanded heading link navigates normally",
+               page.locator("#toc-content a.toc-link.active").inner_text() == "Deep target")
+    except Exception as exc:
+        record("hierarchical contents navigation", False, str(exc).splitlines()[0])
+
+    page.evaluate("if (document.querySelector('#toc-sidebar').classList.contains('open')) document.querySelector('#btn-toc').click()")
+    page.evaluate("window.dispatchEvent(new Event('beforeprint'))")
+    print_state = page.evaluate("""() => {
+      const section = document.querySelector('.print-toc');
+      const links = Array.from(document.querySelectorAll('.print-toc a.print-toc-link'));
+      const headingLinks = Array.from(document.querySelectorAll('#toc-content a.toc-link'));
+      const exact = links.length === headingLinks.length && links.every((a, i) =>
+        a.getAttribute('href') === '#' + headingLinks[i].dataset.target &&
+        a.textContent === headingLinks[i].textContent && document.getElementById(headingLinks[i].dataset.target));
+      return {visible:!!section && !section.hidden, aria:section?.getAttribute('aria-hidden'), count:links.length, exact};
+    }""")
+    record("print contents reuse heading text and IDs", print_state["visible"] and
+           print_state["aria"] == "false" and print_state["count"] == 5 and print_state["exact"],
+           str(print_state))
+    page.evaluate("window.dispatchEvent(new Event('afterprint'))")
+    record("afterprint cleans the temporary contents section",
+           page.locator(".print-toc").evaluate("el => el.hidden && el.querySelector('.print-toc-content').childElementCount === 0"))
+    page.evaluate("MDWebbook.openMarkdown('Body without headings.')")
+    page.evaluate("window.dispatchEvent(new Event('beforeprint'))")
+    record("documents without headings omit print contents",
+           page.locator(".print-toc").evaluate("el => el.hidden"))
+    page.evaluate("window.dispatchEvent(new Event('afterprint'))")
+
+    edge_toc_fixture = (
+        "# mdwb-toc-branch-1\n\n## Alpha child\n\n### Deep target\n\n"
+        "#### Alpha level four\n\n##### Alpha level five\n\n###### Alpha level six\n\n"
+        "## Repeat\n\n## Repeat\n\n"
+        "# Beta\n\n### Skipped child\n\n#### Skipped deep\n\n"
+        "# Gamma\n\n## Unicode 東京\n"
+    )
+    page.evaluate("location.hash = '#toc-test-reset'")
+    page.wait_for_timeout(30)
+    page.evaluate("source => MDWebbook.openMarkdown(source)", edge_toc_fixture)
+    page.wait_for_function("() => document.querySelectorAll('#toc-content a.toc-link').length === 13")
+    page.locator("#btn-toc").click(timeout=4000)
+    edge_state = page.evaluate("""() => {
+      const links = Array.from(document.querySelectorAll('#toc-content a.toc-link'));
+      const toggles = Array.from(document.querySelectorAll('#toc-content button.toc-toggle'));
+      const roots = Array.from(document.querySelectorAll('#toc-content > ul.toc-list > li'));
+      const repeat = links.filter(a => a.textContent === 'Repeat').map(a => a.dataset.target);
+      const heading = document.getElementById('mdwb-toc-branch-1');
+      const branchIds = toggles.map(b => b.getAttribute('aria-controls'));
+      return {links:links.length, toggles:toggles.length, roots:roots.length,
+        noDuplicateIds:new Set(branchIds).size === branchIds.length,
+        noHeadingCollision:branchIds.every(id => id !== 'mdwb-toc-branch-1'),
+        collisionHeadingPreserved:!!heading && /^H[1-6]$/.test(heading.tagName),
+        repeatedNamesDistinct:repeat.length === 2 && repeat[0] !== repeat[1],
+        allTargetsResolve:links.every(a => !!document.getElementById(a.dataset.target))};
+    }""")
+    record("irregular levels, duplicate labels and TOC ID collisions",
+           edge_state["links"] == 13 and edge_state["toggles"] == 8 and edge_state["roots"] == 3
+           and edge_state["noDuplicateIds"] and edge_state["noHeadingCollision"]
+           and edge_state["collisionHeadingPreserved"] and edge_state["repeatedNamesDistinct"]
+           and edge_state["allTargetsResolve"], str(edge_state))
+    edge_active_id = page.locator("#toc-content a.toc-link").filter(has_text="Deep target").get_attribute("data-target")
+    page.evaluate("id => { location.hash = '#' + id; }", edge_active_id)
+    page.wait_for_function("() => document.querySelector('#toc-content a.toc-link.active')?.textContent === 'Deep target'")
+    edge_path = page.evaluate("""() => {
+      const active = document.querySelector('#toc-content a.toc-link.active');
+      let item = active?.closest('li'); let depth = 0;
+      while (item && item.parentElement?.classList.contains('toc-branch')) {
+        if (item.parentElement.hidden) return false;
+        depth++; item = item.parentElement.parentElement;
+      }
+      return !!active && depth === 2;
+    }""")
+    record("skipped-level active heading reveals its full path", bool(edge_path))
+    deepest_id = page.locator("#toc-content a.toc-link").filter(has_text="Alpha level six").get_attribute("data-target")
+    page.evaluate("id => { location.hash = '#' + id; }", deepest_id)
+    page.wait_for_timeout(100)
+    deepest_state = page.evaluate("""() => ({hash:location.hash,
+      active:document.querySelector('#toc-content a.toc-link.active')?.textContent || null,
+      targets:Array.from(document.querySelectorAll('#toc-content a.toc-link')).map(a => [a.textContent,a.dataset.target])})""")
+    deepest_path = page.evaluate("""() => {
+      const active = document.querySelector('#toc-content a.toc-link.active');
+      let item = active?.closest('li'); let depth = 0;
+      while (item && item.parentElement?.classList.contains('toc-branch')) {
+        if (item.parentElement.hidden) return false;
+        depth++; item = item.parentElement.parentElement;
+      }
+      return !!active && depth === 5;
+    }""")
+    record("H6 active heading reveals five ancestor branches", bool(deepest_path), str(deepest_state))
+    active_toggle = page.locator("#toc-content li").filter(
+        has=page.locator("a.toc-link", has_text="mdwb-toc-branch-1")
+    ).locator(":scope > .toc-row > .toc-toggle")
+    record("active ancestor cannot be collapsed", active_toggle.get_attribute("aria-disabled") == "true")
+    page.evaluate("MDWebbook.openMarkdown('Body without headings.')")
+    page.evaluate("window.dispatchEvent(new Event('beforeprint'))")
+    record("documents without headings omit print contents",
+           page.locator(".print-toc").evaluate("el => el.hidden"))
+    page.evaluate("window.dispatchEvent(new Event('afterprint'))")
+    page.evaluate("source => MDWebbook.openMarkdown(source)", fixture)
+    page.wait_for_function("() => document.querySelector('#content h1')?.textContent === 'Compatibility fixture'")
+    try:
+        if not page.locator("#toc-sidebar").evaluate("el => el.classList.contains('open')"):
+            page.locator("#btn-toc").click(timeout=4000)
         page.locator("#toc-content a.toc-link").first.click(timeout=4000)
+        record("contents navigation", True)
     except Exception as exc:
         record("contents navigation", False, str(exc).splitlines()[0])
 

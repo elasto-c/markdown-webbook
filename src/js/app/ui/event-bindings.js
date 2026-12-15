@@ -477,11 +477,13 @@
                dismissed so a print run never captures overlay state (R14,
                M0 0.4) */
             window.addEventListener("beforeprint", function () {
+                Exporter.preparePrintContents();
                 Lightbox.close();
                 Meta.close();
                 if (Find.isOpen) Find.reset();
             });
             window.addEventListener("afterprint", function () {
+                Exporter.clearPrintContents();
                 if (Find.isOpen && Find.input.value)
                     Find.run(Find.input.value);
             });

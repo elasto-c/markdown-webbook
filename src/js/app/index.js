@@ -12,7 +12,7 @@
 (function () {
     "use strict";
 
-    var APP_VERSION = "1.9.0";
+    var APP_VERSION = "1.9.1";
     var LS_PREFIX = "mdwb:";
     var MOBILE_QUERY = "(max-width: 720px)";
     var HEAVY_DOC_CHARS = 200 * 1024; /* show a loading state above this */

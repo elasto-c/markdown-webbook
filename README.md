@@ -4,7 +4,7 @@
 
 Markdown Webbook opens Markdown documents for comfortable reading, then exports standalone or publishable HTML. The application has no account, installation step, runtime framework or external script dependency. Reading, rendering and publishing are performed locally in the browser, and the downloadable file can be opened directly from `file://`.
 
-**Current version: 1.9.0**
+**Current version: 1.9.1**
 
 ## Try it or download it
 
@@ -12,15 +12,15 @@ Markdown Webbook opens Markdown documents for comfortable reading, then exports 
 - **[Download the latest standalone release](https://github.com/elasto-c/markdown-webbook/releases)** — tagged releases provide a versioned HTML file and its SHA-256 checksum. If no release is published yet, the [committed standalone build](https://raw.githubusercontent.com/elasto-c/markdown-webbook/main/dist/markdown_webbook.html) is available directly from the repository.
 - **[Browse the source repository](https://github.com/elasto-c/markdown-webbook)** — source, build instructions and project history.
 
-To use a downloaded file, open `markdown-webbook-v1.9.0.html` in a modern browser. Use **Open Markdown file…**, drag a supported file onto the page, **Paste from clipboard**, or **Open from url…** to begin reading.
+To use a downloaded file, open `markdown-webbook-v1.9.1.html` in a modern browser. Use **Open Markdown file…**, drag a supported file onto the page, **Paste from clipboard**, or **Open from url…** to begin reading.
 
 ## What it does
 
-**Reading:** CommonMark and GitHub Flavoured Markdown rendering; frontmatter; heading navigation and table of contents; scrollspy and reading progress; in-document search; command palette and keyboard help; configurable typography and themes; code-block controls and syntax highlighting; interactive task lists; accessible horizontally scrollable tables; and an image lightbox with zoom and pan.
+**Reading:** CommonMark and GitHub Flavoured Markdown rendering; frontmatter; a hierarchical table of contents with independently collapsible branches; heading navigation, scrollspy and reading progress; in-document search; command palette and keyboard help; configurable typography and themes; code-block controls and syntax highlighting; interactive task lists; accessible horizontally scrollable tables; and an image lightbox with zoom and pan.
 
 **Importing:** Local Markdown/text files, drag and drop, user-initiated HTTP(S) Markdown URL import, and clipboard text import. Imports have a 10 MiB source limit; URL requests also have a 30-second timeout and cancellation.
 
-**Publishing and export:** Markdown download and copy, rendered-text copy, standalone HTML export, publishable HTML export with authoring controls removed, publication metadata, and print/save as PDF.
+**Publishing and export:** Markdown download and copy, rendered-text copy, standalone HTML export, publishable HTML export with authoring controls removed, publication metadata, and print/save as PDF with a generated hierarchical contents section when the document has headings.
 
 ## Local-first, with a clear network boundary
 

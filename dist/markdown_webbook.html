@@ -506,7 +506,7 @@
                 stroke-linejoin: round;
             }
 
-            /* --- TOC drawer --- */
+            /* --- TOC drawer and hierarchical outline --- */
             .toc-sidebar {
                 position: fixed;
                 top: var(--header-height);
@@ -549,17 +549,27 @@
                 padding: 0;
                 margin: 0;
             }
-            .toc-list .toc-list {
-                padding-left: var(--space-3);
-            }
             .toc-list li {
                 margin: 2px 0;
+                min-width: 0;
+            }
+            .toc-row {
+                display: flex;
+                align-items: stretch;
+                gap: 2px;
+                min-width: 0;
+                border-radius: var(--radius-sm);
+            }
+            .toc-row.is-active {
+                background: var(--btn-active);
             }
             .toc-link {
                 display: block;
+                flex: 1 1 auto;
+                min-width: 0;
                 color: var(--secondary-text);
                 text-decoration: none;
-                padding: 4px var(--space-2);
+                padding: 6px var(--space-2);
                 border-radius: var(--radius-sm);
                 line-height: 1.4;
                 border-left: 2px solid transparent;
@@ -572,6 +582,64 @@
                 color: var(--accent-color);
                 font-weight: 600;
                 border-left-color: var(--accent-color);
+            }
+            .toc-toggle {
+                flex: 0 0 34px;
+                width: 34px;
+                min-width: 34px;
+                min-height: 34px;
+                align-self: stretch;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                border: 0;
+                border-radius: var(--radius-sm);
+                padding: 0;
+                color: var(--secondary-text);
+                background: transparent;
+                cursor: pointer;
+                transition: color 0.15s ease, background-color 0.15s ease;
+            }
+            .toc-toggle:hover {
+                color: var(--icon-hover);
+                background: var(--btn-hover);
+            }
+            .toc-toggle[aria-disabled="true"] {
+                cursor: default;
+                color: var(--secondary-text);
+                opacity: 0.65;
+            }
+            .toc-toggle:focus-visible {
+                outline: 2px solid var(--accent-color);
+                outline-offset: 1px;
+            }
+            .toc-chevron {
+                width: 15px;
+                height: 15px;
+                fill: none;
+                stroke: currentColor;
+                stroke-width: 2;
+                stroke-linecap: round;
+                stroke-linejoin: round;
+                transition: transform 0.16s ease;
+            }
+            .toc-toggle[aria-expanded="true"] .toc-chevron {
+                transform: rotate(90deg);
+            }
+            .toc-branch {
+                list-style: none;
+                margin: 2px 0 3px 11px !important;
+                padding: 2px 0 2px 11px !important;
+                border-left: 1px solid var(--border-soft);
+            }
+            .toc-branch[hidden] {
+                display: none !important;
+            }
+            .toc-branch > li > .toc-row .toc-link {
+                padding-left: var(--space-2);
+            }
+            .toc-toggle[aria-disabled="true"] .toc-chevron {
+                opacity: 0.9;
             }
 
             .scrim {
@@ -2383,6 +2451,12 @@
                 overflow: hidden;
             }
 
+            /* Generated only for the browser print lifecycle. It is absent
+               from the screen/accessibility presentation outside printing. */
+            .print-toc {
+                display: none !important;
+            }
+
             /* --- Responsive: one compact tier below 720px (§10) --- */
             @media (max-width: 720px) {
                 .toolbar {
@@ -2478,6 +2552,11 @@
                 }
             }
             @media (hover: none) {
+                .toc-toggle {
+                    min-width: 44px;
+                    width: 44px;
+                    min-height: 44px;
+                }
                 .btn:hover {
                     background-color: transparent;
                     color: var(--icon-color);
@@ -2550,6 +2629,41 @@
                 }
                 .container {
                     padding: 0;
+                }
+                .print-toc:not([hidden]) {
+                    display: block !important;
+                    margin: 0 0 14mm;
+                    padding: 0;
+                    break-after: page;
+                    page-break-after: always;
+                }
+                .print-toc h1 {
+                    margin: 0 0 8mm;
+                    font-size: 1.5rem;
+                    line-height: 1.2;
+                    break-after: avoid;
+                }
+                .print-toc-list {
+                    list-style: none;
+                    margin: 0;
+                    padding: 0;
+                }
+                .print-toc-list li {
+                    margin: 2.5mm 0;
+                    break-inside: avoid;
+                }
+                .print-toc-list .print-toc-list {
+                    margin: 1.5mm 0 1.5mm 7mm;
+                    padding-left: 4mm;
+                    border-left: 0.25mm solid #bbb;
+                }
+                .print-toc-link {
+                    color: inherit;
+                    text-decoration: none;
+                    overflow-wrap: anywhere;
+                }
+                .print-toc[hidden] {
+                    display: none !important;
                 }
                 /* The code toolbar is editing chrome, not content */
                 .code-header {
@@ -3021,6 +3135,11 @@
                 </p>
             </section>
 
+            <nav class="print-toc" hidden aria-hidden="true" aria-label="Contents">
+                <h1>Contents</h1>
+                <div class="print-toc-content"></div>
+            </nav>
+
             <div id="content" tabindex="-1"></div>
 
             <section id="fatal" class="fatal" hidden role="alert">
@@ -3486,7 +3605,7 @@ if(__exports != exports)module.exports = exports;return module.exports}));
 (function () {
     "use strict";
 
-    var APP_VERSION = "1.9.0";
+    var APP_VERSION = "1.9.1";
     var LS_PREFIX = "mdwb:";
     var MOBILE_QUERY = "(max-width: 720px)";
     var HEAVY_DOC_CHARS = 200 * 1024; /* show a loading state above this */
@@ -5049,10 +5168,68 @@ if(__exports != exports)module.exports = exports;return module.exports}));
             }
         },
 
+        preparePrintContents: function () {
+            var section = document.querySelector(".print-toc");
+            var host = section && section.querySelector(".print-toc-content");
+            if (!section || !host) return false;
+
+            /* Rebuild from the exact heading records used by the interactive
+               TOC. Validate against headings inside the live content root (not
+               document.getElementById, which can resolve a shell element first
+               if a document heading happens to share its id). This avoids
+               stale print links without reparsing Markdown or generating IDs. */
+            var content = App.dom && App.dom.content;
+            var liveHeadingIds = Object.create(null);
+            if (content) {
+                Array.prototype.forEach.call(
+                    content.querySelectorAll("h1, h2, h3, h4, h5, h6"),
+                    function (element) {
+                        if (element.id) liveHeadingIds[element.id] = true;
+                    },
+                );
+            }
+            var headings = Nav.headings.filter(function (heading) {
+                return !!(heading.id && liveHeadingIds[heading.id]);
+            });
+            host.innerHTML = "";
+            if (!headings.length) {
+                section.hidden = true;
+                section.setAttribute("aria-hidden", "true");
+                return false;
+            }
+
+            var list = Nav.buildHeadingList(
+                headings,
+                "print-toc-list",
+                "print-toc-link",
+            );
+            host.appendChild(list);
+            section.hidden = false;
+            section.setAttribute("aria-hidden", "false");
+            return true;
+        },
+
+        clearPrintContents: function () {
+            var section = document.querySelector(".print-toc");
+            var host = section && section.querySelector(".print-toc-content");
+            if (host) host.innerHTML = "";
+            if (section) {
+                section.hidden = true;
+                section.setAttribute("aria-hidden", "true");
+            }
+        },
+
         printDoc: function () {
+            Exporter.preparePrintContents();
             try {
                 window.print();
+                /* window.print() blocks while the native print UI is active in
+                   supported browsers. afterprint also clears this node for
+                   browser-menu/keyboard printing; this second cleanup is
+                   deliberately idempotent. */
+                Exporter.clearPrintContents();
             } catch (e) {
+                Exporter.clearPrintContents();
                 UI.toast("Printing is not available here", true);
             }
         },
@@ -6215,25 +6392,14 @@ if(__exports != exports)module.exports = exports;return module.exports}));
     var Nav = {
         headings: [],
         activeId: null,
+        _branchId: 0,
 
-        buildToC: function (headings) {
-            this.headings = headings;
-            var host = $("toc-content");
-            host.innerHTML = "";
-
-            if (!headings.length) {
-                var p = document.createElement("p");
-                p.className = "toc-empty";
-                p.textContent =
-                    "This document has no headings, so there is no outline to show.";
-                host.appendChild(p);
-                return;
-            }
-
+        /* Build the existing heading hierarchy once from Enhancer's records.
+           Both the interactive outline and print contents use this function,
+           so skipped heading levels and generated IDs cannot drift apart. */
+        buildHeadingList: function (headings, listClass, linkClass) {
             var rootUl = document.createElement("ul");
-            rootUl.className = "toc-list";
-            host.appendChild(rootUl);
-
+            rootUl.className = listClass || "toc-list";
             var stack = [{ level: 0, ul: rootUl, li: null }];
 
             headings.forEach(function (h) {
@@ -6246,13 +6412,13 @@ if(__exports != exports)module.exports = exports;return module.exports}));
                 var parent = stack[stack.length - 1];
                 var targetUl = parent.ul;
 
+                /* A deeper heading belongs to the nearest preceding heading
+                   with a lower level. Missing levels never create placeholders. */
                 if (h.level > parent.level && parent.li) {
-                    var sub = parent.li.querySelector(
-                        ":scope > ul",
-                    );
+                    var sub = parent.li.querySelector(":scope > ul");
                     if (!sub) {
                         sub = document.createElement("ul");
-                        sub.className = "toc-list";
+                        sub.className = listClass || "toc-list";
                         parent.li.appendChild(sub);
                     }
                     targetUl = sub;
@@ -6260,19 +6426,162 @@ if(__exports != exports)module.exports = exports;return module.exports}));
 
                 var li = document.createElement("li");
                 var a = document.createElement("a");
-                a.className = "toc-link";
+                a.className = linkClass || "toc-link";
                 a.href = "#" + h.id;
                 a.textContent = h.text;
                 a.dataset.target = h.id;
                 li.appendChild(a);
                 targetUl.appendChild(li);
-
                 stack.push({ level: h.level, ul: targetUl, li: li });
             });
+
+            return rootUl;
+        },
+
+        nextBranchId: function () {
+            var id;
+            do {
+                this._branchId += 1;
+                id = "mdwb-toc-branch-" + this._branchId;
+            } while (document.getElementById(id));
+            return id;
+        },
+
+        addBranchControls: function (rootUl) {
+            var items = rootUl.querySelectorAll("li");
+            Array.prototype.forEach.call(items, function (li) {
+                var link = li.querySelector(":scope > a.toc-link");
+                var branch = li.querySelector(":scope > ul");
+                if (!link) return;
+
+                var row = document.createElement("div");
+                row.className = "toc-row";
+                li.insertBefore(row, link);
+                row.appendChild(link);
+
+                if (!branch) return;
+
+                branch.classList.add("toc-branch");
+                branch.id = Nav.nextBranchId();
+                branch.hidden = true;
+
+                var toggle = document.createElement("button");
+                toggle.type = "button";
+                toggle.className = "toc-toggle";
+                toggle.setAttribute("aria-expanded", "false");
+                toggle.setAttribute("aria-controls", branch.id);
+                toggle.setAttribute("aria-label", "Expand section: " + link.textContent);
+                toggle.title = "Expand section";
+                toggle.innerHTML =
+                    '<svg class="toc-chevron" viewBox="0 0 24 24" aria-hidden="true">' +
+                    '<path d="m9 18 6-6-6-6"></path></svg>';
+                row.appendChild(toggle);
+            });
+        },
+
+        setBranchExpanded: function (button, expanded) {
+            var id = button && button.getAttribute("aria-controls");
+            var branch = id ? document.getElementById(id) : null;
+            if (!branch || !branch.classList.contains("toc-branch")) return false;
+            branch.hidden = !expanded;
+            button.setAttribute("aria-expanded", expanded ? "true" : "false");
+            var link = button.parentElement && button.parentElement.querySelector("a.toc-link");
+            var label = link ? link.textContent : "section";
+            button.setAttribute(
+                "aria-label",
+                (expanded ? "Collapse section: " : "Expand section: ") + label,
+            );
+            button.title = expanded ? "Collapse section" : "Expand section";
+            return true;
+        },
+
+        toggleBranch: function (button) {
+            if (!button) return;
+            var id = button.getAttribute("aria-controls");
+            var branch = id ? document.getElementById(id) : null;
+            if (!branch) return;
+            var expanded = button.getAttribute("aria-expanded") === "true";
+            if (!expanded) {
+                Nav.setBranchExpanded(button, true);
+                return;
+            }
+
+            /* Never hide the current heading. This prevents a collapsed active
+               path from being immediately reopened by every scrollspy frame. */
+            var activeLink = null;
+            var links = $("toc-content").querySelectorAll("a.toc-link");
+            Array.prototype.forEach.call(links, function (link) {
+                if (link.dataset.target === Nav.activeId) activeLink = link;
+            });
+            if (activeLink && branch.contains(activeLink)) return;
+
+            /* If keyboard focus is inside a branch, return it to the disclosure
+               before hiding descendants so focus is never stranded. */
+            if (branch.contains(document.activeElement)) button.focus();
+            Nav.setBranchExpanded(button, false);
+        },
+
+        expandAncestors: function (link) {
+            if (!link) return;
+            var item = link.closest("li");
+            while (item && item.parentElement) {
+                var branch = item.parentElement;
+                if (!branch.classList || !branch.classList.contains("toc-branch")) break;
+                var parentItem = branch.parentElement;
+                var toggle = parentItem && parentItem.querySelector(":scope > .toc-row > .toc-toggle");
+                if (toggle && branch.hidden) Nav.setBranchExpanded(toggle, true);
+                item = parentItem;
+            }
+        },
+
+        syncActiveBranchControls: function (activeLink) {
+            var toggles = $("toc-content").querySelectorAll("button.toc-toggle");
+            Array.prototype.forEach.call(toggles, function (button) {
+                var branch = document.getElementById(button.getAttribute("aria-controls"));
+                var containsActive = !!(activeLink && branch && branch.contains(activeLink));
+                button.setAttribute("aria-disabled", containsActive ? "true" : "false");
+                var rowLink = button.parentElement && button.parentElement.querySelector("a.toc-link");
+                var label = rowLink ? rowLink.textContent : "section";
+                if (containsActive) {
+                    button.title = "This section contains the current heading";
+                    button.setAttribute("aria-label", "Expanded section contains the current heading: " + label);
+                } else {
+                    var expanded = button.getAttribute("aria-expanded") === "true";
+                    button.title = expanded ? "Collapse section" : "Expand section";
+                    button.setAttribute("aria-label", (expanded ? "Collapse section: " : "Expand section: ") + label);
+                }
+            });
+        },
+
+        buildToC: function (headings) {
+            this.headings = headings || [];
+            this.activeId = null;
+            this._branchId = 0;
+            var host = $("toc-content");
+            host.innerHTML = "";
+
+            if (!this.headings.length) {
+                var p = document.createElement("p");
+                p.className = "toc-empty";
+                p.textContent =
+                    "This document has no headings, so there is no outline to show.";
+                host.appendChild(p);
+                return;
+            }
+
+            var rootUl = this.buildHeadingList(this.headings, "toc-list", "toc-link");
+            this.addBranchControls(rootUl);
+            host.appendChild(rootUl);
         },
 
         bind: function () {
             $("toc-content").addEventListener("click", function (e) {
+                var toggle = e.target.closest("button.toc-toggle");
+                if (toggle) {
+                    e.preventDefault();
+                    Nav.toggleBranch(toggle);
+                    return;
+                }
                 var link = e.target.closest("a.toc-link");
                 if (!link) return;
                 e.preventDefault();
@@ -6344,15 +6653,33 @@ if(__exports != exports)module.exports = exports;return module.exports}));
         },
 
         setActive: function (id) {
-            if (this.activeId === id) return;
+            if (!id) return;
+            var changed = this.activeId !== id;
             this.activeId = id;
+            var activeLink = null;
             var links = $("toc-content").querySelectorAll("a.toc-link");
             Array.prototype.forEach.call(links, function (a) {
                 var isActive = a.dataset.target === id;
                 a.classList.toggle("active", isActive);
-                if (isActive) a.setAttribute("aria-current", "true");
-                else a.removeAttribute("aria-current");
+                var row = a.closest(".toc-row");
+                if (row) row.classList.toggle("is-active", isActive);
+                if (isActive) {
+                    a.setAttribute("aria-current", "true");
+                    activeLink = a;
+                } else {
+                    a.removeAttribute("aria-current");
+                }
             });
+
+            /* An active descendant must remain visible. Calling this on every
+               update is cheap: only collapsed ancestors are changed. */
+            this.expandAncestors(activeLink);
+            this.syncActiveBranchControls(activeLink);
+            if (changed && activeLink && !isMobileWidth()) {
+                try {
+                    activeLink.scrollIntoView({ block: "nearest" });
+                } catch (e) {}
+            }
         },
 
         onScroll: function () {
@@ -6408,8 +6735,6 @@ if(__exports != exports)module.exports = exports;return module.exports}));
 
         updateActive: function () {
             var headings = Nav.headings;
-            /* A document without headings has no scrollspy state to update
-               — and reading headings[0] unguarded once crashed the load. */
             if (!headings.length) return;
             var scrollY = window.scrollY || window.pageYOffset || 0;
             var fromTop = scrollY + HEADING_SCROLL_OFFSET;
@@ -6424,7 +6749,6 @@ if(__exports != exports)module.exports = exports;return module.exports}));
                 if (top <= fromTop) activeId = headings[i].id;
             }
 
-            /* Bottom edge: mark the last section as active. */
             var doc = document.documentElement;
             var atBottom =
                 window.innerHeight + scrollY >=
@@ -6432,24 +6756,9 @@ if(__exports != exports)module.exports = exports;return module.exports}));
             if (atBottom) activeId = headings[headings.length - 1].id;
 
             Nav.setActive(activeId);
-            var activeLink = $("toc-content").querySelector(
-                'a.toc-link[data-target="' +
-                    (activeId && activeId.replace(/"/g, '\\"')) +
-                    '"]',
-            );
-            if (activeLink && isMobileWidth() === false) {
-                try {
-                    activeLink.scrollIntoView({ block: "nearest" });
-                } catch (e) {}
-            }
         },
 
         restoreScroll: function () {
-            /* Render-triggering setting changes (Raw HTML) pin the exact
-               live position: the hash branch would yank the reader back to
-               the last TOC/permalink anchor, and the sessionStorage value
-               can be up to 400 ms stale. Consume-once, restored immediately
-               and again after two frames (post-layout settle). */
             if (App._keepScrollY != null) {
                 var pinned = App._keepScrollY;
                 App._keepScrollY = null;
@@ -6509,8 +6818,6 @@ if(__exports != exports)module.exports = exports;return module.exports}));
             } catch (e) {}
         },
 
-        /* Unthrottled variant for render-triggering setting changes: the
-           persisted position must match the pinned one exactly. */
         saveScrollNow: function () {
             Nav._lastSave = Date.now();
             if (!App.current) return;
@@ -9184,11 +9491,13 @@ if(__exports != exports)module.exports = exports;return module.exports}));
                dismissed so a print run never captures overlay state (R14,
                M0 0.4) */
             window.addEventListener("beforeprint", function () {
+                Exporter.preparePrintContents();
                 Lightbox.close();
                 Meta.close();
                 if (Find.isOpen) Find.reset();
             });
             window.addEventListener("afterprint", function () {
+                Exporter.clearPrintContents();
                 if (Find.isOpen && Find.input.value)
                     Find.run(Find.input.value);
             });

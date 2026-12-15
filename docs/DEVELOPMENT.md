@@ -133,8 +133,8 @@ The full browser matrix is provided by `.github/workflows/browser-compatibility.
 
 ## Package and version conventions
 
-- `package.json` is version `1.9.0`.
-- `src/js/app/index.js` defines runtime `APP_VERSION` as `1.9.0`.
+- `package.json` is version `1.9.1`.
+- `src/js/app/index.js` defines runtime `APP_VERSION` as `1.9.1`.
 - `build.js` checks package/runtime/README version agreement.
 - The root package owns `build` and `verify` scripts; there is no `npm test` script.
 - `package-lock.json` is the root npm lockfile.
@@ -150,7 +150,7 @@ Run the focused CommonMark source-transformation fixtures:
 node tools/verify_v188_source.js
 ```
 
-The fixture file is `tools/fixtures/v188-source-processing.json`; 27 assertions compare exact transformed input/output, including preservation of code examples and reference definitions across LF, CRLF and standalone CR line endings. The script and fixture retain their v1.8.8 names because that is when this regression corpus was introduced; its current output label explicitly identifies it as v1.9.0 regression coverage while retaining the original v1.8.8 corpus name.
+The fixture file is `tools/fixtures/v188-source-processing.json`; 27 assertions compare exact transformed input/output, including preservation of code examples and reference definitions across LF, CRLF and standalone CR line endings. The script and fixture retain their v1.8.8 names because that is when this regression corpus was introduced; its current output label explicitly identifies it as v1.9.1 regression coverage while retaining the original v1.8.8 corpus name.
 
 A small repeatable CPU benchmark is also included:
 
@@ -214,24 +214,32 @@ python tools/smoke_v189.py
 python tools/benchmark_v189_browser.py
 ```
 
-The historical browser smoke and benchmark scripts remain tied to the v1.8.9 artifact and are retained for comparison. The current `tools/browser_compat.py` gate uses the v1.9.0 artifact across Chromium, Firefox and WebKit, with file and HTTP origins reported separately. It checks the empty-state entry actions, URL cancellation and retry state, overflow affordances and keyboard scrolling, Find truncation at the 2,000-match boundary, and context-sensitive toast dismissal/announcement state, in addition to the existing U1–U5 scenarios.
+The historical browser smoke and benchmark scripts remain tied to the v1.8.9 artifact and are retained for comparison. The optional `tools/browser_compat.py` diagnostic uses the current built artifact across Chromium, Firefox and WebKit, with file and HTTP origins reported separately. It is not a mandatory CI or release gate. It checks the empty-state entry actions, URL cancellation and retry state, overflow affordances and keyboard scrolling, Find truncation at the 2,000-match boundary, context-sensitive toast dismissal, the hierarchical TOC (including skipped levels, duplicate labels, generated-ID collisions and H6 ancestor expansion), and the heading-derived print contents lifecycle, in addition to the existing U1–U5 scenarios.
 
+
+## v1.9.1 navigation and print verification
+
+The root verification command includes `tools/verify_v191_navigation.js`. It exercises the assembled artifact's hierarchical TOC: parent/leaf controls, independent disclosure, active-path expansion, skipped levels, duplicate labels, focus return before collapse, and generated print contents. It dispatches the same `beforeprint`/`afterprint` lifecycle used by the browser print path to verify idempotence, link targets, no-heading behaviour and source preservation.
+
+The print contents use the heading records already collected by `Enhancer.collect()` and stored in `Nav.headings`. `Nav.buildHeadingList()` provides the common hierarchy builder for the interactive TOC and print-only contents. No second Markdown heading parser or PDF dependency is introduced.
+
+The Playwright compatibility tooling remains available for manual diagnosis, but browser compatibility workflows are no longer required CI or release gates in this stage. Missing browser engines or blocked file-origin navigation must still be reported as unavailable/skipped rather than passed.
 
 ## Versioned standalone release (G2)
 
 The canonical distribution remains `dist/markdown_webbook.html`. The release package helper copies those exact bytes to a versioned asset and writes a standard SHA-256 sidecar; it does not rebuild or modify the HTML:
 
 ```bash
-node tools/package_release.js --out ./release-assets --tag v1.9.0
+node tools/package_release.js --out ./release-assets --tag v1.9.1
 cd release-assets
-sha256sum --check markdown-webbook-v1.9.0.html.sha256
+sha256sum --check markdown-webbook-v1.9.1.html.sha256
 ```
 
-The resulting files are `markdown-webbook-v1.9.0.html` and `markdown-webbook-v1.9.0.html.sha256`. Checksum verification should be performed from the directory containing both files. The helper validates `package.json`, `package-lock.json`, runtime `APP_VERSION`, the canonical `dist/` artifact and the supplied tag before writing assets.
+The resulting files are `markdown-webbook-v1.9.1.html` and `markdown-webbook-v1.9.1.html.sha256`. Checksum verification should be performed from the directory containing both files. The helper validates `package.json`, `package-lock.json`, runtime `APP_VERSION`, the canonical `dist/` artifact and the supplied tag before writing assets.
 
-`.github/workflows/release.yml` runs when the repository owner pushes a version tag. It rebuilds and verifies the source, checks the public Pages demo's embedded runtime version, packages and checksums the exact canonical HTML, waits for the full three-engine browser workflow, and only then publishes the two assets to the already-pushed tag. The workflow does not create or push a tag. Only its final publishing job has `contents: write`; validation jobs use read-only permissions.
+`.github/workflows/release.yml` runs when the repository owner pushes a version tag. It rebuilds and verifies the source, checks the public Pages demo's embedded runtime version, packages and checksums the exact canonical HTML, publishes the two verified assets to the already-pushed tag after source verification and packaging. Cross-engine browser checks remain available separately as an optional manual diagnostic. The workflow does not create or push a tag. Only its final publishing job has `contents: write`; validation jobs use read-only permissions.
 
-The repository archive does not configure GitHub Pages deployment. Before pushing a release tag, merge the release source to the configured Pages branch, allow the public demo to update, and confirm its runtime version. `tools/check_live_demo.py --expect 1.9.0` performs that check. The release workflow fails rather than claiming demo parity if the deployed demo is stale or unavailable. No remote release is created as part of local development or ZIP packaging.
+The repository archive does not configure GitHub Pages deployment. Before pushing a release tag, merge the release source to the configured Pages branch, allow the public demo to update, and confirm its runtime version. `tools/check_live_demo.py --expect 1.9.1` performs that check. The release workflow fails rather than claiming demo parity if the deployed demo is stale or unavailable. No remote release is created as part of local development or ZIP packaging.
 
 ## Product-claims verification checklist (G4)
 
