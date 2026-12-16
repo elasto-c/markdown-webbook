@@ -504,15 +504,22 @@
             /* Printing with highlights on would print them — clear before,
                re-run after if the search is still open; the lightbox is
                dismissed so a print run never captures overlay state (R14,
-               M0 0.4) */
+               M0 0.4). The same hooks carry the print presentation itself:
+               the stylesheet has no media queries, so data-printing on the
+               root switches in the paged rules (every print path — menu
+               item, Ctrl/Cmd+P, browser command — fires beforeprint). The
+               printed pages themselves carry the document's semantic
+               h1–h6 headings, from which the browser's print pipeline
+               derives the PDF outline/bookmarks — no contents page is
+               rendered. */
             window.addEventListener("beforeprint", function () {
-                Exporter.preparePrintContents();
+                document.documentElement.setAttribute("data-printing", "true");
                 Lightbox.close();
                 Meta.close();
                 if (Find.isOpen) Find.reset();
             });
             window.addEventListener("afterprint", function () {
-                Exporter.clearPrintContents();
+                document.documentElement.removeAttribute("data-printing");
                 if (Find.isOpen && Find.input.value)
                     Find.run(Find.input.value);
             });
