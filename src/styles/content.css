@@ -505,3 +505,29 @@
                 }
             }
 
+
+
+            /* Reading alignment applies to prose, not code, table layout or UI chrome. */
+            html[data-align="center"] #content :is(h1, h2, h3, h4, h5, h6, p, li, blockquote, figcaption, dd) {
+                text-align: center;
+            }
+            html[data-align="justify"] #content :is(p, li, blockquote, figcaption, dd) {
+                text-align: justify;
+                text-justify: inter-word;
+                hyphens: auto;
+            }
+            /* Reader alignment is for prose, not table layout or embedded
+               code examples. Table and code wrappers remain left-aligned. */
+            html[data-align="center"] #content table,
+            html[data-align="center"] #content .code-wrapper,
+            html[data-align="justify"] #content table,
+            html[data-align="justify"] #content .code-wrapper {
+                text-align: left;
+            }
+            html[data-align="center"] #content table :is(p, li, blockquote, dd),
+            html[data-align="justify"] #content table :is(p, li, blockquote, dd),
+            html[data-align="center"] #content .code-wrapper :is(p, li, blockquote, dd),
+            html[data-align="justify"] #content .code-wrapper :is(p, li, blockquote, dd) {
+                text-align: left;
+                hyphens: manual;
+            }
