@@ -63,7 +63,7 @@
                 --font-body: var(--font-sans);
                 --base-size: 17.5px;
                 --base-lh: 1.65;
-                --measure: 68ch;
+                --measure: 48rem;
 
                 /* Spacing scale (4px base, §12) */
                 --space-1: 4px;
@@ -107,6 +107,11 @@
                    accent — the theme accent softened toward the muted text
                    tone, resolved per theme from the tokens above. */
                 --menu-heading: color-mix(in srgb, var(--accent-color) 52%, var(--secondary-text));
+                /* Reading gutters: fluid instead of a compact breakpoint —
+                   16px on small viewports ramping smoothly to 24px by
+                   720px. Kept as one token so the container's max-width
+                   and padding can never drift apart. */
+                --gutter: clamp(16px, calc(2.222vw + 8px), var(--space-6));
             }
 
             /* Reader presets: applied via data-attributes, never re-rendered.
@@ -130,14 +135,19 @@
             html[data-lh="l"] {
                 --base-lh: 1.85;
             }
+            /* Width presets describe the inner reading column in fixed
+               layout units, independent of the selected typeface. The
+               .container adds one fluid --gutter on each side (16–24px),
+               so its outer max-width remains --measure + those two
+               gutters. */
             html[data-width="s"] {
-                --measure: 60ch;
+                --measure: 40rem;
             }
             html[data-width="m"] {
-                --measure: 68ch;
+                --measure: 48rem;
             }
             html[data-width="l"] {
-                --measure: 86ch;
+                --measure: 60rem;
             }
             html[data-family="serif"] {
                 --font-body: var(--font-serif);

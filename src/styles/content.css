@@ -1,8 +1,11 @@
             /* --- Content --- */
             .container {
-                max-width: calc(var(--measure) + 2 * var(--space-6));
+                /* Outer cap = inner measure + the two fluid gutters, so the
+                   reading column is exactly --measure wide at every size
+                   (see --gutter in tokens.css). */
+                max-width: calc(var(--measure) + 2 * var(--gutter));
                 margin: 0 auto;
-                padding: var(--space-6) var(--space-6) var(--space-12);
+                padding: var(--space-6) var(--gutter) var(--space-12);
                 width: 100%;
                 flex: 1;
             }
