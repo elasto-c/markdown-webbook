@@ -28,6 +28,8 @@
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
+const vm = require("vm");
+const Minify = require("./build/minifier.js");
 
 const ROOT = __dirname;
 
@@ -203,8 +205,26 @@ if (count(shell, /<style(?=[\s>])/g) !== 1) {
 }
 
 /* ------------------------------------------------------ 3. assemble */
+
+/* Bespoke build-time minification (1.9.4 R2): the shell's structural
+   whitespace, the CSS payload and the application/boot scripts are
+   compacted by build/minifier.js — a conservative, source-aware pass
+   (comments, indentation, blank lines; JavaScript lines are never
+   joined). Original Markdown payloads and the already-minified
+   vendored scripts pass through byte-for-byte. The minified scripts
+   are syntax-checked below before the artifact is ever written, and
+   both export paths inherit the compact shell through App.bootHTML,
+   so no runtime minifier exists. */
+shell = Minify.minifyShell(shell);
+const minifiedReport = [];
+
 let html = shell;
+let unminifiedTotal = shell.length;
 const reported = [];
+/* Vendored scripts are already minified and carry licence banners, so
+   they are never re-processed; the Markdown payload is user content and
+   untouchable by contract. */
+const COMPACTABLE_JS = new Set(["__WB_INLINE_JS_BOOT__", "__WB_INLINE_JS_APP__"]);
 for (const entry of INLINE_MANIFEST) {
     const occurrences = html.split(entry.token).length - 1;
     if (occurrences !== 1) {
@@ -216,6 +236,30 @@ for (const entry of INLINE_MANIFEST) {
     const payload = entry.token === "__WB_INLINE_JS_APP__"
         ? appSources.join("\n")
         : entry.files.map(read).join("");
+    unminifiedTotal += payload.length;
+
+    /* Compact the known-safe regions only. A transformation that is not
+       idempotent or does not parse is a build failure, never a silent
+       passthrough. */
+    let compact = payload;
+    if (entry.kind === "css") {
+        compact = Minify.minifyCSS(payload);
+        if (Minify.minifyCSS(compact) !== compact) {
+            fail(entry.token + " CSS minification is not a fixed point");
+        }
+    } else if (entry.kind === "js" && COMPACTABLE_JS.has(entry.token)) {
+        compact = Minify.minifyJS(payload);
+        if (Minify.minifyJS(compact) !== compact) {
+            fail(entry.token + " JS minification is not a fixed point");
+        }
+        /* The strongest available guarantee that the lexical pass broke
+           nothing: compile the minified script without running it. */
+        try {
+            new vm.Script(compact);
+        } catch (e) {
+            fail(entry.token + " failed syntax check after minification: " + e.message);
+        }
+    }
 
     if (entry.kind === "md") {
         if (payload.includes("</script")) {
@@ -228,19 +272,24 @@ for (const entry of INLINE_MANIFEST) {
                 " real closing tag unsafe; remove it from the document"
             );
         }
-        html = html.replace(entry.token, function () { return payload; });
+        html = html.replace(entry.token, function () { return compact; });
     } else if (entry.kind === "js") {
-        const safePayload = payload
+        const safePayload = compact
             .replace(/<\/script/gi, "<\\/script")
             .replace(/<!--/g, "<\\!--");
         html = html.replace(entry.token, function () { return safePayload; });
     } else {
-        html = html.replace(entry.token, function () { return payload; });
+        html = html.replace(entry.token, function () { return compact; });
     }
     reported.push(
         "  " + entry.token.padEnd(28) +
-        String(payload.length).padStart(8) + " B  <- " + entry.files.join(" + ")
+        String(compact.length).padStart(8) + " B  <- " + entry.files.join(" + ") +
+        (compact.length === payload.length
+            ? ""
+            : "  (from " + payload.length + " B, −" +
+              Minify.saved(payload.length, compact.length) + "%)")
     );
+    minifiedReport.push({ token: entry.token, before: payload.length, after: compact.length });
 }
 
 /* ---------------------------------------------------------- 4. self-checks */
@@ -282,8 +331,16 @@ console.log("build: " + path.relative(ROOT, outPath));
 console.log(reported.join("\n"));
 console.log("  artifact" + " ".repeat(21) + String(html.length).padStart(8) + " B");
 console.log(
-    "  self-check       " + EXPECTED_SCRIPT_BLOCKS + "/" + EXPECTED_SCRIPT_BLOCKS +
-    " script closers · 0 leftover tokens · " + APP_MODULES.length + " unique app modules"
+  "  self-check       " + EXPECTED_SCRIPT_BLOCKS + "/" + EXPECTED_SCRIPT_BLOCKS +
+  " script closers · 0 leftover tokens · " + APP_MODULES.length + " unique app modules"
+);
+const minifiedBefore = minifiedReport.reduce((a, r) => a + r.before, 0);
+const minifiedAfter = minifiedReport.reduce((a, r) => a + r.after, 0);
+console.log(
+  "  minified         " + minifiedAfter.toLocaleString("en-US") + " B in compactable" +
+  " regions from " + minifiedBefore.toLocaleString("en-US") + " B (−" +
+  Minify.saved(minifiedBefore, minifiedAfter) + "%; Markdown and vendored" +
+  " scripts untouched)"
 );
 console.log("  version          " + packageData.version + " (package/runtime match)");
 console.log("  sha256           " + sha);
