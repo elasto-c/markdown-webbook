@@ -11,13 +11,24 @@
                 border-bottom: 1px solid var(--border-soft);
                 box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
                 z-index: var(--z-header);
+                box-sizing: border-box;
                 height: var(--header-height);
-                padding: 0 max(var(--space-4), env(safe-area-inset-left))
-                    0 max(var(--space-4), env(safe-area-inset-right));
+                min-height: var(--header-height);
+                /* Fluid gutters instead of a compact breakpoint: the inline
+                   padding ramps smoothly from 8px on small viewports to the
+                   full 16px by 720px — one layout at every width. */
+                padding: 0 max(clamp(8px, 2.222vw, 16px), env(safe-area-inset-right))
+                    0 max(clamp(8px, 2.222vw, 16px), env(safe-area-inset-left));
                 display: flex;
                 align-items: center;
                 justify-content: space-between;
                 gap: var(--space-3);
+                transition:
+                    height 0.18s ease,
+                    min-height 0.18s ease,
+                    padding 0.18s ease,
+                    border-color 0.18s ease,
+                    transform 0.18s ease;
             }
 
             .toolbar-left {
@@ -34,6 +45,7 @@
                 font-size: 0.95rem;
                 letter-spacing: -0.01em;
                 color: var(--text-color);
+                margin-right: auto;
                 white-space: nowrap;
                 overflow: hidden;
                 text-overflow: ellipsis;
@@ -62,7 +74,7 @@
                 display: inline-flex;
                 align-items: center;
                 justify-content: center;
-                border-radius: 10px;
+                border-radius: 14px;
                 transition:
                     color 0.18s ease,
                     background-color 0.15s ease,
@@ -101,12 +113,42 @@
             .toolbar .btn {
                 background: var(--btn-plate);
             }
+            .toolbar .toolbar-icon-btn {
+                width: 40px;
+                height: 40px;
+                border-radius: 14px;
+            }
+            .toolbar .toolbar-icon-btn:focus-visible {
+                outline: 2px solid var(--accent-color);
+                outline-offset: 2px;
+            }
+            /* Auto-hide slides the toolbar out instead of collapsing its
+               box (1.9.3). The toolbar is in the document flow, so a height
+               collapse used to shift the whole page mid-scroll — scroll
+               anchoring then corrected scrollY in the opposite direction,
+               which the direction state machine read as a reverse gesture:
+               the toolbar flickered hidden → visible → hidden during one
+               continuous downward scroll. Keeping the layout box and
+               translating the header out changes nothing geometrically, so
+               the only scroll deltas the state machine ever sees are the
+               user's own. The empty box above the viewport is unreachable:
+               upward movement reveals the toolbar long before the top. */
+            html[data-toolbar-hidden="true"] .toolbar {
+                transform: translateY(-100%);
+                border-bottom-color: transparent;
+                box-shadow: none;
+            }
             .toolbar .btn:disabled {
                 background: var(--btn-plate);
             }
 
-            /* --- Progress bars: thin lines on the toolbar's bottom edge,
-               tagged directly above the document --- */
+            /* --- Progress bars ---
+               Loading: a thin sweeping line on the toolbar's bottom edge.
+               Reading progress: its own fixed element at the top of the
+               viewport — it rides the toolbar's bottom edge while the
+               toolbar is visible and docks to the viewport top when the
+               auto-hiding toolbar collapses, so the reading position stays
+               visible at all times. */
             .progress {
                 position: absolute;
                 bottom: 0;
@@ -131,14 +173,20 @@
                 }
             }
             .read-progress {
-                position: absolute;
-                bottom: 0;
+                position: fixed;
+                top: var(--header-height);
                 left: 0;
                 right: 0;
                 height: 2px;
-                z-index: 2;
+                z-index: var(--z-progress);
                 pointer-events: none;
                 background: transparent;
+                /* Tracks the toolbar's own height transition so the line
+                   glides with the collapsing header instead of detaching. */
+                transition: top 0.18s ease;
+            }
+            html[data-toolbar-hidden="true"] .read-progress {
+                top: 0;
             }
             .read-progress-fill {
                 height: 100%;
