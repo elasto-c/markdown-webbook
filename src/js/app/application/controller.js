@@ -406,9 +406,19 @@
                 author: "",
                 date: "",
                 lang: "",
+                description: "",
+                modified: "",
+                canonical: "",
             };
             ["title", "author", "date", "lang"].forEach(function (k) {
                 if (fmMeta && fmMeta[k]) meta[k] = String(fmMeta[k]).slice(0, 200);
+            });
+            /* The export path (1.9.3) writes these document properties back
+               as front matter; recognising them keeps the download → open
+               round-trip lossless. */
+            ["description", "modified", "canonical"].forEach(function (k) {
+                if (fmMeta && fmMeta[k])
+                    meta[k] = String(fmMeta[k]).slice(0, 500);
             });
 
             if (!meta.title) {

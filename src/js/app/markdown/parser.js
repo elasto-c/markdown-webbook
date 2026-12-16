@@ -11,17 +11,52 @@
         splitFrontmatter: function (md) {
             var text = String(md == null ? "" : md).replace(/\r\n/g, "\n");
             var m = this.FRONTMATTER_RE.exec(text);
-            if (!m) return { meta: {}, body: text };
+            if (!m) return { meta: {}, body: text, hasFrontmatter: false, raw: "" };
             var meta = {};
             m[1].split("\n").forEach(function (line) {
                 var i = line.indexOf(":");
                 if (i > 0) {
                     var k = line.slice(0, i).trim().toLowerCase();
-                    var v = line.slice(i + 1).trim();
+                    var v = Parser.frontmatterValue(line.slice(i + 1).trim());
                     if (k && v && !(k in meta)) meta[k] = v;
                 }
             });
-            return { meta: meta, body: text.slice(m[0].length) };
+            return {
+                meta: meta,
+                body: text.slice(m[0].length),
+                hasFrontmatter: true,
+                raw: m[1],
+            };
+        },
+
+        /* Front-matter values accept both bare YAML (`title: A Doc`) and
+           the quoted/flow forms the app itself writes on download
+           (`title: "A Doc"`, `author: ["A", "B"]` — JSON is a YAML
+           subset). Re-importing an exported file must resolve back to the
+           same document properties instead of leaking quote characters or
+           JSON punctuation into them. */
+        frontmatterValue: function (raw) {
+            var v = String(raw == null ? "" : raw);
+            if (v.length > 1 && v.charAt(0) === '"' && v.charAt(v.length - 1) === '"') {
+                try {
+                    var scalar = JSON.parse(v);
+                    if (typeof scalar === "string") return scalar;
+                } catch (e) {}
+                return v.slice(1, -1);
+            }
+            if (v.charAt(0) === "[") {
+                try {
+                    var arr = JSON.parse(v);
+                    if (Array.isArray(arr))
+                        return arr
+                            .map(function (item) {
+                                return String(item == null ? "" : item);
+                            })
+                            .filter(Boolean)
+                            .join("\n");
+                } catch (e) {}
+            }
+            return v;
         },
 
         /* Strict mode (R20) strips raw HTML from the source *before* parsing,
