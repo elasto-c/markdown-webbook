@@ -16,7 +16,7 @@ To use a downloaded file, open `markdown-webbook-v1.9.3.html` in a modern browse
 
 ## What it does
 
-**Reading:** CommonMark and GitHub Flavoured Markdown rendering; frontmatter; a hierarchical table of contents with independently collapsible branches; heading navigation, scrollspy and reading progress; in-document search; a unified TOC/title/Search/More toolbar; File, View and Edit subviews; the existing command palette and keyboard help; persisted auto-hide, theme, typography, width and three-state text alignment controls; code-block controls and syntax highlighting; interactive task lists; accessible horizontally scrollable tables; and an image lightbox with zoom and pan.
+**Reading:** CommonMark and GitHub Flavoured Markdown rendering; frontmatter; a hierarchical table of contents with independently collapsible branches; heading navigation, scrollspy and reading progress; in-document search; a unified TOC/title/Search/More toolbar; File, View and Edit subviews; the existing command palette and keyboard help; persisted auto-hide, theme, typography, width and three-state text alignment controls; code-block controls and syntax highlighting; interactive task lists; accessible horizontally scrollable tables with sticky column headers on long tables; and an image lightbox with zoom and pan.
 
 **Importing:** Local Markdown/text files, drag and drop, user-initiated HTTP(S) Markdown URL import, and clipboard text import. Imports have a 10 MiB source limit; URL requests also have a 30-second timeout and cancellation.
 
