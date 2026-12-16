@@ -16,11 +16,15 @@ To use a downloaded file, open `markdown-webbook-v1.9.3.html` in a modern browse
 
 ## What it does
 
-**Reading:** CommonMark and GitHub Flavoured Markdown rendering; frontmatter; a hierarchical table of contents with independently collapsible branches; heading navigation, scrollspy and reading progress; in-document search; command palette and keyboard help; configurable typography and themes; code-block controls and syntax highlighting; interactive task lists; accessible horizontally scrollable tables; and an image lightbox with zoom and pan.
+**Reading:** CommonMark and GitHub Flavoured Markdown rendering; frontmatter; a hierarchical table of contents with independently collapsible branches; heading navigation, scrollspy and reading progress; in-document search; a unified TOC/title/Search/More toolbar; File, View and Edit subviews; the existing command palette and keyboard help; persisted auto-hide, theme, typography, width and three-state text alignment controls; code-block controls and syntax highlighting; interactive task lists; accessible horizontally scrollable tables; and an image lightbox with zoom and pan.
 
 **Importing:** Local Markdown/text files, drag and drop, user-initiated HTTP(S) Markdown URL import, and clipboard text import. Imports have a 10 MiB source limit; URL requests also have a 30-second timeout and cancellation.
 
-**Publishing and export:** Markdown download and copy, rendered-text copy, standalone HTML export, publishable HTML export with authoring controls removed, publication metadata, and print/save as PDF with a generated hierarchical contents section when the document has headings.
+**Publishing and export:** Markdown download and copy, rendered-text copy, standalone HTML export, publishable HTML export with authoring controls removed, publication metadata, and print/save as PDF with a generated hierarchical contents section when the document has headings. In published readers, More, Search, View, Command and Shortcuts remain available; the document publication preference controls only the File submenu.
+
+## Toolbar and reading controls
+
+The toolbar has one responsive structure: the contents control and current document title sit on the left; Search and More sit on the right. More opens File, View and Edit subviews, plus the existing Command palette and Shortcuts panel. View contains the persisted reader settings. Toolbar auto-hide is off by default; when enabled it follows deliberate scroll-direction thresholds, can be revealed from the top edge by pointer or touch, and stays visible while Find, menus, dialogs, the palette, shortcuts or focused toolbar controls are active. Find remains directly below the toolbar. Text alignment has Left, Centre and Justify states and applies to document prose without changing code or table layout. S/M/L reading widths use font-independent physical measures.
 
 ## Local-first, with a clear network boundary
 
