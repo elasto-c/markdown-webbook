@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 "use strict";
 
-/* v1.9.1 navigation and print-contents regression suite.
+/* v1.9.1 navigation and print regression suite.
  * Uses the built standalone artifact and the existing jsdom verification
- * runtime. The TOC and print contents intentionally share Nav's heading
- * records and hierarchy builder.
+ * runtime. The TOC and the rendered headings intentionally share Nav's
+ * heading records — since 1.9.3 the printed pages carry no contents
+ * table; the semantic h1–h6 heading DOM is itself the outline source
+ * browsers turn into PDF bookmarks.
  */
 const fs = require("node:fs");
 const path = require("node:path");
@@ -101,8 +103,8 @@ function report() {
 (async () => {
     await wait(180);
     const W = window.MDWebbook;
-    if (!W || W.version !== "1.9.2") {
-        console.error("FATAL: expected Markdown Webbook 1.9.2", W && W.version, jsdomErrors.slice(0, 4));
+    if (!W || W.version !== "1.9.3") {
+        console.error("FATAL: expected Markdown Webbook 1.9.3", W && W.version, jsdomErrors.slice(0, 4));
         process.exitCode = 1;
         dom.window.close();
         return;
@@ -283,52 +285,52 @@ function report() {
             !!document.getElementById(repeated[1].dataset.target);
     });
 
-    // Print preparation is shared with the exact heading list used by the TOC.
-    check("N2-PRINT-RECORDS", "print contents use the same heading order and existing IDs", () => {
-        window.dispatchEvent(new window.Event("beforeprint"));
-        const section = document.querySelector(".print-toc");
-        const printLinks = all(".print-toc-link", section);
+    // Print path (1.9.3): the page-rendered contents table is gone entirely;
+    // PDFs get reader outline/bookmarks from the document's own semantic
+    // h1–h6 headings, so the rendered DOM *is* the outline source.
+    check("N2-PRINT-ABSENT", "the page-rendered print contents table is removed everywhere", () => {
+        return !document.querySelector(".print-toc") && !html.includes("print-toc") &&
+            !html.includes("preparePrintContents") && !html.includes("clearPrintContents");
+    });
+
+    check("N2-PRINT-OUTLINE-SOURCE", "rendered headings stay semantic, ordered and identified", () => {
+        const rendered = all("#content h1, #content h2, #content h3, #content h4, #content h5, #content h6");
         const expected = links().map((link) => ({ text: link.textContent, href: link.getAttribute("href") }));
-        const actual = printLinks.map((link) => ({ text: link.textContent, href: link.getAttribute("href") }));
-        return !!section && !section.hidden && section.getAttribute("aria-hidden") === "false" &&
+        const actual = rendered.map((el) => ({ text: el.textContent, href: "#" + el.id }));
+        return rendered.length === expected.length &&
             JSON.stringify(actual) === JSON.stringify(expected) &&
-            printLinks.every((link) => !!document.getElementById(link.getAttribute("href").slice(1)));
+            rendered[0].tagName === "H1" && rendered[1].tagName === "H2" &&
+            rendered[2].tagName === "H3";
     });
 
-    check("N2-PRINT-HIERARCHY", "print contents preserve nested heading hierarchy", () => {
-        const section = document.querySelector(".print-toc");
-        const root = section.querySelector(".print-toc-content > ul.print-toc-list");
-        const deep = all(".print-toc-link", root).find((link) => link.textContent === "Deep target");
-        return !!root && !!deep && deep.closest("ul").classList.contains("print-toc-list") &&
-            deep.closest("li").parentElement.closest("li") !== null;
-    });
-
-    check("N2-PRINT-IDEMPOTENT", "repeated print preparation does not duplicate contents", () => {
-        const section = document.querySelector(".print-toc");
-        const before = all(".print-toc-link", section).length;
-        window.dispatchEvent(new window.Event("beforeprint"));
-        return before === links().length && all(".print-toc-link", section).length === before;
+    check("N2-PRINT-IDEMPOTENT", "repeated print cycles toggle the print state and mutate nothing", () => {
+        const before = document.getElementById("content").innerHTML;
+        for (let i = 0; i < 2; i++) {
+            window.dispatchEvent(new window.Event("beforeprint"));
+            if (document.documentElement.getAttribute("data-printing") !== "true") return false;
+            window.dispatchEvent(new window.Event("afterprint"));
+            if (document.documentElement.getAttribute("data-printing") === "true") return false;
+        }
+        return document.getElementById("content").innerHTML === before;
     });
 
     check("N2-PRINT-SOURCE", "print preparation leaves original Markdown source unchanged", () => {
         return W.imports.current().source === originalSource;
     });
 
-    check("N2-PRINT-CLEANUP", "afterprint removes temporary contents and restores hidden state", () => {
+    check("N2-PRINT-CLEANUP", "afterprint removes the print presentation state", () => {
+        window.dispatchEvent(new window.Event("beforeprint"));
+        const on = document.documentElement.getAttribute("data-printing") === "true";
         window.dispatchEvent(new window.Event("afterprint"));
-        const section = document.querySelector(".print-toc");
-        return section.hidden && section.getAttribute("aria-hidden") === "true" &&
-            section.querySelector(".print-toc-content").children.length === 0;
+        return on && !document.documentElement.hasAttribute("data-printing");
     });
 
-    // A headingless document must not produce an empty contents page.
+    // A headingless document has nothing for a reader outline to build from.
     await open("A headingless document with ordinary prose.\n\nAnother paragraph.");
-    check("N2-NO-HEADINGS", "documents without headings omit the print contents section", () => {
-        window.dispatchEvent(new window.Event("beforeprint"));
-        const section = document.querySelector(".print-toc");
-        const hidden = section.hidden && section.querySelector(".print-toc-content").children.length === 0;
-        window.dispatchEvent(new window.Event("afterprint"));
-        return hidden && links().length === 0;
+    check("N2-NO-HEADINGS", "documents without headings carry no outline source and no contents page", () => {
+        const rendered = all("#content h1, #content h2, #content h3, #content h4, #content h5, #content h6");
+        return rendered.length === 0 && links().length === 0 &&
+            !document.querySelector(".print-toc");
     });
 
     // A single heading creates no disclosure but is included in print contents.
@@ -336,11 +338,10 @@ function report() {
     check("N1-ONE-HEADING", "single-heading documents have one link and no disclosure", () => {
         return links().length === 1 && toggles().length === 0 && !childBranch(links()[0].closest("li"));
     });
-    check("N2-ONE-HEADING", "single-heading documents print one contents link", () => {
-        window.dispatchEvent(new window.Event("beforeprint"));
-        const count = all(".print-toc-link").length;
-        window.dispatchEvent(new window.Event("afterprint"));
-        return count === 1;
+    check("N2-ONE-HEADING", "single-heading documents keep exactly one outline heading", () => {
+        const rendered = all("#content h1, #content h2, #content h3, #content h4, #content h5, #content h6");
+        return rendered.length === 1 && rendered[0].tagName === "H1" &&
+            rendered[0].textContent === "One heading";
     });
 
     // H2-only outlines and skipped levels must not gain placeholder entries.

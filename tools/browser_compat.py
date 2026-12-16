@@ -260,8 +260,8 @@ def smoke_mode(browser: Browser, engine: str, mode: str, file_url: str,
     )
 
     # Hierarchical TOC: parent links and branch disclosures are independent;
-    # active descendants reveal their ancestors. The print contents use the
-    # same heading records and are removed after the print lifecycle.
+    # active descendants reveal their ancestors. The print path renders no
+    # contents page — the semantic heading DOM is the outline source.
     toc_fixture = (
         "# First branch\n\n## First child\n\n### Deep target\n\n"
         "# Second branch\n\n## Second child\n"
@@ -332,25 +332,28 @@ def smoke_mode(browser: Browser, engine: str, mode: str, file_url: str,
     page.evaluate("if (document.querySelector('#toc-sidebar').classList.contains('open')) document.querySelector('#btn-toc').click()")
     page.evaluate("window.dispatchEvent(new Event('beforeprint'))")
     print_state = page.evaluate("""() => {
-      const section = document.querySelector('.print-toc');
-      const links = Array.from(document.querySelectorAll('.print-toc a.print-toc-link'));
+      const headings = Array.from(document.querySelectorAll('#content h1, #content h2, #content h3, #content h4, #content h5, #content h6'));
       const headingLinks = Array.from(document.querySelectorAll('#toc-content a.toc-link'));
-      const exact = links.length === headingLinks.length && links.every((a, i) =>
-        a.getAttribute('href') === '#' + headingLinks[i].dataset.target &&
-        a.textContent === headingLinks[i].textContent && document.getElementById(headingLinks[i].dataset.target));
-      return {visible:!!section && !section.hidden, aria:section?.getAttribute('aria-hidden'), count:links.length, exact};
+      const exact = headings.length === headingLinks.length && headings.every((el, i) =>
+        '#' + el.id === headingLinks[i].getAttribute('href') &&
+        el.textContent === headingLinks[i].textContent);
+      return {
+        noContentsPage: !document.querySelector('.print-toc'),
+        printing: document.documentElement.getAttribute('data-printing') === 'true',
+        count: headings.length,
+        exact,
+      };
     }""")
-    record("print contents reuse heading text and IDs", print_state["visible"] and
-           print_state["aria"] == "false" and print_state["count"] == 5 and print_state["exact"],
+    record("print path renders no contents page; headings are the outline source",
+           print_state["noContentsPage"] and print_state["printing"] and
+           print_state["count"] == 5 and print_state["exact"],
            str(print_state))
     page.evaluate("window.dispatchEvent(new Event('afterprint'))")
-    record("afterprint cleans the temporary contents section",
-           page.locator(".print-toc").evaluate("el => el.hidden && el.querySelector('.print-toc-content').childElementCount === 0"))
+    record("afterprint removes the print presentation state",
+           page.evaluate("!document.documentElement.hasAttribute('data-printing')"))
     page.evaluate("MDWebbook.openMarkdown('Body without headings.')")
-    page.evaluate("window.dispatchEvent(new Event('beforeprint'))")
-    record("documents without headings omit print contents",
-           page.locator(".print-toc").evaluate("el => el.hidden"))
-    page.evaluate("window.dispatchEvent(new Event('afterprint'))")
+    record("documents without headings carry no outline source",
+           page.evaluate("() => document.querySelectorAll('#content h1, #content h2, #content h3, #content h4, #content h5, #content h6').length === 0"))
 
     edge_toc_fixture = (
         "# mdwb-toc-branch-1\n\n## Alpha child\n\n### Deep target\n\n"

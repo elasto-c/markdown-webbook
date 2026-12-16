@@ -2634,12 +2634,14 @@ setTimeout(() => {
             " payload=" + payloadClean + " title=" + titleOk);
   });
   check("PR2", "print: full-bleed page, themed canvas, cloned margins", () => {
-    const pageZero = /@media print[\s\S]*?@page\s*{[^}]*margin:\s*0[^}]*}/.test(html);
+    /* @page is a top-level paged-media rule; the body/canvas rules are
+       scoped by the data-printing state block (no media queries). */
+    const pageZero = /@page\s*{[^}]*margin:\s*0[^}]*}/.test(html);
     const oldGone = !/@page\s*{[^}]*margin:\s*18mm/.test(html);
     const bodyClone =
-      /@media print[\s\S]*?body\s*{[^}]*padding:\s*18mm 16mm[^}]*box-decoration-break:\s*clone/.test(html);
+      /html\[data-printing="true"\]\s*body\s*{[^}]*padding:\s*18mm 16mm[^}]*box-decoration-break:\s*clone/s.test(html);
     const themedCanvas =
-      /@media print[\s\S]*?html,\s*\n?\s*body\s*{[^}]*background:\s*var\(--bg-color\)/.test(html);
+      /html\[data-printing="true"\],\s*\n?\s*html\[data-printing="true"\]\s*body\s*{[^}]*background:\s*var\(--bg-color\)/s.test(html);
     /* The publication is the app replica: it inherits this same print
        block verbatim, so paper follows the theme there too. */
     W.openMarkdown("# PR2\n\nprint body");
