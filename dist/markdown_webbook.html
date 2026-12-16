@@ -3535,11 +3535,6 @@
                 </p>
             </section>
 
-            <nav class="print-toc" hidden aria-hidden="true" aria-label="Contents">
-                <h1>Contents</h1>
-                <div class="print-toc-content"></div>
-            </nav>
-
             <div id="content" tabindex="-1"></div>
 
             <section id="fatal" class="fatal" hidden role="alert">
@@ -5113,17 +5108,52 @@ if(__exports != exports)module.exports = exports;return module.exports}));
         splitFrontmatter: function (md) {
             var text = String(md == null ? "" : md).replace(/\r\n/g, "\n");
             var m = this.FRONTMATTER_RE.exec(text);
-            if (!m) return { meta: {}, body: text };
+            if (!m) return { meta: {}, body: text, hasFrontmatter: false, raw: "" };
             var meta = {};
             m[1].split("\n").forEach(function (line) {
                 var i = line.indexOf(":");
                 if (i > 0) {
                     var k = line.slice(0, i).trim().toLowerCase();
-                    var v = line.slice(i + 1).trim();
+                    var v = Parser.frontmatterValue(line.slice(i + 1).trim());
                     if (k && v && !(k in meta)) meta[k] = v;
                 }
             });
-            return { meta: meta, body: text.slice(m[0].length) };
+            return {
+                meta: meta,
+                body: text.slice(m[0].length),
+                hasFrontmatter: true,
+                raw: m[1],
+            };
+        },
+
+        /* Front-matter values accept both bare YAML (`title: A Doc`) and
+           the quoted/flow forms the app itself writes on download
+           (`title: "A Doc"`, `author: ["A", "B"]` — JSON is a YAML
+           subset). Re-importing an exported file must resolve back to the
+           same document properties instead of leaking quote characters or
+           JSON punctuation into them. */
+        frontmatterValue: function (raw) {
+            var v = String(raw == null ? "" : raw);
+            if (v.length > 1 && v.charAt(0) === '"' && v.charAt(v.length - 1) === '"') {
+                try {
+                    var scalar = JSON.parse(v);
+                    if (typeof scalar === "string") return scalar;
+                } catch (e) {}
+                return v.slice(1, -1);
+            }
+            if (v.charAt(0) === "[") {
+                try {
+                    var arr = JSON.parse(v);
+                    if (Array.isArray(arr))
+                        return arr
+                            .map(function (item) {
+                                return String(item == null ? "" : item);
+                            })
+                            .filter(Boolean)
+                            .join("\n");
+                } catch (e) {}
+            }
+            return v;
         },
 
         /* Strict mode (R20) strips raw HTML from the source *before* parsing,
@@ -5679,11 +5709,75 @@ if(__exports != exports)module.exports = exports;return module.exports}));
             return "Download ." + Exporter.downloadExt();
         },
 
+        /* Document properties travel with the file (1.9.3): Download .md
+           embeds the effective metadata — editor values override, with the
+           document's own front matter and heading-derived title as
+           fallbacks — as a YAML front-matter block. Values are written in
+           JSON form (a YAML double-quoted scalar or flow sequence), so
+           quoting and escaping can never break the block; re-importing
+           strips and restores it (Parser.splitFrontmatter +
+           App.resolveMeta). Keys the app does not manage (e.g. lang) are
+           carried over from the source block verbatim, and a document
+           with nothing to embed downloads with its original bytes
+           untouched. */
+        FRONTMATTER_KEYS: ["title", "description", "author", "date", "modified", "canonical"],
+
+        frontmatter: function (rawOriginal, fileMeta) {
+            var meta = Meta.effectiveMeta();
+            var lines = [];
+            /* Only a title the user actually provided travels with the file
+               — one saved in the editor or read from the source's own front
+               matter. The heading-derived fallback is document content, not
+               a property, so a document without metadata downloads with its
+               original bytes untouched. */
+            var userTitle = Meta.has(Meta.docMeta(), "title") ||
+                !!(fileMeta && fileMeta.title);
+            if (userTitle && meta.title && meta.title !== "Untitled")
+                lines.push("title: " + JSON.stringify(meta.title));
+            if (meta.description)
+                lines.push("description: " + JSON.stringify(meta.description));
+            var authors = Meta.authors(meta.author);
+            if (authors.length === 1)
+                lines.push("author: " + JSON.stringify(authors[0]));
+            else if (authors.length > 1)
+                lines.push("author: " + JSON.stringify(authors));
+            if (meta.date) lines.push("date: " + JSON.stringify(meta.date));
+            if (meta.modified)
+                lines.push("modified: " + JSON.stringify(meta.modified));
+            if (meta.canonical)
+                lines.push("canonical: " + JSON.stringify(meta.canonical));
+            /* Preserve front-matter keys the app does not manage so a
+               round-trip never drops data the source file carried. */
+            if (rawOriginal) {
+                rawOriginal.split("\n").forEach(function (line) {
+                    var i = line.indexOf(":");
+                    if (i <= 0) return;
+                    var key = line.slice(0, i).trim().toLowerCase();
+                    var value = line.slice(i + 1).trim();
+                    if (!key || !value) return;
+                    if (Exporter.FRONTMATTER_KEYS.indexOf(key) !== -1) return;
+                    lines.push(key + ": " + value);
+                });
+            }
+            if (!lines.length) return "";
+            return "---\n" + lines.join("\n") + "\n---\n";
+        },
+
         download: function () {
             if (!App.current) return;
             try {
+                /* When the source already carried a front-matter block it
+                   is replaced by the effective block (its own values ride
+                   along through the metadata fallbacks, and unmanaged keys
+                   are carried over); without one, the untouched source is
+                   downloaded with the metadata block prepended. */
+                var split = Parser.splitFrontmatter(App.current.source);
+                var block = Exporter.frontmatter(split.raw, split.meta);
+                var text = split.hasFrontmatter
+                    ? block + split.body
+                    : block + App.current.source;
                 Exporter.downloadBlob(
-                    App.current.source,
+                    text,
                     Exporter.downloadName(),
                     "text/markdown;charset=utf-8",
                 );
@@ -5693,68 +5787,18 @@ if(__exports != exports)module.exports = exports;return module.exports}));
             }
         },
 
-        preparePrintContents: function () {
-            var section = document.querySelector(".print-toc");
-            var host = section && section.querySelector(".print-toc-content");
-            if (!section || !host) return false;
-
-            /* Rebuild from the exact heading records used by the interactive
-               TOC. Validate against headings inside the live content root (not
-               document.getElementById, which can resolve a shell element first
-               if a document heading happens to share its id). This avoids
-               stale print links without reparsing Markdown or generating IDs. */
-            var content = App.dom && App.dom.content;
-            var liveHeadingIds = Object.create(null);
-            if (content) {
-                Array.prototype.forEach.call(
-                    content.querySelectorAll("h1, h2, h3, h4, h5, h6"),
-                    function (element) {
-                        if (element.id) liveHeadingIds[element.id] = true;
-                    },
-                );
-            }
-            var headings = Nav.headings.filter(function (heading) {
-                return !!(heading.id && liveHeadingIds[heading.id]);
-            });
-            host.innerHTML = "";
-            if (!headings.length) {
-                section.hidden = true;
-                section.setAttribute("aria-hidden", "true");
-                return false;
-            }
-
-            var list = Nav.buildHeadingList(
-                headings,
-                "print-toc-list",
-                "print-toc-link",
-            );
-            host.appendChild(list);
-            section.hidden = false;
-            section.setAttribute("aria-hidden", "false");
-            return true;
-        },
-
-        clearPrintContents: function () {
-            var section = document.querySelector(".print-toc");
-            var host = section && section.querySelector(".print-toc-content");
-            if (host) host.innerHTML = "";
-            if (section) {
-                section.hidden = true;
-                section.setAttribute("aria-hidden", "true");
-            }
-        },
-
+        /* Print path (1.9.3 refinement): the printed document carries its
+           own semantic h1–h6 headings, which the browser's print pipeline
+           turns into a PDF outline/bookmarks in readers that support them
+           (Chromium's print-to-PDF derives the outline from heading
+           elements). No table-of-contents page is rendered — a document
+           without headings simply prints without any outline. The PDF's
+           Title metadata comes from document.title, which applyDoc keeps
+           in sync with the effective (metadata) title. */
         printDoc: function () {
-            Exporter.preparePrintContents();
             try {
                 window.print();
-                /* window.print() blocks while the native print UI is active in
-                   supported browsers. afterprint also clears this node for
-                   browser-menu/keyboard printing; this second cleanup is
-                   deliberately idempotent. */
-                Exporter.clearPrintContents();
             } catch (e) {
-                Exporter.clearPrintContents();
                 UI.toast("Printing is not available here", true);
             }
         },
@@ -5766,34 +5810,26 @@ if(__exports != exports)module.exports = exports;return module.exports}));
  * This source fragment is assembled into the private application IIFE by build.js.
  */
 
-    /* =================== Publication renderer (1.6.0) ======================
-       The published file is an EXACT 1:1 replica of the Markdown Webbook
-       itself — same markup, same styles, same runtime — built from the
-       pristine boot snapshot (App.bootHTML) so the live DOM is never
-       mutated. Exactly seven authoring exceptions are applied, nothing more:
-
-         1. Doc-menu, always excluded (removed): "Open Markdown file…",
-            "Open from url…", "Paste from clipboard", "Edit HTML metadata",
-            "Export publishable HTML", the "Strip media on import"
-            switch and the "Include document menu in publication" switch.
-         2. Shortcuts removed from the Help panel AND from the key
-            listeners: Open a file (Ctrl+O), Paste from clipboard
-            (Ctrl/Cmd+Shift+V, 1.8.2) and the Document-menu row. The app
-            skips them when it boots with window.MDWB_PUB set.
-         3. Conditional visibility: with "Include document menu in
-            publication" off, #btn-docs and #doc-menu are hidden.
-         4. The current document travels inside the replica as the same
-            contained JSON payload the standalone export uses.
-
-       The document is embedded, metadata is mapped into <head>, and the
-       author's reading prefs (theme/accent attrs on <html>) ship as the
-       static defaults — a reader's own pre-paint script overrides them
-       from their storage, exactly as in the original app. */
+    /* =================== Publication renderer (1.9.3) =====================
+       Publishable HTML remains a 1:1 replica. The unified More toolbar,
+       Search, View, Command and Shortcuts are reader-facing and remain.
+       Edit/metadata and File import/authoring actions are removed. The
+       per-document publication preference governs only the File submenu.
+       The current document and effective metadata are embedded without
+       changing the original Markdown source.
+    */
 
     var Publication = {
         /* Publication preference: keep the reader menu in the export?
            Per-document (DocPref), default on. */
         includeMenu: function (docId) {
+            /* A publication's initial File-menu choice is part of that
+               exported replica. Do not let a reader's local preference
+               rewrite it when the publication is re-exported. */
+            if (window.MDWB_PUB && typeof window.MDWB_PUB.fileMenu === "boolean")
+                return window.MDWB_PUB.fileMenu;
+            if (window.MDWB_PUB && typeof window.MDWB_PUB.menu === "boolean")
+                return window.MDWB_PUB.menu; /* v1 publication compatibility */
             var v = DocPref.get(docId, "pubMenu", null);
             return v == null ? true : !!v;
         },
@@ -5815,15 +5851,18 @@ if(__exports != exports)module.exports = exports;return module.exports}));
            mi-open-url is ALWAYS excluded — a publication must not gain a
            network-fetching entry point. mi-paste is an import action and
            mi-strip the import-media switch: both only make sense while
-           authoring, so neither travels (1.8.1). */
+           authoring, so neither travels (1.8.1). mi-export is the full
+           authoring reader — a publication only re-publishes itself
+           (1.9.3): its File menu's Export group is exactly Copy Markdown,
+           Copy rendered text, Download .md, Export publishable HTML and
+           Print / save as PDF. */
         EXCLUDED_MENU_IDS: [
-            "mi-open", "mi-open-url", "mi-paste", "mi-meta", "mi-publish",
-            "mi-strip", "mi-pubmenu",
+            "mi-open", "mi-open-url", "mi-paste", "mi-meta", "mi-edit",
+            "edit-menu", "mi-export", "mi-strip", "mi-pubmenu",
         ],
         EXCLUDED_HELP_ROWS: [
             "Open a file",
             "Paste from clipboard",
-            "Import, export & strict HTML",
         ],
 
         /* Update or remove one named metadata value. Empty document values
@@ -5925,47 +5964,53 @@ if(__exports != exports)module.exports = exports;return module.exports}));
             else root.body.insertBefore(embed, root.body.firstChild);
         },
 
-        /* Remove the excluded menu items, then prune separators that would
-           dangle at the menu's edges (a hairline with nothing on one side).
-           Pruning repeats until stable: removing one dangling separator can
-           cascade a new one (e.g. two adjacent hrs at the tail, 1.8.1). */
+        /* Remove authoring actions from the publication replica and prune
+           empty File groups. Reader actions retain their original IDs and
+           handlers; the File route itself is controlled separately. */
         stripMenuItems: function (root) {
             Publication.EXCLUDED_MENU_IDS.forEach(function (id) {
-                var n = root.getElementById(id);
-                if (n) n.parentNode.removeChild(n);
+                var node = root.getElementById(id);
+                if (node && node.parentNode) node.parentNode.removeChild(node);
             });
             var menu = root.getElementById("doc-menu");
             if (!menu) return;
-            var pruned = true;
-            while (pruned) {
-                pruned = false;
-                Array.prototype.forEach.call(
-                    menu.querySelectorAll("hr.menu-sep"),
-                    function (hr) {
-                        if (
-                            !hr.previousElementSibling ||
-                            !hr.nextElementSibling
-                        ) {
-                            hr.parentNode.removeChild(hr);
-                            pruned = true;
-                        }
-                    },
-                );
+
+            Array.prototype.forEach.call(menu.querySelectorAll(".section-label"), function (label) {
+                var hasAction = false;
+                var node = label.nextElementSibling;
+                while (node && !node.classList.contains("section-label") && !node.classList.contains("menu-separation-line")) {
+                    if (node.classList.contains("menu-item")) { hasAction = true; break; }
+                    node = node.nextElementSibling;
+                }
+                if (!hasAction && label.parentNode) label.parentNode.removeChild(label);
+            });
+
+            var changed = true;
+            while (changed) {
+                changed = false;
+                Array.prototype.forEach.call(menu.querySelectorAll("hr.menu-separation-line"), function (hr) {
+                    var previous = hr.previousElementSibling;
+                    var next = hr.nextElementSibling;
+                    if (!previous || !next || previous.matches(".menu-separation-line") || next.matches(".menu-separation-line")) {
+                        if (hr.parentNode) hr.parentNode.removeChild(hr);
+                        changed = true;
+                    }
+                });
             }
         },
 
-        /* Shortcut map: the removed Document rows disappear with them. */
-        stripHelpRows: function (root) {
+        /* Import-only shortcut rows disappear, while the File and View
+           navigation hints remain available whenever their route exists. */
+        stripHelpRows: function (root, withMenu) {
             var rows = root.querySelectorAll("#help-panel .help-row");
             Array.prototype.forEach.call(rows, function (row) {
                 var label = row.querySelector("span");
-                if (
-                    label &&
-                    Publication.EXCLUDED_HELP_ROWS.indexOf(
-                        label.textContent.trim(),
-                    ) !== -1
-                )
+                if (!label) return;
+                var text = label.textContent.trim();
+                if (Publication.EXCLUDED_HELP_ROWS.indexOf(text) !== -1 ||
+                    (!withMenu && text === "File actions")) {
                     row.parentNode.removeChild(row);
+                }
             });
         },
 
@@ -6038,16 +6083,19 @@ if(__exports != exports)module.exports = exports;return module.exports}));
 
             /* 3. Authoring exceptions: menu items + shortcut rows, always. */
             Publication.stripMenuItems(root);
-            Publication.stripHelpRows(root);
+            Publication.stripHelpRows(root, withMenu);
 
-            /* 4. Conditional visibility — set explicitly both ways so a
-               re-export from a published copy normalises the state. */
-            var btnDocs = root.getElementById("btn-docs");
-            var docMenu = root.getElementById("doc-menu");
-            if (btnDocs) btnDocs.hidden = !withMenu;
-            if (docMenu) docMenu.hidden = !withMenu;
+            /* 4. The unified More toolbar and View tools are always reader
+               controls. Only the File route follows the document preference;
+               its panel remains initially hidden like every submenu. */
+            var moreButton = root.getElementById("btn-more");
+            var fileRoute = root.getElementById("mi-file");
+            var filePanel = root.getElementById("doc-menu");
+            if (moreButton) moreButton.hidden = false;
+            if (fileRoute) fileRoute.hidden = !withMenu;
+            if (filePanel) filePanel.hidden = true;
 
-            /* 5. The publication flag: the app's key listeners drop the
+            /* 5. The publication flag: authoring keyboard actions are
                removed shortcuts when this is present at boot. A stale flag
                from a previous publication pass is replaced, not stacked. */
             var stale = root.querySelectorAll("script");
@@ -6058,7 +6106,7 @@ if(__exports != exports)module.exports = exports;return module.exports}));
             var flag = root.createElement("script");
             flag.textContent =
                 'window.MDWB_PUB = ' +
-                JSON.stringify({ v: 1, menu: !!withMenu }) +
+                JSON.stringify({ v: 2, menu: true, fileMenu: !!withMenu }) +
                 ";";
             var appScript = Publication.findAppScript(root);
             if (appScript)
@@ -6621,16 +6669,16 @@ if(__exports != exports)module.exports = exports;return module.exports}));
                     : Meta.authorText(sourceMeta.author || ""),
                 description: Meta.has(pm, "description")
                     ? String(pm.description == null ? "" : pm.description)
-                    : "",
+                    : String(sourceMeta.description || ""),
                 date: Meta.has(pm, "date")
                     ? String(pm.date == null ? "" : pm.date)
                     : String(sourceMeta.date || ""),
                 modified: Meta.has(pm, "modified")
                     ? String(pm.modified == null ? "" : pm.modified)
-                    : "",
+                    : String(sourceMeta.modified || ""),
                 canonical: Meta.has(pm, "canonical")
                     ? String(pm.canonical == null ? "" : pm.canonical)
-                    : "",
+                    : String(sourceMeta.canonical || ""),
                 image: Meta.has(pm, "image")
                     ? String(pm.image == null ? "" : pm.image)
                     : "",
@@ -9667,9 +9715,19 @@ if(__exports != exports)module.exports = exports;return module.exports}));
                 author: "",
                 date: "",
                 lang: "",
+                description: "",
+                modified: "",
+                canonical: "",
             };
             ["title", "author", "date", "lang"].forEach(function (k) {
                 if (fmMeta && fmMeta[k]) meta[k] = String(fmMeta[k]).slice(0, 200);
+            });
+            /* The export path (1.9.3) writes these document properties back
+               as front matter; recognising them keeps the download → open
+               round-trip lossless. */
+            ["description", "modified", "canonical"].forEach(function (k) {
+                if (fmMeta && fmMeta[k])
+                    meta[k] = String(fmMeta[k]).slice(0, 500);
             });
 
             if (!meta.title) {
@@ -10423,7 +10481,7 @@ if(__exports != exports)module.exports = exports;return module.exports}));
                 App.closePopovers();
                 Exporter.download();
             });
-            $("mi-export").addEventListener("click", function () {
+            bindMenuItem("mi-export", function () {
                 App.closePopovers();
                 Exporter.exportHTML();
             });
@@ -10849,15 +10907,22 @@ if(__exports != exports)module.exports = exports;return module.exports}));
             /* Printing with highlights on would print them — clear before,
                re-run after if the search is still open; the lightbox is
                dismissed so a print run never captures overlay state (R14,
-               M0 0.4) */
+               M0 0.4). The same hooks carry the print presentation itself:
+               the stylesheet has no media queries, so data-printing on the
+               root switches in the paged rules (every print path — menu
+               item, Ctrl/Cmd+P, browser command — fires beforeprint). The
+               printed pages themselves carry the document's semantic
+               h1–h6 headings, from which the browser's print pipeline
+               derives the PDF outline/bookmarks — no contents page is
+               rendered. */
             window.addEventListener("beforeprint", function () {
-                Exporter.preparePrintContents();
+                document.documentElement.setAttribute("data-printing", "true");
                 Lightbox.close();
                 Meta.close();
                 if (Find.isOpen) Find.reset();
             });
             window.addEventListener("afterprint", function () {
-                Exporter.clearPrintContents();
+                document.documentElement.removeAttribute("data-printing");
                 if (Find.isOpen && Find.input.value)
                     Find.run(Find.input.value);
             });
