@@ -771,25 +771,28 @@
                 background: var(--text-color);
                 filter: brightness(0.94);
             }
-            @media (max-width: 480px) {
-                .app-modal__head {
-                    padding: var(--space-4) var(--space-4) var(--space-3);
-                }
-                .app-modal__body {
-                    padding: var(--space-3) var(--space-4);
-                }
-                .app-modal__foot {
-                    gap: var(--space-2);
-                    padding: var(--space-3) var(--space-4);
-                }
-                .meta-edit-field > label {
-                    align-items: flex-start;
-                    flex-direction: column;
-                    gap: 2px;
-                }
-                .meta-edit-field > label span {
-                    text-align: left;
-                }
+            /* Modal chrome is fluid instead of breakpoint-stepped: the
+               head/body/foot padding eases in from 12px on narrow viewports
+               to the full 20px, and the label/hint rows wrap intrinsically
+               (hint below its label) whenever the row runs out of room. */
+            .app-modal__head {
+                padding: clamp(12px, 2.5vw, var(--space-5)) clamp(16px, 3.5vw, var(--space-5))
+                    clamp(12px, 2vw, var(--space-4));
+            }
+            .app-modal__body {
+                padding: clamp(12px, 2vw, var(--space-4)) clamp(16px, 3.5vw, var(--space-5));
+            }
+            .app-modal__foot {
+                gap: var(--space-2);
+                padding: clamp(12px, 2vw, var(--space-4)) clamp(16px, 3.5vw, var(--space-5));
+            }
+            .meta-edit-field > label {
+                flex-wrap: wrap;
+                row-gap: 2px;
+            }
+            .meta-edit-field > label span {
+                margin-left: auto;
+                text-align: right;
             }
 
             /* Shared panel treatment for the shortcuts/help overlay and
