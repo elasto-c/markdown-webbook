@@ -453,6 +453,21 @@
             .toc-branch[hidden] {
                 display: none !important;
             }
+            /* Branch reveal (1.9.4 motion polish): expanding a disclosure
+               fades its rows in at the app's standard 0.15s control timing.
+               Collapsing stays instant — the [hidden] toggle remains the
+               single disclosure mechanism (asserted by the v1.9.1 suite)
+               and no interaction is ever delayed by animation. The root
+               reduced-motion capability state disables this globally. */
+            .toc-branch:not([hidden]) {
+                animation: toc-branch-in 0.15s ease;
+            }
+            @keyframes toc-branch-in {
+                from {
+                    opacity: 0;
+                    transform: translateY(-2px);
+                }
+            }
             /* Leaf rows reserve the same 24px icon column so labels
                align across siblings. */
             .toc-toggle-spacer {
