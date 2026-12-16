@@ -249,8 +249,13 @@
                 font: inherit;
                 font-size: 1.05rem;
                 color: var(--text-color);
-                min-height: 36px;
+                min-height: 32px;
             }
+            /* Deliberate exception to the shared form-input focus
+               treatment (1.9.3): the palette input sits in its own
+               header row above the results, framed by the palette shell —
+               an extra border/ring inside that frame reads as noise, so
+               the input keeps its bare, ringless focus. */
             #palette-input:focus {
                 outline: none;
             }
