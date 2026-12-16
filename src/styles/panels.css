@@ -1,56 +1,79 @@
-            /* --- Search layer (R13 v2): a focused sheet directly beneath
-               the toolbar, reading as one system with it --- */
+            /* --- Search layer (R13 v2, 1.9.3 refinement): a focused sheet
+               directly beneath the toolbar, reading as one system with it.
+               One 48px chrome row — the same height token as the toolbar —
+               with a 32px field and 32px icon buttons, sized intrinsically
+               so it works at every width with no compact breakpoint: the
+               field flexes, the match count sizes to its content. --- */
             .search-layer {
                 position: fixed;
                 top: var(--header-height);
                 left: 0;
                 right: 0;
+                height: var(--header-height);
                 z-index: var(--z-search);
                 background: var(--header-bg);
                 -webkit-backdrop-filter: blur(16px) saturate(1.6);
                 backdrop-filter: blur(16px) saturate(1.6);
                 border-bottom: 1px solid var(--border-soft);
                 box-shadow: 0 10px 28px rgba(0, 0, 0, 0.09);
-                padding: var(--space-3) max(var(--space-4), env(safe-area-inset-right))
-                    var(--space-3) max(var(--space-4), env(safe-area-inset-left));
+                display: flex;
+                align-items: center;
+                padding-inline: max(clamp(8px, 2.222vw, 16px), env(safe-area-inset-left))
+                    max(clamp(8px, 2.222vw, 16px), env(safe-area-inset-right));
                 transform: translateY(-10px);
                 opacity: 0;
                 visibility: hidden;
+                /* Make visibility switch on immediately when opening so
+                   Find.show() can focus the input in the same interaction.
+                   Delay only the closing visibility change until the fade
+                   has completed. `top` rides along so the row follows the
+                   auto-hiding toolbar (0.18s, matching its slide). */
                 transition:
+                    top 0.18s ease,
                     transform 0.18s cubic-bezier(0.4, 0, 0.2, 1),
                     opacity 0.18s ease,
-                    visibility 0.18s;
+                    visibility 0s linear 0.18s;
             }
             .search-layer[data-open="on"] {
                 transform: translateY(0);
                 opacity: 1;
                 visibility: visible;
+                transition-delay: 0s;
+            }
+            /* While the auto-hiding toolbar slides out, an open Find bar
+               docks to the top of the viewport, staying visually appended
+               to the reading-progress line exactly as it sits appended to
+               the toolbar's bottom edge while the header is visible. */
+            html[data-toolbar-hidden="true"] .search-layer {
+                top: 0;
             }
             .search-inner {
+                flex: 1;
                 max-width: 760px;
                 margin: 0 auto;
                 display: flex;
                 align-items: center;
                 gap: var(--space-2);
+                min-width: 0;
             }
             .search-field {
-                flex: 1;
+                flex: 1 1 auto;
                 display: flex;
                 align-items: center;
                 gap: var(--space-2);
                 min-width: 0;
+                height: 32px;
                 background: var(--btn-hover);
                 border: 1px solid transparent;
                 border-radius: var(--radius-md);
                 padding: 0 var(--space-3);
-                min-height: 42px;
                 transition:
                     border-color 0.15s ease,
                     background-color 0.15s ease;
             }
             .search-field:focus-within {
                 border-color: var(--accent-color);
-                background: var(--bg-color);
+                box-shadow: 0 0 0 3px var(--btn-active);
             }
             .search-field svg {
                 width: 16px;
@@ -64,12 +87,13 @@
             #find-input {
                 flex: 1;
                 min-width: 0;
+                height: 100%;
                 font: inherit;
-                font-size: 1rem;
+                font-size: 0.95rem;
                 color: var(--text-color);
                 background: transparent;
                 border: none;
-                padding: var(--space-2) 0;
+                padding: 0;
             }
             #find-input:focus {
                 outline: none;
@@ -77,11 +101,29 @@
             #find-input::placeholder {
                 color: var(--icon-color);
             }
+            /* The row's icon buttons share the field's 32px measure */
+            .search-layer .btn {
+                width: 32px;
+                height: 32px;
+                border-radius: var(--radius-md);
+            }
+            /* ...including on coarse pointers: the find row stays a
+               compact utility strip at every size, so the global 44px
+               touch bump does not apply here. */
+            html[data-pointer="coarse"] .search-layer .btn {
+                width: 32px;
+                height: 32px;
+            }
+            .search-layer .btn svg {
+                width: 16px;
+                height: 16px;
+            }
             .find-count {
-                font-size: 0.8rem;
+                font-size: 0.78rem;
                 color: var(--secondary-text);
                 white-space: nowrap;
-                min-width: 56px;
+                width: max-content;
+                min-width: 0;
                 text-align: center;
                 font-variant-numeric: tabular-nums;
             }
@@ -105,6 +147,17 @@
             html[data-find="on"] #content h6,
             html[data-find="on"] #content pre {
                 scroll-margin-top: 128px;
+            }
+            /* When the toolbar auto-hides and the Find bar docks to the
+               top, only the docked row overlays the target. */
+            html[data-find="on"][data-toolbar-hidden="true"] #content h1,
+            html[data-find="on"][data-toolbar-hidden="true"] #content h2,
+            html[data-find="on"][data-toolbar-hidden="true"] #content h3,
+            html[data-find="on"][data-toolbar-hidden="true"] #content h4,
+            html[data-find="on"][data-toolbar-hidden="true"] #content h5,
+            html[data-find="on"][data-toolbar-hidden="true"] #content h6,
+            html[data-find="on"][data-toolbar-hidden="true"] #content pre {
+                scroll-margin-top: 80px;
             }
 
             /* --- Command palette (R17) + shortcut overlay (R19) --- */
