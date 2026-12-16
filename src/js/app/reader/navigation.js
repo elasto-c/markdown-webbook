@@ -10,10 +10,118 @@
         activeId: null,
         _branchId: 0,
 
+        /* Interactive TOC labels stay on one line (CSS ellipsizes them);
+           600 characters is a defensive ceiling so a pathological heading
+           cannot produce a single unbroken megabyte line. The print
+           contents keep full labels. */
+        TOC_LABEL_LIMIT: 600,
+
+        /* Desktop drawer resizing (1.9.3): the width lives in --toc-width
+           on the root so CSS stays the single layout source; the user's
+           dragged width persists next to the other mdwb: records. The
+           drawer can span up to half the viewport. */
+        TOC_WIDTH_MIN: 240,
+        TOC_WIDTH_STEP: 16,
+        tocWidth: 300,
+
+        /* The ceiling is measured, not fixed: the outline can grow with
+           large screens but never swallows more than half the page. */
+        tocMaxWidth: function () {
+            return Math.max(
+                Nav.TOC_WIDTH_MIN,
+                Math.round((window.innerWidth || 1024) / 2),
+            );
+        },
+
+        applyTocWidth: function (width) {
+            var clamped = Math.min(
+                Nav.tocMaxWidth(),
+                Math.max(Nav.TOC_WIDTH_MIN, Math.round(Number(width) || 0)),
+            );
+            Nav.tocWidth = clamped;
+            try {
+                document.documentElement.style.setProperty(
+                    "--toc-width",
+                    clamped + "px",
+                );
+            } catch (e) {}
+            return clamped;
+        },
+
+        persistTocWidth: function () {
+            try {
+                localStorage.setItem("mdwb:tocWidth", String(Nav.tocWidth));
+            } catch (e) {}
+        },
+
+        restoreTocWidth: function () {
+            var saved = null;
+            try {
+                saved = parseInt(localStorage.getItem("mdwb:tocWidth"), 10);
+            } catch (e) {}
+            if (Number.isFinite(saved)) Nav.applyTocWidth(saved);
+        },
+
+        bindTocResize: function () {
+            var handle = $("toc-resize");
+            var sidebar = App.dom.tocSidebar;
+            if (!handle || !sidebar) return;
+            var startX = 0;
+            var startWidth = 0;
+            var dragging = false;
+
+            handle.addEventListener("pointerdown", function (e) {
+                dragging = true;
+                startX = e.clientX;
+                startWidth = Nav.tocWidth;
+                document.documentElement.setAttribute("data-toc-resizing", "true");
+                try {
+                    handle.setPointerCapture(e.pointerId);
+                } catch (err) {}
+                e.preventDefault();
+            });
+            handle.addEventListener("pointermove", function (e) {
+                if (!dragging) return;
+                /* The grip rides the drawer's right edge: moving the
+                   pointer right widens it. */
+                Nav.applyTocWidth(startWidth + (e.clientX - startX));
+            });
+            var finish = function (e) {
+                if (!dragging) return;
+                dragging = false;
+                document.documentElement.removeAttribute("data-toc-resizing");
+                try {
+                    handle.releasePointerCapture(e.pointerId);
+                } catch (err) {}
+                Nav.persistTocWidth();
+            };
+            handle.addEventListener("pointerup", finish);
+            handle.addEventListener("pointercancel", finish);
+
+            /* A viewport that shrinks below twice the drawer's width
+               re-clamps it live so the outline never covers more than
+               half the screen. The stored preference is left alone: a
+               later, larger window restores it. */
+            window.addEventListener("resize", function () {
+                if (Nav.tocWidth > Nav.tocMaxWidth()) Nav.applyTocWidth(Nav.tocWidth);
+            });
+
+            /* Keyboard parity for the grip: ←/→ nudge the width in steps. */
+            handle.addEventListener("keydown", function (e) {
+                var step = 0;
+                if (e.key === "ArrowLeft") step = -Nav.TOC_WIDTH_STEP;
+                else if (e.key === "ArrowRight") step = Nav.TOC_WIDTH_STEP;
+                else return;
+                e.preventDefault();
+                Nav.applyTocWidth(Nav.tocWidth + step);
+                Nav.persistTocWidth();
+            });
+        },
+
         /* Build the existing heading hierarchy once from Enhancer's records.
            Both the interactive outline and print contents use this function,
            so skipped heading levels and generated IDs cannot drift apart. */
-        buildHeadingList: function (headings, listClass, linkClass) {
+        buildHeadingList: function (headings, listClass, linkClass, maxLabel) {
             var rootUl = document.createElement("ul");
             rootUl.className = listClass || "toc-list";
             var stack = [{ level: 0, ul: rootUl, li: null }];
@@ -44,7 +152,13 @@
                 var a = document.createElement("a");
                 a.className = linkClass || "toc-link";
                 a.href = "#" + h.id;
-                a.textContent = h.text;
+                if (maxLabel && h.text.length > maxLabel) {
+                    /* Truncated labels keep the full title on hover. */
+                    a.textContent = h.text.slice(0, maxLabel - 1) + "…";
+                    a.title = h.text;
+                } else {
+                    a.textContent = h.text;
+                }
                 a.dataset.target = h.id;
                 li.appendChild(a);
                 targetUl.appendChild(li);
@@ -73,9 +187,17 @@
                 var row = document.createElement("div");
                 row.className = "toc-row";
                 li.insertBefore(row, link);
-                row.appendChild(link);
 
-                if (!branch) return;
+                if (!branch) {
+                    /* Leaf rows still reserve the icon column so sibling
+                       labels align whether or not a row can expand. */
+                    var spacer = document.createElement("span");
+                    spacer.className = "toc-toggle-spacer";
+                    spacer.setAttribute("aria-hidden", "true");
+                    row.appendChild(spacer);
+                    row.appendChild(link);
+                    return;
+                }
 
                 branch.classList.add("toc-branch");
                 branch.id = Nav.nextBranchId();
@@ -91,7 +213,9 @@
                 toggle.innerHTML =
                     '<svg class="toc-chevron" viewBox="0 0 24 24" aria-hidden="true">' +
                     '<path d="m9 18 6-6-6-6"></path></svg>';
+                /* Icon first, label appended after it (1.9.3 refinement) */
                 row.appendChild(toggle);
+                row.appendChild(link);
             });
         },
 
@@ -185,12 +309,19 @@
                 return;
             }
 
-            var rootUl = this.buildHeadingList(this.headings, "toc-list", "toc-link");
+            var rootUl = this.buildHeadingList(
+                this.headings,
+                "toc-list",
+                "toc-link",
+                Nav.TOC_LABEL_LIMIT,
+            );
             this.addBranchControls(rootUl);
             host.appendChild(rootUl);
         },
 
         bind: function () {
+            this.restoreTocWidth();
+            this.bindTocResize();
             $("toc-content").addEventListener("click", function (e) {
                 var toggle = e.target.closest("button.toc-toggle");
                 if (toggle) {
@@ -270,7 +401,6 @@
 
         setActive: function (id) {
             if (!id) return;
-            var changed = this.activeId !== id;
             this.activeId = id;
             var activeLink = null;
             var links = $("toc-content").querySelectorAll("a.toc-link");
@@ -288,14 +418,12 @@
             });
 
             /* An active descendant must remain visible. Calling this on every
-               update is cheap: only collapsed ancestors are changed. */
+               update is cheap: only collapsed ancestors are changed. The
+               active row itself is never scrolled into view (1.9.3
+               refinement): its distinctive state is enough, and the drawer
+               keeps the reader's own scroll position. */
             this.expandAncestors(activeLink);
             this.syncActiveBranchControls(activeLink);
-            if (changed && activeLink && !isMobileWidth()) {
-                try {
-                    activeLink.scrollIntoView({ block: "nearest" });
-                } catch (e) {}
-            }
         },
 
         onScroll: function () {
