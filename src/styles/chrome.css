@@ -235,14 +235,21 @@
                 stroke-linejoin: round;
             }
 
-            /* --- TOC drawer and hierarchical outline --- */
+            /* --- TOC drawer and hierarchical outline ---
+               The drawer's width and overflow handling are the one place
+               the stylesheet branches on a media query (1.9.3 refinement):
+               phones and tablets get a full-width sheet that pans
+               sideways without a visible scrollbar, while larger screens
+               get the resizable drawer whose overflowing content is
+               clipped. Everything else in the app remains state-driven. */
             .toc-sidebar {
                 position: fixed;
                 top: var(--header-height);
                 left: 0;
                 bottom: 0;
-                width: 300px;
-                max-width: 85vw;
+                /* Desktop default; Nav applies the user's dragged width
+                   as --toc-width on the root and persists it. */
+                width: var(--toc-width, 300px);
                 background-color: var(--bg-color);
                 border-right: 1px solid var(--border-color);
                 z-index: var(--z-drawer);
@@ -252,6 +259,7 @@
                     transform 0.25s cubic-bezier(0.4, 0, 0.2, 1),
                     visibility 0.25s;
                 overflow-y: auto;
+                overflow-x: hidden;
                 padding: var(--space-6) var(--space-6)
                     calc(var(--space-8) + env(safe-area-inset-bottom));
                 font-size: 0.9rem;
@@ -260,6 +268,63 @@
             .toc-sidebar.open {
                 transform: translateX(0);
                 visibility: visible;
+            }
+            /* Resize rail (larger screens): the drawer's outside right
+               edge is the affordance — a 5px, radius-free, subtle-grey
+               bar spanning the drawer's full height, directly attached
+               to it. Drag it — or focus it and use ←/→ — to set the
+               width anywhere up to half the viewport. It is a fixed
+               sibling of the drawer (not a child), so the drawer's
+               scrolling content and overflow clipping never affect it,
+               and it slides in and out with the drawer. */
+            .toc-resize {
+                position: fixed;
+                top: var(--header-height);
+                bottom: 0;
+                left: var(--toc-width, 300px);
+                width: 5px;
+                padding: 0;
+                border: 0;
+                border-radius: 0;
+                background: var(--border-color);
+                cursor: col-resize;
+                touch-action: none;
+                z-index: calc(var(--z-drawer) + 1);
+                visibility: hidden;
+                transform: translateX(-100%);
+                transition:
+                    transform 0.25s cubic-bezier(0.4, 0, 0.2, 1),
+                    visibility 0.25s;
+            }
+            .toc-sidebar.open + .toc-resize {
+                visibility: visible;
+                transform: translateX(0);
+            }
+            /* Keep the thin rail easy to catch: the grab area extends
+               invisibly on both sides without changing the visible bar. */
+            .toc-resize::before {
+                content: "";
+                position: absolute;
+                top: 0;
+                bottom: 0;
+                left: -4px;
+                right: -4px;
+            }
+            .toc-resize:hover,
+            .toc-resize:focus-visible {
+                background: var(--icon-color);
+            }
+            .toc-resize:focus-visible {
+                outline: 2px solid var(--accent-color);
+                outline-offset: 0;
+            }
+            /* While dragging: the col-resize cursor follows the pointer
+               across the page and no text can be selected. */
+            html[data-toc-resizing="true"],
+            html[data-toc-resizing="true"] body {
+                cursor: col-resize;
+                user-select: none;
+                -webkit-user-select: none;
             }
             .toc-heading {
                 font-size: 0.75rem;
@@ -282,12 +347,22 @@
                 margin: 2px 0;
                 min-width: 0;
             }
+            /* Row: expand/collapse icon left, then the one-line link. The
+               active pill rounds with the shared medium radius. */
             .toc-row {
                 display: flex;
                 align-items: stretch;
                 gap: 2px;
                 min-width: 0;
-                border-radius: var(--radius-sm);
+                border-radius: var(--radius-md);
+            }
+            /* Branch geometry: a guide rail runs 10px in from the parent
+               row and every nested level indents by 18px (10px margin +
+               8px padding). Child rows sit fully right of their
+               branch's rail — the classic tree outline — with no
+               compensating pull-back. */
+            .toc-branch .toc-row {
+                margin-left: 0;
             }
             .toc-row.is-active {
                 background: var(--btn-active);
@@ -301,8 +376,11 @@
                 padding: 6px var(--space-2);
                 border-radius: var(--radius-sm);
                 line-height: 1.4;
-                border-left: 2px solid transparent;
-                overflow-wrap: anywhere;
+                /* One line, always: overflow ellipsizes (and Nav hard-
+                   clamps pathological labels at 600 characters). */
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
             }
             .toc-link:hover {
                 color: var(--accent-color);
@@ -310,12 +388,11 @@
             .toc-link.active {
                 color: var(--accent-color);
                 font-weight: 600;
-                border-left-color: var(--accent-color);
             }
             .toc-toggle {
-                flex: 0 0 34px;
-                width: 34px;
-                min-width: 34px;
+                flex: 0 0 24px;
+                width: 24px;
+                min-width: 24px;
                 min-height: 34px;
                 align-self: stretch;
                 display: inline-flex;
@@ -355,17 +432,44 @@
             .toc-toggle[aria-expanded="true"] .toc-chevron {
                 transform: rotate(90deg);
             }
+            /* Branch geometry (1.9.3 refinement): the rail (border-left)
+               sits 10px right of the parent row; each nesting level
+               indents 18px (10px margin + 8px padding). Tight vertical
+               rhythm comes from the 2px/3px margins and 2px paddings. */
             .toc-branch {
                 list-style: none;
-                margin: 2px 0 3px 11px !important;
-                padding: 2px 0 2px 11px !important;
+                margin: 2px 0 3px 10px !important;
+                padding: 2px 0 2px 8px !important;
                 border-left: 1px solid var(--border-soft);
             }
             .toc-branch[hidden] {
                 display: none !important;
             }
-            .toc-branch > li > .toc-row .toc-link {
-                padding-left: var(--space-2);
+            /* Leaf rows reserve the same 24px icon column so labels
+               align across siblings. */
+            .toc-toggle-spacer {
+                flex: 0 0 24px;
+                width: 24px;
+                min-width: 24px;
+            }
+            /* Phones and tablets: the sheet spans the viewport. If the
+               outline still overflows horizontally it pans, with the
+               scrollbar hidden — the sheet is the whole surface, so no
+               affordance is lost. The resize grip is a desktop control
+               and is removed. Placed after the base rules it overrides. */
+            @media (max-width: 1024px) {
+                .toc-sidebar {
+                    width: 100%;
+                    max-width: 100%;
+                    overflow-x: auto;
+                    scrollbar-width: none;
+                }
+                .toc-sidebar::-webkit-scrollbar {
+                    display: none;
+                }
+                .toc-resize {
+                    display: none;
+                }
             }
             .toc-toggle[aria-disabled="true"] .toc-chevron {
                 opacity: 0.9;
