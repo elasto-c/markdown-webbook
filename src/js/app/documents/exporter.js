@@ -174,11 +174,75 @@
             return "Download ." + Exporter.downloadExt();
         },
 
+        /* Document properties travel with the file (1.9.3): Download .md
+           embeds the effective metadata — editor values override, with the
+           document's own front matter and heading-derived title as
+           fallbacks — as a YAML front-matter block. Values are written in
+           JSON form (a YAML double-quoted scalar or flow sequence), so
+           quoting and escaping can never break the block; re-importing
+           strips and restores it (Parser.splitFrontmatter +
+           App.resolveMeta). Keys the app does not manage (e.g. lang) are
+           carried over from the source block verbatim, and a document
+           with nothing to embed downloads with its original bytes
+           untouched. */
+        FRONTMATTER_KEYS: ["title", "description", "author", "date", "modified", "canonical"],
+
+        frontmatter: function (rawOriginal, fileMeta) {
+            var meta = Meta.effectiveMeta();
+            var lines = [];
+            /* Only a title the user actually provided travels with the file
+               — one saved in the editor or read from the source's own front
+               matter. The heading-derived fallback is document content, not
+               a property, so a document without metadata downloads with its
+               original bytes untouched. */
+            var userTitle = Meta.has(Meta.docMeta(), "title") ||
+                !!(fileMeta && fileMeta.title);
+            if (userTitle && meta.title && meta.title !== "Untitled")
+                lines.push("title: " + JSON.stringify(meta.title));
+            if (meta.description)
+                lines.push("description: " + JSON.stringify(meta.description));
+            var authors = Meta.authors(meta.author);
+            if (authors.length === 1)
+                lines.push("author: " + JSON.stringify(authors[0]));
+            else if (authors.length > 1)
+                lines.push("author: " + JSON.stringify(authors));
+            if (meta.date) lines.push("date: " + JSON.stringify(meta.date));
+            if (meta.modified)
+                lines.push("modified: " + JSON.stringify(meta.modified));
+            if (meta.canonical)
+                lines.push("canonical: " + JSON.stringify(meta.canonical));
+            /* Preserve front-matter keys the app does not manage so a
+               round-trip never drops data the source file carried. */
+            if (rawOriginal) {
+                rawOriginal.split("\n").forEach(function (line) {
+                    var i = line.indexOf(":");
+                    if (i <= 0) return;
+                    var key = line.slice(0, i).trim().toLowerCase();
+                    var value = line.slice(i + 1).trim();
+                    if (!key || !value) return;
+                    if (Exporter.FRONTMATTER_KEYS.indexOf(key) !== -1) return;
+                    lines.push(key + ": " + value);
+                });
+            }
+            if (!lines.length) return "";
+            return "---\n" + lines.join("\n") + "\n---\n";
+        },
+
         download: function () {
             if (!App.current) return;
             try {
+                /* When the source already carried a front-matter block it
+                   is replaced by the effective block (its own values ride
+                   along through the metadata fallbacks, and unmanaged keys
+                   are carried over); without one, the untouched source is
+                   downloaded with the metadata block prepended. */
+                var split = Parser.splitFrontmatter(App.current.source);
+                var block = Exporter.frontmatter(split.raw, split.meta);
+                var text = split.hasFrontmatter
+                    ? block + split.body
+                    : block + App.current.source;
                 Exporter.downloadBlob(
-                    App.current.source,
+                    text,
                     Exporter.downloadName(),
                     "text/markdown;charset=utf-8",
                 );

@@ -124,16 +124,16 @@
                     : Meta.authorText(sourceMeta.author || ""),
                 description: Meta.has(pm, "description")
                     ? String(pm.description == null ? "" : pm.description)
-                    : "",
+                    : String(sourceMeta.description || ""),
                 date: Meta.has(pm, "date")
                     ? String(pm.date == null ? "" : pm.date)
                     : String(sourceMeta.date || ""),
                 modified: Meta.has(pm, "modified")
                     ? String(pm.modified == null ? "" : pm.modified)
-                    : "",
+                    : String(sourceMeta.modified || ""),
                 canonical: Meta.has(pm, "canonical")
                     ? String(pm.canonical == null ? "" : pm.canonical)
-                    : "",
+                    : String(sourceMeta.canonical || ""),
                 image: Meta.has(pm, "image")
                     ? String(pm.image == null ? "" : pm.image)
                     : "",
