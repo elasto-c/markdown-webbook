@@ -4,7 +4,7 @@
 
 Markdown Webbook opens Markdown documents for comfortable reading, then exports standalone or publishable HTML. The application has no account, installation step, runtime framework or external script dependency. Reading, rendering and publishing are performed locally in the browser, and the downloadable file can be opened directly from `file://`.
 
-**Current version: 1.9.3**
+**Current version: 1.9.4**
 
 ## Try it or download it
 
