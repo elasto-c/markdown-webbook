@@ -4,7 +4,7 @@
 
 Markdown Webbook opens Markdown documents for comfortable reading, then exports standalone or publishable HTML. The application has no account, installation step, runtime framework or external script dependency. Reading, rendering and publishing are performed locally in the browser, and the downloadable file can be opened directly from `file://`.
 
-**Current version: 1.9.1**
+**Current version: 1.9.2**
 
 ## Try it or download it
 
@@ -12,7 +12,7 @@ Markdown Webbook opens Markdown documents for comfortable reading, then exports 
 - **[Download the latest standalone release](https://github.com/elasto-c/markdown-webbook/releases)** — tagged releases provide a versioned HTML file and its SHA-256 checksum. If no release is published yet, the [committed standalone build](https://raw.githubusercontent.com/elasto-c/markdown-webbook/main/dist/markdown_webbook.html) is available directly from the repository.
 - **[Browse the source repository](https://github.com/elasto-c/markdown-webbook)** — source, build instructions and project history.
 
-To use a downloaded file, open `markdown-webbook-v1.9.1.html` in a modern browser. Use **Open Markdown file…**, drag a supported file onto the page, **Paste from clipboard**, or **Open from url…** to begin reading.
+To use a downloaded file, open `markdown-webbook-v1.9.2.html` in a modern browser. Use **Open Markdown file…**, drag a supported file onto the page, **Paste from clipboard**, or **Open from url…** to begin reading.
 
 ## What it does
 

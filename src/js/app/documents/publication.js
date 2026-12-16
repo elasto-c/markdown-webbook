@@ -63,16 +63,77 @@
             "Import, export & strict HTML",
         ],
 
-        /* Upsert one <meta name="…" content="…"> into the replica head. */
+        /* Update or remove one named metadata value. Empty document values
+           remove inherited shell metadata instead of leaving product copy in
+           the published article. The names passed here are fixed literals. */
         setMeta: function (root, name, content) {
-            if (!content) return;
-            var m = root.querySelector('meta[name="' + name + '"]');
-            if (!m) {
-                m = root.createElement("meta");
-                m.setAttribute("name", name);
-                root.querySelector("head").appendChild(m);
+            var nodes = root.querySelectorAll('meta[name="' + name + '"]');
+            if (!content) {
+                Array.prototype.forEach.call(nodes, function (node) {
+                    if (node.parentNode) node.parentNode.removeChild(node);
+                });
+                return;
             }
-            m.setAttribute("content", content);
+            var meta = nodes.length ? nodes[0] : root.createElement("meta");
+            if (!nodes.length) {
+                meta.setAttribute("name", name);
+                root.querySelector("head").appendChild(meta);
+            }
+            meta.setAttribute("content", String(content));
+            for (var i = 1; i < nodes.length; i++) {
+                if (nodes[i].parentNode) nodes[i].parentNode.removeChild(nodes[i]);
+            }
+        },
+
+        setPropertyMeta: function (root, property, content) {
+            var nodes = root.querySelectorAll('meta[property="' + property + '"]');
+            if (!content) {
+                Array.prototype.forEach.call(nodes, function (node) {
+                    if (node.parentNode) node.parentNode.removeChild(node);
+                });
+                return;
+            }
+            var meta = nodes.length ? nodes[0] : root.createElement("meta");
+            if (!nodes.length) {
+                meta.setAttribute("property", property);
+                root.querySelector("head").appendChild(meta);
+            }
+            meta.setAttribute("content", String(content));
+            for (var i = 1; i < nodes.length; i++) {
+                if (nodes[i].parentNode) nodes[i].parentNode.removeChild(nodes[i]);
+            }
+        },
+
+        setCanonical: function (root, value) {
+            var nodes = root.querySelectorAll('link[rel="canonical"]');
+            if (!value || !Meta.validCanonical(value)) {
+                Array.prototype.forEach.call(nodes, function (node) {
+                    if (node.parentNode) node.parentNode.removeChild(node);
+                });
+                return;
+            }
+            var link = nodes.length ? nodes[0] : root.createElement("link");
+            if (!nodes.length) {
+                link.setAttribute("rel", "canonical");
+                root.querySelector("head").appendChild(link);
+            }
+            link.setAttribute("href", String(value));
+            for (var i = 1; i < nodes.length; i++) {
+                if (nodes[i].parentNode) nodes[i].parentNode.removeChild(nodes[i]);
+            }
+        },
+
+        setAuthors: function (root, authorText) {
+            var existing = root.querySelectorAll('meta[name="author"]');
+            Array.prototype.forEach.call(existing, function (node) {
+                if (node.parentNode) node.parentNode.removeChild(node);
+            });
+            Meta.authors(authorText).forEach(function (author) {
+                var meta = root.createElement("meta");
+                meta.setAttribute("name", "author");
+                meta.setAttribute("content", author);
+                root.querySelector("head").appendChild(meta);
+            });
         },
 
         /* The document payload replaces the sample embed. In files that
@@ -159,18 +220,17 @@
         build: function (doc) {
             if (!doc || !App.bootHTML || typeof DOMParser === "undefined")
                 return null;
-            var pm = Meta.docMeta();
-            /* Metadata mapping (1.8.2): an entry present in the store wins
-               — including an explicitly EMPTY one, which clears the field
-               (a cleared title reads "Untitled"); an absent entry falls
-               back to the values the content itself provides. */
-            var title =
-                pm.title !== undefined
-                    ? pm.title || "Untitled"
-                    : doc.meta.title || "Untitled";
-            var author =
-                pm.author !== undefined ? pm.author : doc.meta.author || "";
-            var desc = pm.description !== undefined ? pm.description : "";
+            /* Use the same effective-metadata precedence as the reader and
+               editor. Missing keys retain content fallbacks; explicit empty
+               values stay empty (and therefore remove optional head tags). */
+            var metadata = Meta.effectiveMeta(doc);
+            var title = metadata.title || "Untitled";
+            var author = metadata.author;
+            var desc = metadata.description;
+            var published = Meta.isValidDate(metadata.date) ? metadata.date : "";
+            var modified = Meta.isValidDate(metadata.modified) ? metadata.modified : "";
+            var canonical = Meta.validCanonical(metadata.canonical) ? metadata.canonical : "";
+            var image = Meta.isSafeImageDataUrl(metadata.image) ? metadata.image : "";
             var withMenu = Publication.includeMenu(doc.id);
 
             var root = new DOMParser().parseFromString(
@@ -181,20 +241,37 @@
             /* 1. The document rides inside the replica. */
             Publication.swapEmbed(root, doc);
 
-            /* 2. Head metadata (explicit wins; nothing invented). */
+            /* 2. Head metadata. Use DOM text/attribute APIs for all values;
+               no metadata is concatenated into executable markup. */
+            var head = root.querySelector("head");
             var t = root.querySelector("title");
             if (!t) {
                 t = root.createElement("title");
-                root.querySelector("head").appendChild(t);
+                head.appendChild(t);
             }
             t.textContent = title;
-            Publication.setMeta(root, "author", author);
+            Publication.setAuthors(root, author);
             Publication.setMeta(root, "description", desc);
-            Publication.setMeta(
-                root,
-                "generator",
-                "Markdown Webbook " + APP_VERSION,
-            );
+            Publication.setCanonical(root, canonical);
+            Publication.setMeta(root, "date", published);
+            Publication.setMeta(root, "last-modified", modified);
+            Publication.setMeta(root, "generator", "Markdown Webbook " + APP_VERSION);
+
+            /* Open Graph article fields and Twitter/X card metadata are
+               emitted only when their corresponding document values exist.
+               Data-URL images make the HTML self-contained, but are not
+               guaranteed to be accepted by external social crawlers. */
+            Publication.setPropertyMeta(root, "og:title", title);
+            Publication.setPropertyMeta(root, "og:description", desc);
+            Publication.setPropertyMeta(root, "og:type", "article");
+            Publication.setPropertyMeta(root, "og:url", canonical);
+            Publication.setPropertyMeta(root, "og:image", image);
+            Publication.setPropertyMeta(root, "article:published_time", published);
+            Publication.setPropertyMeta(root, "article:modified_time", modified);
+            Publication.setMeta(root, "twitter:card", image ? "summary_large_image" : "summary");
+            Publication.setMeta(root, "twitter:title", title);
+            Publication.setMeta(root, "twitter:description", desc);
+            Publication.setMeta(root, "twitter:image", image);
 
             /* 3. Authoring exceptions: menu items + shortcut rows, always. */
             Publication.stripMenuItems(root);

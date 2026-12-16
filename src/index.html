@@ -470,73 +470,145 @@
             </figure>
         </div>
 
-        <div id="meta-backdrop" class="help-backdrop" hidden>
-            <div id="meta-panel" class="help-panel meta-panel" role="dialog" aria-modal="true" aria-labelledby="meta-heading">
-                <div class="meta-pin">
-                    <div class="meta-head">
-                        <h2 id="meta-heading">HTML metadata</h2>
-                        <button id="meta-close" class="modal-x" aria-label="Close metadata editor" title="Close (Esc)">
-                            <svg viewBox="0 0 24 24" aria-hidden="true">
-                                <line x1="18" y1="6" x2="6" y2="18"></line>
-                                <line x1="6" y1="6" x2="18" y2="18"></line>
-                            </svg>
-                        </button>
+        <div id="meta-backdrop" class="help-backdrop app-modal-backdrop" hidden>
+            <section id="meta-panel" class="app-modal" role="dialog" aria-modal="true" aria-labelledby="meta-heading" aria-describedby="meta-description" tabindex="-1">
+                <header class="app-modal__head">
+                    <div class="app-modal__heading">
+                        <h2 class="app-modal__title" id="meta-heading">Document properties</h2>
+                        <p class="app-modal__description" id="meta-description">These properties are written to the <code>&lt;head&gt;</code> of the publishable HTML. The original Markdown is not changed. Preview images are embedded locally; they are not uploaded.</p>
                     </div>
-                    <p class="meta-sub">Written into the <code>&lt;head&gt;</code> of the publishable HTML export. Saving an empty field clears that entry — an empty title reads as “Untitled”.</p>
+                    <button id="meta-close" class="modal-x" type="button" aria-label="Close document properties" title="Close (Esc)">
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <line x1="18" y1="6" x2="6" y2="18"></line>
+                            <line x1="6" y1="6" x2="18" y2="18"></line>
+                        </svg>
+                    </button>
+                </header>
+
+                <div id="meta-read-view" class="app-modal__flow">
+                    <div class="app-modal__body">
+                        <div class="meta-card">
+                            <dl class="meta-list">
+                                <div class="meta-field">
+                                    <dt>Title</dt>
+                                    <dd id="meta-read-title"></dd>
+                                </div>
+                                <div class="meta-field">
+                                    <dt>Author(s)</dt>
+                                    <dd id="meta-read-author"></dd>
+                                </div>
+                                <div class="meta-field">
+                                    <dt>Description</dt>
+                                    <dd id="meta-read-description" class="meta-preserve-lines"></dd>
+                                </div>
+                                <div class="meta-field">
+                                    <dt>Publication date</dt>
+                                    <dd id="meta-read-date"></dd>
+                                </div>
+                                <div class="meta-field">
+                                    <dt>Modified date</dt>
+                                    <dd id="meta-read-modified"></dd>
+                                </div>
+                                <div class="meta-field">
+                                    <dt>Canonical URL</dt>
+                                    <dd id="meta-read-canonical" class="meta-break"></dd>
+                                </div>
+                                <div class="meta-field">
+                                    <dt>Preview image</dt>
+                                    <dd class="meta-read-image">
+                                        <img id="meta-read-image" alt="Document preview image" hidden />
+                                        <span id="meta-read-image-empty" class="meta-empty">Not set</span>
+                                    </dd>
+                                </div>
+                            </dl>
+                        </div>
+                    </div>
+                    <footer class="app-modal__foot" data-actions="1">
+                        <button type="button" class="mbtn primary" id="meta-edit">Edit properties</button>
+                    </footer>
                 </div>
-                <form id="meta-form" novalidate>
-                    <div class="meta-card">
-                        <div class="meta-row">
-                            <label for="mf-title">Title</label>
-                            <input id="mf-title" name="title" type="text" autocomplete="off" spellcheck="false" />
-                        </div>
-                        <div class="meta-row">
-                            <label for="mf-author">Author</label>
-                            <input id="mf-author" name="author" type="text" autocomplete="off" spellcheck="false" />
-                        </div>
-                        <div class="meta-row meta-row-start">
-                            <label for="mf-desc">Description</label>
-                            <div id="mf-desc" class="meta-edit" contenteditable="true" role="textbox" aria-multiline="true" spellcheck="false"></div>
+
+                <form id="meta-form" class="app-modal__flow" hidden novalidate>
+                    <div class="app-modal__body">
+                        <div class="meta-card meta-edit-card">
+                            <div class="form-field meta-edit-field">
+                                <label class="form-label meta-edit-label" for="mf-title">Title</label>
+                                <input class="form-control meta-edit-control" id="mf-title" name="title" type="text" maxlength="300" autocomplete="off" spellcheck="false" />
+                            </div>
+                            <div class="form-field meta-edit-field">
+                                <label class="form-label meta-edit-label" for="mf-author">Author(s) <span>One name per line</span></label>
+                                <textarea class="form-control form-control--multiline meta-edit-control" id="mf-author" name="author" rows="3" maxlength="1000" autocomplete="off" spellcheck="false"></textarea>
+                            </div>
+                            <div class="form-field meta-edit-field">
+                                <label class="form-label meta-edit-label" for="mf-desc">Description</label>
+                                <textarea class="form-control form-control--multiline meta-edit-control" id="mf-desc" name="description" rows="4" maxlength="1000" spellcheck="true"></textarea>
+                            </div>
+                            <div class="form-field meta-edit-field">
+                                <label class="form-label meta-edit-label" for="mf-date">Publication date <span>Optional</span></label>
+                                <input class="form-control meta-edit-control" id="mf-date" name="date" type="date" autocomplete="off" />
+                            </div>
+                            <div class="form-field meta-edit-field">
+                                <label class="form-label meta-edit-label" for="mf-modified">Modified date <span>Optional</span></label>
+                                <input class="form-control meta-edit-control" id="mf-modified" name="modified" type="date" autocomplete="off" />
+                            </div>
+                            <div class="form-field meta-edit-field">
+                                <label class="form-label meta-edit-label" for="mf-canonical">Canonical URL <span>HTTP or HTTPS</span></label>
+                                <input class="form-control meta-edit-control" id="mf-canonical" name="canonical" type="url" maxlength="2048" inputmode="url" placeholder="https://example.com/article" autocomplete="url" spellcheck="false" />
+                            </div>
+                            <div class="form-field meta-edit-field meta-image-field">
+                                <label class="form-label meta-edit-label" id="mf-image-label" for="mf-image-file">Preview image <span>JPEG, PNG or WebP · up to 256 KiB</span></label>
+                                <div class="meta-image-editor" role="group" aria-labelledby="mf-image-label">
+                                    <div class="meta-image-preview-wrap">
+                                        <img id="mf-image-preview" alt="Selected document preview" hidden />
+                                        <span id="mf-image-empty" class="meta-empty">No image selected</span>
+                                    </div>
+                                    <div class="meta-image-actions">
+                                        <button type="button" class="mbtn" id="meta-image-select">Select image</button>
+                                        <button type="button" class="mbtn" id="meta-image-remove" hidden>Remove</button>
+                                        <input id="mf-image-file" name="image" type="file" accept="image/jpeg,image/png,image/webp" hidden />
+                                    </div>
+                                </div>
+                            </div>
                         </div>
                     </div>
-                    <div class="meta-foot">
+                    <footer class="app-modal__foot" data-actions="2">
                         <button type="button" class="mbtn" id="meta-cancel">Cancel</button>
-                        <button type="submit" class="mbtn primary" id="meta-save">Save</button>
-                    </div>
+                        <button type="submit" class="mbtn primary" id="meta-save">Save changes</button>
+                    </footer>
                 </form>
-            </div>
+            </section>
         </div>
 
-        <div id="openurl-backdrop" class="help-backdrop" hidden>
-            <div id="openurl-panel" class="help-panel meta-panel" role="dialog" aria-modal="true" aria-labelledby="openurl-heading">
-                <div class="meta-pin">
-                    <div class="meta-head">
-                        <h2 id="openurl-heading">Open from url</h2>
-                        <button id="openurl-close" class="modal-x" aria-label="Close url opener" title="Close (Esc)">
-                            <svg viewBox="0 0 24 24" aria-hidden="true">
-                                <line x1="18" y1="6" x2="6" y2="18"></line>
-                                <line x1="6" y1="6" x2="18" y2="18"></line>
-                            </svg>
-                        </button>
+        <div id="openurl-backdrop" class="help-backdrop app-modal-backdrop" hidden>
+            <section id="openurl-panel" class="app-modal app-modal--url" role="dialog" aria-modal="true" aria-labelledby="openurl-heading" aria-describedby="openurl-help" tabindex="-1">
+                <header class="app-modal__head">
+                    <div class="app-modal__heading">
+                        <h2 class="app-modal__title" id="openurl-heading">Open from URL</h2>
+                        <p class="app-modal__description" id="openurl-help">Fetch a Markdown file straight from the web and read it here. Supported formats: <code>.md</code>, <code>.markdown</code> and <code>.mdx</code>.</p>
                     </div>
-                    <p class="meta-sub">Fetch a Markdown file straight from the web and read it here. Supported formats: <code>.md</code>, <code>.markdown</code> and <code>.mdx</code>.</p>
-                </div>
-                <form id="openurl-form" novalidate>
-                    <div class="meta-card">
-                        <div class="meta-row openurl-row">
-                            <input id="mfu-url" name="url" type="url" inputmode="url" enterkeyhint="go" placeholder="https://example.com/book.md" autocomplete="off" spellcheck="false" aria-label="Markdown file url" />
+                    <button id="openurl-close" class="modal-x" type="button" aria-label="Close URL importer" title="Close (Esc)">
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <line x1="18" y1="6" x2="6" y2="18"></line>
+                            <line x1="6" y1="6" x2="18" y2="18"></line>
+                        </svg>
+                    </button>
+                </header>
+                <form id="openurl-form" class="app-modal__flow" novalidate>
+                    <div class="app-modal__body">
+                        <div class="form-field openurl-row">
+                            <label class="form-label visually-hidden" for="mfu-url">Markdown file URL</label>
+                            <input class="form-control form-control--bare" id="mfu-url" name="url" type="url" inputmode="url" enterkeyhint="go" placeholder="https://example.com/book.md" autocomplete="url" spellcheck="false" required aria-describedby="openurl-help" />
                         </div>
                     </div>
-                    <p class="meta-sub" id="openurl-status" role="status" aria-live="polite" hidden></p>
-                    <div class="meta-foot">
+                    <footer class="app-modal__foot" data-actions="2">
                         <button type="button" class="mbtn" id="openurl-cancel">Cancel</button>
-                        <button type="submit" class="mbtn primary" id="openurl-open">
+                        <button type="submit" class="mbtn primary" id="openurl-open" aria-label="Open Markdown file">
                             <span class="mbtn-label">Open</span>
                             <span class="mbtn-spinner" aria-hidden="true"></span>
                         </button>
-                    </div>
+                    </footer>
                 </form>
-            </div>
+            </section>
         </div>
 
         <div id="drop-overlay" class="drop-overlay" hidden>

@@ -384,9 +384,9 @@ def main():
             timeoutCallback();
             window.setTimeout = nativeSetTimeout;
             return {aborted:window.__timeoutSignal.aborted, state:MDWebbook.openUrlDialog.state(),
-                status:document.getElementById('openurl-status').textContent};
+                toast:document.getElementById('toast-message').textContent};
         }""")
-        check("U4-timeout-is-distinguishable", timeout_state["aborted"] and timeout_state["state"]["open"] and not timeout_state["state"]["busy"] and "timed out" in timeout_state["status"].lower(), timeout_state)
+        check("U4-timeout-is-distinguishable", timeout_state["aborted"] and timeout_state["state"]["open"] and not timeout_state["state"]["busy"] and "timed out" in timeout_state["toast"].lower(), timeout_state)
         retained_url = page.locator("#mfu-url").input_value()
         page.evaluate("""() => {
             window.fetch = () => Promise.resolve({ok:true, status:200, statusText:'OK',
@@ -518,6 +518,7 @@ def main():
         # X1: explicit cancel/Escape close abort the request, preserve the draft
         # and restore focus; a late response cannot replace the current document.
         page.evaluate("""() => {
+            MDWebbook.testing.toastDismiss();
             const empty = document.getElementById('empty-state');
             empty.hidden = false;
             window.__urlCancelOpener = document.getElementById('btn-url-empty');
@@ -532,7 +533,7 @@ def main():
             document.getElementById('openurl-form').requestSubmit();
         }""")
         page.wait_for_function("() => MDWebbook.openUrlDialog.state().busy")
-        busy_controls = page.evaluate("({cancel:document.getElementById('openurl-cancel').textContent, status:document.getElementById('openurl-status').textContent})")
+        busy_controls = page.evaluate("({cancel:document.getElementById('openurl-cancel').textContent, toast:document.getElementById('toast-message').textContent})")
         page.keyboard.press("Escape")
         page.evaluate("""() => {
             window.__urlCancelResolve({ok:true, status:200, statusText:'OK',
@@ -549,7 +550,7 @@ def main():
         check("X1-escape-cancel-and-recovery", cancel_state["aborted"] and not cancel_state["open"] and
               not cancel_state["busy"] and cancel_state["focus"] and cancel_state["source"] == page.evaluate("window.__urlCancelBefore") and
               cancel_state["draft"] == "https://import.example.test/escape-cancel.md" and
-              busy_controls["cancel"] == "Cancel import" and busy_controls["status"] == "Fetching…", cancel_state)
+              busy_controls["cancel"] == "Cancel import" and busy_controls["toast"] == "", cancel_state)
 
         # X3: a wide table exposes a named keyboard target and can be panned by
         # keyboard; its edge state follows real scroll position.

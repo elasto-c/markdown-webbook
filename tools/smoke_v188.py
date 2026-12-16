@@ -322,9 +322,9 @@ def main():
             timeoutCallback();
             window.setTimeout = nativeSetTimeout;
             return {aborted:window.__timeoutSignal.aborted, state:MDWebbook.openUrlDialog.state(),
-                status:document.getElementById('openurl-status').textContent};
+                toast:document.getElementById('toast-message').textContent};
         }""")
-        check("U4-timeout-is-distinguishable", timeout_state["aborted"] and timeout_state["state"]["open"] and not timeout_state["state"]["busy"] and "timed out" in timeout_state["status"].lower(), timeout_state)
+        check("U4-timeout-is-distinguishable", timeout_state["aborted"] and timeout_state["state"]["open"] and not timeout_state["state"]["busy"] and "timed out" in timeout_state["toast"].lower(), timeout_state)
         retained_url = page.locator("#mfu-url").input_value()
         page.evaluate("""() => {
             window.fetch = () => Promise.resolve({ok:true, status:200, statusText:'OK',

@@ -5,18 +5,18 @@
 
     /* ==================== Open from url (1.8.0) ============================
        Fetch a Markdown file (.md, .markdown, .mdx) straight from a web
-       address. The dialog reuses the meta-panel shell — same 520px width,
-       pinned header, inset card and 50/50 footer — with one label-less,
-       left-aligned, single-line url field. The Open button owns the loading
-       state (disabled + spinner while the fetch is in flight); failures
-       re-enable the form and surface a toast, successes close silently and
-       render. Fetches are strictly user-initiated: the app performs no
+       address. The dialog uses the shared modal component with the same
+       fixed head, scrollable body and full-span action footer as document
+       properties. Its body retains one left-aligned, single-line URL field.
+       The Open button owns the loading
+       state (disabled + spinner while the fetch is in flight). All outcomes
+       are announced through the global toast; the dialog body never hosts
+       inline status or error copy. Fetches are strictly user-initiated: the app performs no
        network activity of its own. */
 
     var OpenUrl = {
         open: false,
         busy: false,
-        opener: null,
         activeContext: null,
         timeoutId: null,
         draft: "",
@@ -28,12 +28,11 @@
             OpenUrl.input = $("mfu-url");
             OpenUrl.openBtn = $("openurl-open");
             OpenUrl.cancelBtn = $("openurl-cancel");
-            OpenUrl.status = $("openurl-status");
-            OpenUrl.backdrop.addEventListener("pointerdown", function (e) {
-                if (e.target === OpenUrl.backdrop) OpenUrl.cancel();
-            });
-            $("openurl-close").addEventListener("click", function () {
-                OpenUrl.cancel();
+            OpenUrl.modal = Modal.create({
+                backdrop: OpenUrl.backdrop,
+                panel: OpenUrl.panel,
+                closeButtons: [$("openurl-close")],
+                onDismiss: function () { OpenUrl.cancel(); },
             });
             OpenUrl.cancelBtn.addEventListener("click", function () {
                 OpenUrl.cancel();
@@ -47,24 +46,18 @@
         openEditor: function () {
             if (OpenUrl.open || OpenUrl.busy) return;
             App.closePopovers();
-            OpenUrl.opener = document.activeElement;
             OpenUrl.open = true;
             OpenUrl.input.value = OpenUrl.draft || "";
             OpenUrl.setBusy(false);
-            OpenUrl.backdrop.hidden = false;
-            OpenUrl.input.focus();
+            OpenUrl.modal.show(OpenUrl.input);
         },
 
         dismiss: function (restoreFocus) {
             if (!OpenUrl.open) return;
             OpenUrl.draft = OpenUrl.input.value;
             OpenUrl.open = false;
-            OpenUrl.backdrop.hidden = true;
+            OpenUrl.modal.hide(restoreFocus !== false);
             OpenUrl.setBusy(false);
-            if (restoreFocus !== false && OpenUrl.opener && OpenUrl.opener.focus) {
-                try { OpenUrl.opener.focus(); } catch (e) {}
-            }
-            OpenUrl.opener = null;
         },
 
         close: function () {
@@ -91,17 +84,14 @@
             OpenUrl.setBusy(false);
         },
 
-        setBusy: function (on, status) {
+        setBusy: function (on) {
             OpenUrl.busy = !!on;
             OpenUrl.openBtn.classList.toggle("is-loading", !!on);
             OpenUrl.openBtn.disabled = !!on;
+            OpenUrl.openBtn.setAttribute("aria-label", on ? "Opening Markdown file" : "Open Markdown file");
             if (on) OpenUrl.openBtn.setAttribute("aria-busy", "true");
             else OpenUrl.openBtn.removeAttribute("aria-busy");
             OpenUrl.cancelBtn.textContent = on ? "Cancel import" : "Cancel";
-            if (OpenUrl.status) {
-                OpenUrl.status.textContent = status || "";
-                OpenUrl.status.hidden = !status;
-            }
         },
 
         parse: function (raw) {
@@ -289,14 +279,14 @@
             var context = App.createImportContext("url", OpenUrl.fileMeta(parsed.url));
             OpenUrl.activeContext = context;
             OpenUrl.draft = OpenUrl.input.value;
-            OpenUrl.setBusy(true, "Fetching…");
+            OpenUrl.setBusy(true);
             OpenUrl.timeoutId = setTimeout(function () {
                 if (OpenUrl.activeContext !== context) return;
                 context.abortReason = "timeout";
                 App.cancelImport(context);
                 OpenUrl.activeContext = null;
                 OpenUrl.timeoutId = null;
-                OpenUrl.setBusy(false, "The request timed out. Check the address or try again.");
+                OpenUrl.setBusy(false);
                 UI.toast("The request timed out — you can retry", true);
             }, URL_IMPORT_TIMEOUT_MS);
 

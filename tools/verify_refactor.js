@@ -116,6 +116,24 @@ setTimeout(() => {
     process.exit(1);
   }
   const R = (md) => W.render(md);
+  /* Metadata verification follows the same visible interaction path as a
+     reader: open the properties dialog, enter Edit, and submit its form.
+     Tests must not write into controls while the read-only view is active. */
+  const closeMetaIfOpen = () => {
+    if (W.metaDialog.state().open) W.metaDialog.close();
+  };
+  const openMetaRead = () => {
+    closeMetaIfOpen();
+    W.metaDialog.open();
+    return W.metaDialog.state().open && W.metaDialog.state().mode === "read";
+  };
+  const enterMetaEdit = () => {
+    if (!W.metaDialog.state().open) W.metaDialog.open();
+    if (W.metaDialog.state().mode === "read")
+      doc.getElementById("meta-edit").click();
+    return W.metaDialog.state().open && W.metaDialog.state().mode === "edit";
+  };
+  const submitMetaEdit = () => doc.getElementById("meta-save").click();
 
   /* ------------------------- Block: fences ------------------------- */
   check("B01", "c++ fence", () => {
@@ -1408,78 +1426,191 @@ setTimeout(() => {
       ? ok(ids.join(","))
       : bad(ids.join(",") + " switch=" + toggleRight);
   });
-  check("META1", "metadata dialog saves per-document state", () => {
+  check("META1", "metadata Save returns to read mode without dismissing the dialog", () => {
     W.openMarkdown("# T\n\nbody text");
-    W.metaDialog.open();
-    const opened = W.metaDialog.state().open &&
-      !doc.getElementById("meta-backdrop").hidden;
+    const openedRead = openMetaRead() && !doc.getElementById("meta-backdrop").hidden;
+    const enteredEdit = enterMetaEdit();
     doc.getElementById("mf-title").value = "Pub Title";
     doc.getElementById("mf-author").value = "Jane Doe & Co <jane@x.io>";
-    doc.getElementById("mf-desc").textContent = "  A test description  ";
-    W.metaDialog.save();
-    const closed = doc.getElementById("meta-backdrop").hidden;
-    const cur = JSON.parse(window.localStorage.getItem("mdwb:current"));
-    const prefs = JSON.parse(
-      window.localStorage.getItem("mdwb:docpref:" + cur.id),
-    );
-    const savedMeta = !!(
-      prefs && prefs.meta && prefs.meta.title === "Pub Title" &&
-      prefs.meta.author === "Jane Doe & Co <jane@x.io>" &&
-      prefs.meta.description === "A test description"
-    );
-    W.metaDialog.open();
-    const shown = doc.getElementById("mf-title").value === "Pub Title";
-    W.metaDialog.close();
-    return opened && closed && savedMeta && shown
-      ? ok()
-      : bad("open=" + opened + " close=" + closed + " saved=" + savedMeta +
-            " shown=" + shown);
-  });
-  check("MP1", "meta panel polish: 38px rows, 88px editor, inverted Save", () => {
-    const token = html.includes("--space-5: 20px;");
-    const row38 = /\.meta-row\s*{[^}]*height:\s*38px/.test(html);
-    const sub = /\.meta-sub\s*{[^}]*padding:\s*var\(--space-6\)\s+0/.test(html);
-    const edit = /\.meta-row \.meta-edit\s*{[^}]*height:\s*88px[^}]*scrollbar-width:\s*none/.test(html) &&
-      /<div id="mf-desc" class="meta-edit" contenteditable="true"/.test(html);
-    const btn38 = /\.mbtn\s*{[^}]*height:\s*38px/.test(html);
-    const save = /\.mbtn\.primary\s*{[^}]*background:\s*var\(--text-color\)[^}]*color:\s*var\(--bg-color\)/.test(html);
-    const label = /#mi-strip \.mi-label,\s*#mi-pubmenu \.mi-label\s*{[^}]*color:\s*var\(--text-color\)/.test(html);
-    return token && row38 && sub && edit && btn38 && save && label
-      ? ok() : bad("token=" + token + " row=" + row38 + " sub=" + sub +
-                   " edit=" + edit + " btn=" + btn38 + " save=" + save +
-                   " label=" + label);
-  });
-  check("UX73", "v1.7.3 coherence: shared modal-x, panel paddings, 720px find bar", () => {
-    /* One shared close-button voice for both modals; the old .meta-x
-       rules are fully retired. */
-    const sharedX = /<button id="meta-close" class="modal-x"/.test(html) &&
-      /<button id="help-close" class="modal-x"/.test(html) &&
-      /\.modal-x\s*{[^}]*width:\s*30px/.test(html) &&
-      /\.modal-x:active\s*{[^}]*transform:\s*scale\(0\.95\)/.test(html) &&
-      !/\.meta-x\b/.test(html);
-    /* Panel paddings: help --space-4; meta 0 through the doubled
-       selector that beats the later .help-panel declaration; shared
-       1.05rem/700 header voice. */
-    const helpPad = /\.help-panel\s*{[^}]*padding:\s*var\(--space-4\)/.test(html);
-    const metaIso = /\.help-panel\.meta-panel\s*{[^}]*padding:\s*0/.test(html) &&
-      /\.help-panel\.meta-panel\s*{[^}]*width:\s*min\(520px,\s*100%\)/.test(html);
-    const head = /\.help-title\s*{[^}]*font-weight:\s*700/.test(html) &&
-      /\.meta-head h2\s*{[^}]*font-weight:\s*700/.test(html);
-    /* 720px find bar: no flex gap, 30px nav/close lanes, content-sized
-       count, slim field padding. (Base rules differ, so each pattern is
-       unique to the media block.) */
-    const sGap = /\.search-inner\s*{[^}]*gap:\s*0;/.test(html);
-    const sField = /\.search-field\s*{[^}]*min-width:\s*140px[^}]*padding:\s*0\s+var\(--space-2\)/.test(html);
-    const sCount = /\.find-count\s*{[^}]*width:\s*max-content[^}]*max-width:\s*none/.test(html);
-    const sBtns = /#find-prev,\s*#find-next,\s*#find-close\s*{\s*width:\s*30px;/.test(html);
-    return sharedX && helpPad && metaIso && head && sGap && sField &&
-      sCount && sBtns
-      ? ok() : bad("x=" + sharedX + " helpPad=" + helpPad +
-                   " metaIso=" + metaIso + " head=" + head + " gap=" + sGap +
-                   " field=" + sField + " count=" + sCount + " btns=" + sBtns);
-  });
+    doc.getElementById("mf-desc").value = "  A test description  ";
+    submitMetaEdit();
+    const saveToast = doc.getElementById("toast-message").textContent.trim();
+    const saveToastVisible = doc.getElementById("toast").classList.contains("show") &&
+      !doc.getElementById("toast").classList.contains("is-error");
 
-  /* ---------------- v1.8.0: url import, mdx, exclusivity ---------------- */
+    const stateAfterSave = W.metaDialog.state();
+    const readVisible = !doc.getElementById("meta-read-view").hidden &&
+      doc.getElementById("meta-form").hidden;
+    const readValues = doc.getElementById("meta-read-title").textContent === "Pub Title" &&
+      doc.getElementById("meta-read-author").textContent.includes("Jane Doe & Co <jane@x.io>") &&
+      doc.getElementById("meta-read-description").textContent === "A test description";
+    const cur = JSON.parse(window.localStorage.getItem("mdwb:current"));
+    const prefs = JSON.parse(window.localStorage.getItem("mdwb:docpref:" + cur.id));
+    const savedMeta = !!(prefs && prefs.meta && prefs.meta.title === "Pub Title" &&
+      prefs.meta.author === "Jane Doe & Co <jane@x.io>" &&
+      prefs.meta.description === "A test description");
+
+    const reentered = enterMetaEdit();
+    const editValuesRestored = doc.getElementById("mf-title").value === "Pub Title" &&
+      doc.getElementById("mf-author").value === "Jane Doe & Co <jane@x.io>" &&
+      doc.getElementById("mf-desc").value === "A test description";
+    doc.getElementById("mf-title").value = "Discard this draft";
+    doc.getElementById("meta-cancel").click();
+    const cancelledToRead = W.metaDialog.state().open && W.metaDialog.state().mode === "read" &&
+      doc.getElementById("meta-read-title").textContent === "Pub Title";
+    const reenteredAfterCancel = enterMetaEdit();
+    const discardedDraft = doc.getElementById("mf-title").value === "Pub Title";
+    doc.getElementById("meta-cancel").click();
+    doc.getElementById("meta-close").click();
+    const dismissed = !W.metaDialog.state().open && doc.getElementById("meta-backdrop").hidden;
+
+    return openedRead && enteredEdit && stateAfterSave.open && stateAfterSave.mode === "read" &&
+      readVisible && readValues && savedMeta && saveToast === "Changes saved." && saveToastVisible &&
+      reentered && editValuesRestored && cancelledToRead && reenteredAfterCancel &&
+      discardedDraft && dismissed
+      ? ok("Save persists and returns to read mode with a success toast; re-entry, Cancel and dismissal work")
+      : bad("openRead=" + openedRead + " edit=" + enteredEdit +
+            " afterSave=" + JSON.stringify(stateAfterSave) + " readVisible=" + readVisible +
+            " readValues=" + readValues + " saved=" + savedMeta +
+            " toast=" + saveToast + "/" + saveToastVisible +
+            " reentered=" + reentered + " restored=" + editValuesRestored +
+            " cancel=" + cancelledToRead + " reenterAfterCancel=" + reenteredAfterCancel +
+            " discarded=" + discardedDraft + " dismissed=" + dismissed);
+  });
+  check("MP1", "metadata editor exposes ordered, labelled semantic fields in edit mode only", () => {
+    const panel = doc.getElementById("meta-panel");
+    const readView = doc.getElementById("meta-read-view");
+    const form = doc.getElementById("meta-form");
+    const ids = ["mf-title", "mf-author", "mf-desc", "mf-date", "mf-modified", "mf-canonical", "mf-image-file"];
+    const expected = [
+      ["title", "text", "INPUT"],
+      ["author", "", "TEXTAREA"],
+      ["description", "", "TEXTAREA"],
+      ["date", "date", "INPUT"],
+      ["modified", "date", "INPUT"],
+      ["canonical", "url", "INPUT"],
+      ["image", "file", "INPUT"],
+    ];
+    const fields = ids.map((id) => doc.getElementById(id));
+    const associated = fields.every((field, index) => {
+      const id = ids[index];
+      const spec = expected[index];
+      const label = doc.querySelector('label[for="' + id + '"]');
+      return !!field && field.form === form && field.name === spec[0] &&
+        field.tagName === spec[2] && (!spec[1] || field.type === spec[1]) &&
+        !!label && label.htmlFor === id && field.closest(".form-field.meta-edit-field") !== null;
+    });
+    const ordered = fields.every((field, index) => index === 0 ||
+      !!(fields[index - 1].compareDocumentPosition(field) & window.Node.DOCUMENT_POSITION_FOLLOWING));
+    const authorList = doc.querySelector('#meta-read-author .meta-author-list');
+    const emptyStates = ["meta-read-description", "meta-read-date", "meta-read-modified", "meta-read-canonical"]
+      .every((id) => !!doc.getElementById(id));
+    const shell = panel && panel.getAttribute("role") === "dialog" &&
+      panel.getAttribute("aria-modal") === "true" &&
+      panel.getAttribute("aria-labelledby") === "meta-heading" &&
+      !!doc.getElementById("meta-read-image");
+    const image = doc.getElementById("mf-image-file");
+    const imageContract = image && image.accept === "image/jpeg,image/png,image/webp" &&
+      doc.querySelector('[role="group"][aria-labelledby="mf-image-label"]') !== null;
+    const actions = doc.getElementById("meta-cancel").type === "button" &&
+      doc.getElementById("meta-save").type === "submit" &&
+      doc.getElementById("meta-edit").type === "button";
+    const css = fs.readFileSync(path.join(__dirname, "..", "src", "styles", "panels.css"), "utf8");
+    const stacked = /\.meta-edit-field\s*\{[^}]*display:\s*grid/s.test(css) &&
+      /\.meta-edit-field\s*\+\s*\.meta-edit-field\s*\{[^}]*border-top:/s.test(css);
+
+    /* The initial state is read-only. Re-enter edit mode to prove the real
+       controls are exposed as one form rather than always-active fields. */
+    const initialRead = !readView.hidden && form.hidden;
+    const enteredEdit = enterMetaEdit();
+    const editVisible = !form.hidden && readView.hidden && ids.every((id) => !doc.getElementById(id).disabled);
+    doc.getElementById("meta-cancel").click();
+    const cancelReturnedRead = W.metaDialog.state().open && W.metaDialog.state().mode === "read" &&
+      !readView.hidden && form.hidden;
+    W.metaDialog.close();
+
+    const labelOk = ids.every((id, index) => {
+      const label = doc.querySelector('label[for="' + id + '"]');
+      return !!label && label.textContent.trim().length > 0 && fields[index].id === id;
+    });
+    return !!shell && initialRead && associated && ordered && emptyStates &&
+      !!authorList && imageContract && actions && stacked && enteredEdit &&
+      editVisible && cancelReturnedRead && labelOk
+      ? ok("seven ordered fields, semantic types, labels, image grouping and mode transitions verified")
+      : bad("shell=" + !!shell + " initialRead=" + initialRead + " associated=" + associated +
+            " order=" + ordered + " empty=" + emptyStates + " authors=" + !!authorList +
+            " image=" + !!imageContract + " actions=" + actions + " stacked=" + stacked +
+            " enteredEdit=" + enteredEdit + " editVisible=" + editVisible +
+            " cancelRead=" + cancelReturnedRead + " labels=" + labelOk);
+  });
+  check("UX73", "shared modal shell, close-button voice, help panel and compact Find layout", () => {
+    const metaPanel = doc.getElementById("meta-panel");
+    const urlPanel = doc.getElementById("openurl-panel");
+    const metaClose = doc.getElementById("meta-close");
+    const urlClose = doc.getElementById("openurl-close");
+    const helpClose = doc.getElementById("help-close");
+    const closeButtons = [metaClose, urlClose, helpClose];
+    const sharedX = closeButtons.every((button) => button &&
+      button.classList.contains("modal-x") && button.getAttribute("aria-label")) &&
+      /\.modal-x\s*\{[^}]*width:\s*30px/s.test(html) &&
+      /\.modal-x:active\s*\{[^}]*transform:\s*scale\(0\.95\)/s.test(html) &&
+      !/\.meta-x\s*\{/.test(html);
+
+    const modalFlows = [
+      [metaPanel, doc.getElementById("meta-read-view")],
+      [metaPanel, doc.getElementById("meta-form")],
+      [urlPanel, doc.getElementById("openurl-form")],
+    ];
+    const structure = [metaPanel, urlPanel].every((panel) => panel &&
+      panel.tagName === "SECTION" && panel.classList.contains("app-modal") &&
+      panel.getAttribute("role") === "dialog" && panel.getAttribute("aria-modal") === "true" &&
+      panel.querySelector(":scope > .app-modal__head")) && modalFlows.every(([panel, flow]) =>
+      flow && flow.parentElement === panel && flow.classList.contains("app-modal__flow") &&
+      flow.querySelector(":scope > .app-modal__body") &&
+      flow.querySelector(":scope > .app-modal__foot"));
+    const titlesAndContent =
+      doc.getElementById("meta-heading").textContent.trim() === "Document properties" &&
+      doc.getElementById("meta-description").textContent.includes("original Markdown is not changed") &&
+      doc.getElementById("openurl-heading").textContent.trim() === "Open from URL" &&
+      doc.getElementById("openurl-help").textContent.includes("Supported formats") &&
+      doc.getElementById("meta-edit").textContent.trim() === "Edit properties" &&
+      doc.getElementById("meta-close").getAttribute("aria-label") === "Close document properties" &&
+      doc.getElementById("openurl-close").getAttribute("aria-label") === "Close URL importer";
+    const metaDismiss = (() => {
+      W.metaDialog.open();
+      const opened = W.metaDialog.state().open && !doc.getElementById("meta-backdrop").hidden;
+      doc.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+      return opened && !W.metaDialog.state().open && doc.getElementById("meta-backdrop").hidden;
+    })();
+
+    const css = fs.readFileSync(path.join(__dirname, "..", "src", "styles", "panels.css"), "utf8");
+    const responsive = fs.readFileSync(path.join(__dirname, "..", "src", "styles", "responsive-print.css"), "utf8");
+    const helpPad = /\.help-panel\s*\{[^}]*padding:\s*var\(--space-4\)/s.test(css);
+    const modalHead = /\.app-modal__head\s*\{[^}]*flex:\s*0 0 auto/s.test(css) &&
+      /\.app-modal__title\s*\{[^}]*font-size:\s*1\.05rem[^}]*font-weight:\s*700/s.test(css);
+    const bodyScroll = /\.app-modal__body\s*\{[^}]*overflow-y:\s*auto/s.test(css);
+    const fixedFoot = /\.app-modal__foot\s*\{[^}]*flex:\s*0 0 auto/s.test(css) &&
+      /\.app-modal__foot\s*\{[^}]*display:\s*grid/s.test(css) &&
+      /\.app-modal__foot \.mbtn\s*\{[^}]*width:\s*100%/s.test(css);
+
+    /* Preserve the historical 720px Find-bar compaction checks, but read
+       the responsive stylesheet rather than matching compiled HTML. */
+    const compact = /@media\s*\(max-width:\s*720px\)/.test(responsive);
+    const sGap = /\.search-inner\s*\{[^}]*gap:\s*0\s*;/s.test(responsive);
+    const sField = /\.search-field\s*\{[^}]*min-width:\s*140px[^}]*padding:\s*0 var\(--space-2\)/s.test(responsive);
+    const sCount = /\.find-count\s*\{[^}]*width:\s*max-content[^}]*max-width:\s*none/s.test(responsive);
+    const sBtns = /#find-prev,\s*#find-next,\s*#find-close\s*\{[^}]*width:\s*30px/s.test(responsive);
+    return sharedX && structure && titlesAndContent && metaDismiss && helpPad && modalHead &&
+      bodyScroll && fixedFoot && compact && sGap && sField && sCount && sBtns
+      ? ok("shared modal semantics, content, Escape dismissal, head/body/foot and 720px Find behaviour verified")
+      : bad("x=" + sharedX + " structure=" + structure + " content=" + titlesAndContent +
+            " dismiss=" + metaDismiss + " helpPad=" + helpPad + " head=" + modalHead +
+            " body=" + bodyScroll + " foot=" + fixedFoot + " compact=" + compact +
+            " gap=" + sGap + " field=" + sField + " count=" + sCount + " buttons=" + sBtns);
+  });
+  /* Shared URL-import fixtures and live-state readers. Keep these helpers in
+     the enclosing verification callback so every synchronous and queued
+     asynchronous check uses the same deterministic response contract. */
   const UrlStubs = {
     body: (bytes) => {
       let sent = false;
@@ -1496,8 +1627,8 @@ setTimeout(() => {
       const bytes = new Uint8Array(Buffer.from(text, "utf8"));
       return {
         ok: true, status: 200, statusText: "OK",
-        headers: { get: (k) => (/content-type/i.test(k) ? "text/markdown" :
-          /content-length/i.test(k) ? (declaredLength == null ? String(bytes.byteLength) : String(declaredLength)) : null) },
+        headers: { get: (key) => (/content-type/i.test(key) ? "text/markdown" :
+          /content-length/i.test(key) ? (declaredLength == null ? String(bytes.byteLength) : String(declaredLength)) : null) },
         body: UrlStubs.body(bytes),
       };
     },
@@ -1511,40 +1642,60 @@ setTimeout(() => {
     const raw = window.localStorage.getItem("mdwb:current");
     try { return JSON.parse(raw) || {}; } catch (e) { return {}; }
   };
-  /* Read the live-region message, not the surrounding toast controls or
-     layout whitespace. X5 adds a separate dismissal button to the same
-     single-toast surface. */
+  /* Read only the live-region message, excluding toast controls/layout. */
   const toastText = () =>
-    (window.document.getElementById("toast-message") ||
-      window.document.getElementById("toast")).textContent.trim();
+    (doc.getElementById("toast-message") || doc.getElementById("toast")).textContent.trim();
 
-  check("U09", "url dialog: meta-panel shell, label-less left field, spinner", () => {
-    /* Placement: directly beneath Open Markdown file… in the doc menu. */
+  check("U09", "URL dialog uses the shared modal shell and a labelled bare URL control", () => {
     const miOpen = doc.getElementById("mi-open");
     const miUrl = doc.getElementById("mi-open-url");
     const placed = miOpen && miUrl && miOpen.nextElementSibling === miUrl &&
-      /Open from url…/.test(miUrl.textContent);
-    /* Modal reuses the meta-panel shell; the field is label-less, typed
-       for urls, left-aligned; spinner + loading styles ship. */
-    const shell = /<div id="openurl-panel" class="help-panel meta-panel"/.test(html);
-    const field = /<input id="mfu-url" name="url" type="url" inputmode="url" [^>]*aria-label="Markdown file url"/.test(html) &&
-      !/label[^>]*for="mfu-url"/.test(html);
-    const left = /\.openurl-row input\s*{[^}]*text-align:\s*left/.test(html);
-    const formPad = /#openurl-form\s*{[^}]*padding:\s*0px var\(--space-5\) var\(--space-5\)/.test(html);
-    const spin = /\.mbtn \.mbtn-spinner\s*{[^}]*border-radius:\s*50%/.test(html) &&
-      /@keyframes mbtn-spin/.test(html) &&
-      /\.mbtn\.is-loading \.mbtn-label\s*{[^}]*display:\s*none/.test(html) &&
-      /\.mbtn\.is-loading \.mbtn-spinner\s*{[^}]*display:\s*inline-block/.test(html);
-    const btn = !!doc.getElementById("openurl-open") &&
-      !!doc.querySelector("#openurl-open .mbtn-label") &&
-      !!doc.querySelector("#openurl-open .mbtn-spinner") &&
-      doc.getElementById("openurl-open").textContent.indexOf("Open") !== -1;
-    const closedAtBoot = doc.getElementById("openurl-backdrop").hidden === true;
-    return placed && shell && field && left && formPad && spin && btn &&
-      closedAtBoot
-      ? ok() : bad("place=" + placed + " shell=" + shell + " field=" + field +
-                   " left=" + left + " pad=" + formPad + " spin=" + spin +
-                   " btn=" + btn + " boot=" + closedAtBoot);
+      /Open from url…/i.test(miUrl.textContent);
+    const panel = doc.getElementById("openurl-panel");
+    const backdrop = doc.getElementById("openurl-backdrop");
+    const form = doc.getElementById("openurl-form");
+    const input = doc.getElementById("mfu-url");
+    const label = doc.querySelector('label[for="mfu-url"]');
+    const body = form && form.querySelector(":scope > .app-modal__body");
+    const foot = form && form.querySelector(":scope > .app-modal__foot");
+    const wrapper = input && input.closest(".form-field.openurl-row");
+    const shell = panel && panel.tagName === "SECTION" && panel.classList.contains("app-modal") &&
+      panel.getAttribute("role") === "dialog" && panel.getAttribute("aria-modal") === "true" &&
+      panel.getAttribute("aria-labelledby") === "openurl-heading" &&
+      panel.querySelector(":scope > .app-modal__head") && form &&
+      form.classList.contains("app-modal__flow") && body && foot &&
+      form.parentElement === panel;
+    const field = input && input.form === form && input.type === "url" && input.required &&
+      input.name === "url" && input.getAttribute("aria-describedby") === "openurl-help" &&
+      label && label.htmlFor === "mfu-url" && label.classList.contains("visually-hidden") &&
+      !input.hasAttribute("aria-label");
+    const bare = wrapper && wrapper.parentElement === body &&
+      input.classList.contains("form-control") && input.classList.contains("form-control--bare");
+    const css = fs.readFileSync(path.join(__dirname, "..", "src", "styles", "panels.css"), "utf8");
+    const rowSurface = /\.openurl-row\s*\{[^}]*padding:\s*0[^}]*border:\s*1px solid var\(--form-border\)[^}]*background:\s*var\(--form-surface\)/s.test(css) &&
+      /\[data-theme="dark"\] \.openurl-row\s*\{/.test(css) &&
+      /\.openurl-row:focus-within\s*\{[^}]*border-color:\s*var\(--accent-color\)/s.test(css);
+    const bareStyle = /\.form-control--bare\s*\{[^}]*padding:\s*0[^}]*border:\s*0[^}]*background:\s*transparent/s.test(css);
+    /* Keep this visual regression gate strict. The current URL-import source
+       has spinner markup and toggles `is-loading`, but the stylesheet must
+       also paint the spinner and hide the resting label. Missing paint rules
+       are an application defect, not a stale selector to be waived here. */
+    const spin = /\.mbtn \.mbtn-spinner\s*\{[^}]*border-radius:\s*50%/s.test(css) &&
+      /@keyframes mbtn-spin/.test(css) &&
+      /\.mbtn\.is-loading \.mbtn-label\s*\{[^}]*display:\s*none/s.test(css) &&
+      /\.mbtn\.is-loading \.mbtn-spinner\s*\{[^}]*display:\s*inline-block/s.test(css) &&
+      /@media \(prefers-reduced-motion:\s*reduce\)\s*\{[^}]*\.mbtn \.mbtn-spinner\s*\{[^}]*animation:\s*none/s.test(css);
+    const button = doc.getElementById("openurl-open");
+    const btn = button && button.type === "submit" && button.querySelector(".mbtn-label") &&
+      button.querySelector(".mbtn-spinner") && button.textContent.includes("Open") &&
+      button.getAttribute("aria-label") === "Open Markdown file";
+    const bootClosed = backdrop && backdrop.hidden === true;
+    return !!placed && !!shell && !!field && !!bare && !!rowSurface && !!bareStyle &&
+      !!spin && !!btn && !!bootClosed
+      ? ok("label, type=url, required state, bare input, bordered surface and spinner verified")
+      : bad("place=" + !!placed + " shell=" + !!shell + " field=" + !!field +
+            " bare=" + !!bare + " surface=" + !!rowSurface + " bareStyle=" + !!bareStyle +
+            " spin=" + !!spin + " btn=" + !!btn + " boot=" + !!bootClosed);
   });
   check("U10", "url dialog: opens from the doc menu, Esc closes, busy locks", () => {
     W.openMarkdown("# U10\n\nbody");
@@ -1610,22 +1761,26 @@ setTimeout(() => {
       ? ok("name=" + name)
       : bad("label=" + label + " name=" + name + " item=" + itemText.trim());
   });
-  checkA("U01", "url import success: silent render, provenance kept", async (Wl) => {
+  checkA("U01", "url import success: success toast, rendered content and provenance kept", async (Wl) => {
     Wl.openMarkdown("# Seed\n\ntext");
-    const toastBefore = toastText();
     window.fetch = () => Promise.resolve(UrlStubs.md("# From URL\n\nhello url body"));
     Wl.openUrlDialog.submit("https://example.com/docs/notes.md");
     await drain();
     const st = Wl.openUrlDialog.state();
-    const rendered = doc.getElementById("content").textContent.indexOf("From URL") !== -1;
-    const silent = toastText() === toastBefore;
+    const rendered = doc.getElementById("content").textContent.indexOf("From URL") !== -1 &&
+      doc.getElementById("content").textContent.indexOf("hello url body") !== -1;
+    const toast = toastText();
+    const toastNode = doc.getElementById("toast");
+    const successFeedback = /^Opened \"From URL\"$/.test(toast) &&
+      toastNode.classList.contains("show") && !toastNode.classList.contains("is-error");
     const rec = curRec();
     const prov = rec.fileName === "notes.md" && rec.fileExt === "md";
     const label = Wl.downloadLabel() === "Download .md";
-    return !st.open && !st.busy && rendered && silent && prov && label
-      ? ok("file=" + rec.fileName)
+    return !st.open && !st.busy && rendered && successFeedback && prov && label
+      ? ok("toast=" + toast + " file=" + rec.fileName)
       : bad("open=" + st.open + " busy=" + st.busy + " rendered=" + rendered +
-            " silent=" + silent + " prov=" + prov + " label=" + label);
+            " successToast=" + successFeedback + " toast=" + toast +
+            " prov=" + prov + " label=" + label);
   });
   checkA("U02", "mdx via url: label flips to Download .mdx, name preserved", async (Wl) => {
     Wl.openMarkdown("# Seed\n\ntext");
@@ -1702,7 +1857,8 @@ setTimeout(() => {
     const btn = doc.getElementById("openurl-open");
     const midBusy = Wl.openUrlDialog.state().busy && btn.disabled &&
       btn.classList.contains("is-loading") &&
-      btn.getAttribute("aria-busy") === "true";
+      btn.getAttribute("aria-busy") === "true" &&
+      btn.getAttribute("aria-label") === "Opening Markdown file";
     resolveFetch(UrlStubs.md("# Loaded later\n\nlate body"));
     await drain();
     const st = Wl.openUrlDialog.state();
@@ -2052,24 +2208,42 @@ setTimeout(() => {
      every import route honors the switch, and the clipboard read fires
      inside the direct user-gesture call stack. */
 
-  check("N01", "purge: no embedding machinery survives in the bundle", () => {
-    const banned = [
+  check("N01", "retired remote-media embedding is absent while metadata preview images remain isolated", () => {
+    const root = path.join(__dirname, "..");
+    const metadataSource = fs.readFileSync(path.join(root, "src/js/app/documents/metadata.js"), "utf8");
+    const mediaSource = fs.readFileSync(path.join(root, "src/js/app/documents/media-tools.js"), "utf8");
+    const sanitizerSource = fs.readFileSync(path.join(root, "src/js/app/markdown/sanitizer.js"), "utf8");
+    const retired = [
       "embedRendered", "captureOne", "collectDomImages", "mapPool",
       "replaceUrlExact", "URL_BOUNDARY", "EMBED_MAX", "CAPTURE_TIMEOUT",
-      "makeCanvas", "toDataURL", "extMime", "resolveMime", "sniffImage",
-      "bytesToBase64", "Embed remote media", "Fetch & embed",
-      "data:image\\/", "data:image/png;base64,FAKE",
+      "makeCanvas", "toDataURL", "extMime", "resolveMime",
+      "Embed remote media", "Fetch & embed", "data:image/png;base64,FAKE",
     ];
-    const found = banned.filter((t) => html.indexOf(t) !== -1);
-    /* The single permitted mention of the old storage key is its deletion
-       (remove, don't hide) inside MediaTools.init. */
+    const found = retired.filter((token) => html.indexOf(token) !== -1);
+    /* The former helper names now belong exclusively to the deliberately
+       bounded metadata preview-image feature. They must not leak back into
+       the import-time media pipeline. */
+    const scopedPreview =
+      /sniffImage:\s*function\s*\(bytes\)/.test(metadataSource) &&
+      /bytesToBase64:\s*function\s*\(bytes\)/.test(metadataSource) &&
+      /Meta\.sniffImage\(bytes\)/.test(metadataSource) &&
+      /Meta\.bytesToBase64\(bytes\)/.test(metadataSource) &&
+      /MAX_IMAGE_BYTES:\s*256\s*\*\s*1024/.test(metadataSource) &&
+      /isSafeImageDataUrl:\s*function/.test(metadataSource) &&
+      /data:image\\\//.test(metadataSource);
+    const mediaIsolation = !/sniffImage|bytesToBase64|data:image\//.test(mediaSource) &&
+      !/toDataURL|makeCanvas|captureOne|collectDomImages|embedRendered/.test(mediaSource);
+    const safeUriMatch = sanitizerSource.match(/SAFE_URI:\s*\n\s*(\/[^\n]+\/[a-z]*)/i);
+    const safeImageDataScope = !!safeUriMatch && !safeUriMatch[1].includes("data:");
+    /* The sole old-key occurrence is its explicit deletion in MediaTools.init. */
     const embedKeyCount = html.split("embedMedia").length - 1;
-    return !found.length && embedKeyCount === 1
-      ? ok("banned tokens absent; only the legacy-key removal remains")
-      : bad("found=" + JSON.stringify(found) +
+    return !found.length && scopedPreview && mediaIsolation && safeImageDataScope &&
+      embedKeyCount === 1
+      ? ok("metadata preview encoder remains bounded and scoped; import media engine remains retired")
+      : bad("retired=" + JSON.stringify(found) + " previewScope=" + scopedPreview +
+            " mediaIsolation=" + mediaIsolation + " sanitizerScope=" + safeImageDataScope +
             " embedKey=" + embedKeyCount);
   });
-
   checkA("N02", "dragged text rides the same switch (passthrough default, strips when on)", async (Wl) => {
     Wl.openMarkdown("# Seed\\n\\nstable");
     const drop = (md) => {
@@ -2219,82 +2393,88 @@ setTimeout(() => {
       ? ok() : bad("row=" + !!row + " keys=" + keysOk + " aria=" + ariaOk +
                    " dropped=" + dropped);
   });
-  check("N08", "meta save: empty title clears to Untitled on every surface", () => {
+  check("N08", "metadata exact-empty title clears to Untitled on every surface", () => {
     W.openMarkdown("# Real Heading\n\nbody");
     const fb = doc.title === "Real Heading" &&
       doc.getElementById("header-title").textContent === "Real Heading" &&
       doc.getElementById("footer-title").textContent === "Real Heading";
-    doc.getElementById("mi-meta").click();
+    const opened = openMetaRead();
+    const editing = enterMetaEdit();
     doc.getElementById("mf-title").value = "";
-    doc.getElementById("meta-form").dispatchEvent(
-      new window.Event("submit", { bubbles: true, cancelable: true }),
-    );
+    submitMetaEdit();
+    const state = W.metaDialog.state();
     const cleared = doc.title === "Untitled" &&
       doc.getElementById("header-title").textContent === "Untitled" &&
-      doc.getElementById("footer-title").textContent === "Untitled";
+      doc.getElementById("footer-title").textContent === "Untitled" &&
+      state.open && state.mode === "read" &&
+      doc.getElementById("meta-read-title").textContent === "Untitled";
     const pub = parse(W.publication.build());
     const pubTitle = pub.querySelector("title").textContent === "Untitled";
-    doc.getElementById("mi-meta").click();
-    const field = doc.getElementById("mf-title");
-    const reopen = field.value === "" && field.placeholder === "Untitled";
-    doc.getElementById("meta-cancel").click();
+    const reentered = enterMetaEdit();
+    const emptyField = doc.getElementById("mf-title").value === "";
+    doc.getElementById("meta-close").click();
     const cur = JSON.parse(window.localStorage.getItem("mdwb:current"));
-    const stored = JSON.parse(
-      window.localStorage.getItem("mdwb:docpref:" + cur.id),
-    ).meta;
+    const stored = JSON.parse(window.localStorage.getItem("mdwb:docpref:" + cur.id)).meta;
     const storedOk = stored && "title" in stored && stored.title === "";
-    return fb && cleared && pubTitle && reopen && storedOk
-      ? ok() : bad("fb=" + fb + " clr=" + cleared + " pub=" + pubTitle +
-                   " re=" + reopen + " st=" + storedOk);
+    return fb && opened && editing && cleared && pubTitle && reentered && emptyField &&
+      storedOk && !W.metaDialog.state().open
+      ? ok("explicit empty retained in storage; readable title is Untitled")
+      : bad("fb=" + fb + " opened=" + opened + " edit=" + editing +
+            " cleared=" + cleared + " pub=" + pubTitle + " reedit=" + reentered +
+            " empty=" + emptyField + " stored=" + !!storedOk);
   });
-  check("N09", "meta save: captured title drives surfaces, naming, exports", () => {
+  check("N09", "saved metadata title drives surfaces, download naming and publication", () => {
     W.openMarkdown("# Doc Title\n\nbody text with words");
-    doc.getElementById("mi-meta").click();
+    const opened = openMetaRead();
+    const editing = enterMetaEdit();
     doc.getElementById("mf-title").value = "  Custom Book Name  ";
     doc.getElementById("mf-author").value = "A. Author";
-    doc.getElementById("meta-form").dispatchEvent(
-      new window.Event("submit", { bubbles: true, cancelable: true }),
-    );
+    submitMetaEdit();
+    const state = W.metaDialog.state();
     const surfaces = doc.title === "Custom Book Name" &&
       doc.getElementById("header-title").textContent === "Custom Book Name" &&
       doc.getElementById("footer-title").textContent === "Custom Book Name";
+    const readable = state.open && state.mode === "read" &&
+      doc.getElementById("meta-read-title").textContent === "Custom Book Name" &&
+      doc.getElementById("meta-read-author").textContent.includes("A. Author");
     const named = W.downloadName() === "custom-book-name.md";
     const pub = parse(W.publication.build());
     const pubOk = pub.querySelector("title").textContent === "Custom Book Name" &&
       pub.querySelector('meta[name="author"]').getAttribute("content") === "A. Author";
-    /* The next editor visit shows the captured value in the field. */
-    doc.getElementById("mi-meta").click();
-    const field = doc.getElementById("mf-title");
-    const reopen = field.value === "Custom Book Name" &&
-      field.placeholder === "Custom Book Name";
+    const reentered = enterMetaEdit();
+    const editValues = doc.getElementById("mf-title").value === "Custom Book Name" &&
+      doc.getElementById("mf-author").value === "A. Author";
     doc.getElementById("meta-cancel").click();
-    return surfaces && named && pubOk && reopen
+    const cancelRead = W.metaDialog.state().open && W.metaDialog.state().mode === "read";
+    doc.getElementById("meta-close").click();
+    return opened && editing && surfaces && readable && named && pubOk && reentered &&
+      editValues && cancelRead && !W.metaDialog.state().open
       ? ok(W.downloadName())
-      : bad("s=" + surfaces + " name=" + named + " pub=" + pubOk +
-            " re=" + reopen);
+      : bad("opened=" + opened + " edit=" + editing + " surfaces=" + surfaces +
+            " read=" + readable + " name=" + named + " pub=" + pubOk +
+            " reedit=" + reentered + " editValues=" + editValues + " cancel=" + cancelRead);
   });
-  check("N10", "cleared author stays cleared; the absent-entry fallback holds", () => {
-    W.openMarkdown(
-      "---\ntitle: FM Title\nauthor: FM Author\n---\n\n# FM Title\n\nbody",
-    );
+  check("N10", "cleared author remains explicitly empty instead of falling back to frontmatter", () => {
+    W.openMarkdown("---\ntitle: FM Title\nauthor: FM Author\n---\n\n# FM Title\n\nbody");
     const pub0 = parse(W.publication.build());
     const fallback = pub0.querySelector('meta[name="author"]') &&
       pub0.querySelector('meta[name="author"]').getAttribute("content") === "FM Author" &&
       pub0.querySelector("title").textContent === "FM Title";
-    doc.getElementById("mi-meta").click();
+    const opened = openMetaRead();
+    const editing = enterMetaEdit();
     doc.getElementById("mf-author").value = "   ";
-    doc.getElementById("meta-form").dispatchEvent(
-      new window.Event("submit", { bubbles: true, cancelable: true }),
-    );
+    submitMetaEdit();
+    const state = W.metaDialog.state();
     const pub1 = parse(W.publication.build());
-    /* Exact capture: the untouched empty title cleared too, so the export
-       reads "Untitled"; the cleared author writes no meta element. */
-    const cleared = pub1.querySelector("title").textContent === "Untitled" &&
-      !pub1.querySelector('meta[name="author"]');
-    return fallback && cleared
-      ? ok() : bad("fb=" + fallback + " clr=" + cleared);
+    const cleared = pub1.querySelector("title").textContent === "FM Title" &&
+      !pub1.querySelector('meta[name="author"]') &&
+      state.open && state.mode === "read" &&
+      doc.getElementById("meta-read-author").textContent === "Not set";
+    doc.getElementById("meta-close").click();
+    return fallback && opened && editing && cleared && !W.metaDialog.state().open
+      ? ok() : bad("fallback=" + !!fallback + " opened=" + opened +
+                   " edit=" + editing + " cleared=" + cleared);
   });
-
   check("PUB1", "publishable export: 1:1 replica with metadata in head", () => {
     W.openMarkdown("# T\n\nbody text");
     const out = W.publication.build();
@@ -2542,31 +2722,68 @@ setTimeout(() => {
     if (!storageProto || !descriptor || typeof descriptor.value !== "function")
       return bad("Storage.prototype.setItem could not be instrumented");
     try {
-      Object.defineProperty(storageProto, "setItem", { configurable: true, writable: true, value: function () {
-        const err = new window.DOMException("quota exceeded", "QuotaExceededError");
-        throw err;
-      } });
+      /* Exercise the storage-failure contract deliberately. Instrument the
+         Storage prototype (rather than replacing individual application
+         helpers) so Settings and DocPref encounter the same browser-level
+         quota failure. The original descriptor is restored in finally. */
+      Object.defineProperty(storageProto, "setItem", {
+        ...descriptor,
+        value: function () {
+          throw new window.DOMException("quota exceeded", "QuotaExceededError");
+        },
+      });
+      closeMetaIfOpen();
       const settingsAccepted = W.settings.set("theme", "dark");
       const settingApplied = root.getAttribute("data-theme") === "dark";
       const settingNotSaved = W.testing.settingsPersisted() === false;
       W.openMarkdown("# Persistence\n\n- [ ] retain task state");
       const task = doc.querySelector("#content input.task-checkbox");
+      if (!task) return bad("persistence fixture task checkbox missing");
       task.checked = true;
       task.dispatchEvent(new window.Event("change", { bubbles: true }));
       const taskPrefs = W.testing.docPrefGet("tasks", {});
-      W.metaDialog.open();
+
+      const metaOpened = openMetaRead();
+      const metaReadInitially = doc.getElementById("meta-read-title").textContent === "Persistence";
+      const current = W.imports.current();
+      const metaPrefKey = "mdwb:docpref:" + current.id;
+      const durableMetaBeforeFailedWrite = window.localStorage.getItem(metaPrefKey);
+      const metaEditing = enterMetaEdit();
       doc.getElementById("mf-title").value = "Session metadata";
-      W.metaDialog.save();
-      const metaStayedOpen = W.metaDialog.state().open;
+      submitMetaEdit();
+      const metaStateAfterSave = W.metaDialog.state();
+      const metaStayedOpen = metaStateAfterSave.open && metaStateAfterSave.mode === "read" &&
+        !doc.getElementById("meta-read-view").hidden && doc.getElementById("meta-form").hidden &&
+        doc.getElementById("meta-read-title").textContent === "Session metadata";
       const metaSession = W.testing.docPrefGet("meta", {});
+      const durableMetaAfterFailedWrite = window.localStorage.getItem(metaPrefKey);
+      const warning = /couldn't save on this device/i.test(toastText()) &&
+        doc.getElementById("toast").classList.contains("is-error");
+      const noFalseSuccess = !/^Opened \"?Persistence/.test(toastText());
+
+      /* The value must remain usable after the dialog is dismissed and opened
+         again in this page session, but must not be mistaken for a durable
+         localStorage write. */
+      W.metaDialog.close();
+      const reopened = openMetaRead();
+      const sessionVisibleAfterReopen = reopened &&
+        doc.getElementById("meta-read-title").textContent === "Session metadata" &&
+        W.testing.docPrefGet("meta", {}).title === "Session metadata";
+      const durableStillUnchanged = durableMetaBeforeFailedWrite === durableMetaAfterFailedWrite &&
+        window.localStorage.getItem(metaPrefKey) === durableMetaAfterFailedWrite &&
+        !(function () {
+          try {
+            const durable = JSON.parse(durableMetaAfterFailedWrite || "null");
+            return durable && durable.meta && durable.meta.title === "Session metadata";
+          } catch (e) { return false; }
+        })();
+      W.metaDialog.close();
+
       const pubResult = W.publication.setIncludeMenu(false);
       const pubSession = W.publication.includeMenu() === false;
-      const warning = /couldn't save on this device/i.test(toastText());
-      const noFalseSuccess = !/^Opened \"?Persistence/i.test(toastText());
+      const pubWarning = /couldn't save on this device/i.test(toastText());
 
-      /* A rejected replacement must leave an unsaved document intact. The
-         harness explicitly chooses Cancel here rather than relying on
-         jsdom's unimplemented native confirm dialog. */
+      /* A rejected replacement must leave the unsaved document intact. */
       const unsavedSource = W.imports.current().source;
       const originalConfirm = window.confirm;
       let confirmationProtected = false;
@@ -2579,20 +2796,24 @@ setTimeout(() => {
       }
 
       return settingsAccepted && settingApplied && settingNotSaved &&
-        taskPrefs && taskPrefs["0"] === true && metaStayedOpen &&
-        metaSession && metaSession.title === "Session metadata" &&
-        pubResult === false && pubSession && warning && noFalseSuccess && confirmationProtected
-        ? ok("session-only preferences and unsaved replacement guard verified")
+        taskPrefs && taskPrefs["0"] === true && metaOpened && metaReadInitially && metaEditing &&
+        metaStayedOpen && metaSession && metaSession.title === "Session metadata" && warning &&
+        noFalseSuccess && sessionVisibleAfterReopen && durableStillUnchanged &&
+        pubResult === false && pubSession && pubWarning && confirmationProtected
+        ? ok("session fallback survives dialog reopen, remains non-durable, and reports write failure")
         : bad("settings=" + [settingsAccepted, settingApplied, settingNotSaved] +
-              " tasks=" + JSON.stringify(taskPrefs) + " metadataOpen=" + metaStayedOpen +
-              " meta=" + JSON.stringify(metaSession) + " pub=" + [pubResult, pubSession] +
-              " confirm=" + confirmationProtected + " noFalseSuccess=" + noFalseSuccess +
-              " toast=" + toastText());
+              " tasks=" + JSON.stringify(taskPrefs) + " metaOpened=" + metaOpened +
+              " metaRead=" + metaReadInitially + " metaEdit=" + metaEditing +
+              " metaState=" + JSON.stringify(metaStateAfterSave) +
+              " meta=" + JSON.stringify(metaSession) + " warning=" + warning +
+              " successCopy=" + noFalseSuccess + " reopened=" + sessionVisibleAfterReopen +
+              " durableUnchanged=" + durableStillUnchanged + " pub=" + [pubResult, pubSession] +
+              " confirm=" + confirmationProtected + " toast=" + toastText());
     } finally {
       Object.defineProperty(storageProto, "setItem", descriptor);
-      /* The failed-write fixture deliberately leaves a non-persisted source.
-         Restore a durable fixture so later URL, clipboard and deferred-load
-         checks don't inherit the unsaved-document confirmation state. */
+      /* Restore a known durable source so later import/reader tests do not
+         inherit the intentional current-session-only persistence fixture. */
+      closeMetaIfOpen();
       const savedConfirm = window.confirm;
       const recoverySource = "# Verification recovery\n\nA clean persisted fixture.";
       try {
@@ -2603,69 +2824,12 @@ setTimeout(() => {
         if (!current || current.source !== recoverySource || !stored || stored.source !== recoverySource) {
           throw new Error("Could not restore a durable document fixture after U3 storage-failure test");
         }
-        /* The warning was raised by deliberately failing storage writes in
-           this test. Dismiss that synthetic alert during fixture teardown so
-           later clipboard/import checks start with a neutral notification
-           surface and can assert their own outcome. */
         if (W.testing.toastState().persistent) W.testing.toastDismiss();
       } finally {
         window.confirm = savedConfirm;
       }
     }
   });
-
-  check("V188-U4-POLICY", "input limits and timeout policy are exposed consistently", () => {
-    const limit = W.imports.maxBytes();
-    const timeout = W.imports.timeoutMs();
-    return limit === 10 * 1024 * 1024 && timeout === 30000
-      ? ok("10 MiB / 30 s") : bad("bytes=" + limit + " timeout=" + timeout);
-  });
-
-  checkA("V188-U4-LIMIT", "streamed URL body over limit is rejected and current document retained", async (Wl) => {
-    Wl.openMarkdown("# Limit seed");
-    const before = Wl.imports.current().source;
-    const bytes = new Uint8Array(Wl.imports.maxBytes() + 1);
-    window.fetch = () => Promise.resolve({
-      ok: true, status: 200, statusText: "OK",
-      headers: { get: (k) => /content-type/i.test(k) ? "text/markdown" : /content-length/i.test(k) ? "1" : null },
-      body: UrlStubs.body(bytes),
-    });
-    Wl.openUrlDialog.submit("https://example.test/oversize.md");
-    await drain(40);
-    const current = Wl.imports.current();
-    const state = Wl.openUrlDialog.state();
-    return current && current.source === before && state.open && !state.busy &&
-      /too large/i.test(toastText())
-      ? ok("stream byte count overrides misleading Content-Length")
-      : bad("state=" + JSON.stringify(state) + " current=" + (current && current.source) + " toast=" + toastText());
-  });
-
-  checkA("V188-U4-CANCEL", "active URL import can be cancelled and late response is ignored", async (Wl) => {
-    Wl.openMarkdown("# Cancellation seed");
-    const before = Wl.imports.current().source;
-    let resolveFetch;
-    let signal;
-    window.fetch = (url, options) => {
-      signal = options.signal;
-      return new Promise((resolve) => { resolveFetch = resolve; });
-    };
-    Wl.openUrlDialog.submit("https://example.test/slow.md");
-    await drain(2);
-    const busy = Wl.openUrlDialog.state().busy;
-    doc.getElementById("openurl-cancel").click();
-    const aborted = !!signal && signal.aborted;
-    resolveFetch(UrlStubs.md("# Late response\n\nmust not commit"));
-    await drain(30);
-    const current = Wl.imports.current();
-    Wl.openUrlDialog.open();
-    const retained = doc.getElementById("mfu-url").value === "https://example.test/slow.md";
-    Wl.openUrlDialog.close();
-    return busy && aborted && current && current.source === before && retained
-      ? ok("abort signal, late-result guard and URL retry value")
-      : bad("busy=" + busy + " aborted=" + aborted + " current=" +
-            (current && current.source) + " retained=" + retained);
-  });
-
   check("V188-U4-LOCAL", "oversized local file is rejected before FileReader", () => {
     W.openMarkdown("# Local size seed");
     const before = W.imports.current().source;

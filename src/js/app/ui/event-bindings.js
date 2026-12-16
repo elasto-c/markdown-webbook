@@ -349,7 +349,10 @@
                     }
                     if (Meta.open) {
                         e.preventDefault();
-                        Meta.close();
+                        /* Escape first backs out of the editing state. A
+                           second Escape dismisses the properties dialog. */
+                        if (Meta.mode === "edit") Meta.cancelEdit();
+                        else Meta.close();
                         return;
                     }
                     if (Help.open) {
@@ -436,8 +439,21 @@
                                   ? App.dom.tocSidebar
                                   : null;
                     if (!container) return;
-                    var focusables = container.querySelectorAll(
-                        'a[href], button:not([disabled]), input, textarea, [contenteditable="true"]',
+                    var focusables = Array.prototype.filter.call(
+                        container.querySelectorAll(
+                            'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), [contenteditable="true"]',
+                        ),
+                        function (node) {
+                            /* Ignore controls inside a hidden dialog view. The
+                               metadata panel now switches between read and edit
+                               states without removing either field set. */
+                            var parent = node;
+                            while (parent && parent !== container) {
+                                if (parent.hidden || parent.getAttribute("aria-hidden") === "true") return false;
+                                parent = parent.parentElement;
+                            }
+                            return parent === container;
+                        },
                     );
                     if (!focusables.length) return;
                     var first = focusables[0];

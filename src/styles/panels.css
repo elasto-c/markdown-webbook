@@ -273,176 +273,378 @@
                 white-space: nowrap;
             }
 
-            /* --- HTML metadata editor (publication support) ---
-               Native iOS grouped-list design. Pinned header (title left,
-               close right) with the muted subtext breathing var(--space-6)
-               above and below; one inset rounded card holds the fields as
-               38px key-value rows split by hairlines (an 88px multiline
-               editor for Description); a clean divider separates the card
-               from the full-width 50/50 action bar. Shares the help-overlay
-               backdrop, panel, radii, shadows and tokens. */
-            /* .help-panel.meta-panel: the shared .help-panel base is
-               declared LATER in this sheet, so an equal-specificity
-               override here would silently lose the cascade — the
-               doubled selector keeps the meta panel at its own width and
-               zero padding (the pin and the card own all the air). */
-            .help-panel.meta-panel {
-                width: min(520px, 100%);
-                padding: 0;
-            }
-            .meta-pin {
-                position: sticky;
-                top: 0;
-                z-index: 2;
-                background: var(--bg-color);
-                /* The subtext below owns the bottom air (space-6). */
-                padding: var(--space-5) var(--space-5) 0;
-            }
-            .meta-head {
-                display: flex;
+            /* --- Shared application modal shell ---
+               Metadata and URL import share one head/body/foot contract.
+               The head and action foot remain in view; the body is the one
+               scrollable region, so long forms never push actions away. */
+            .app-modal-backdrop {
                 align-items: center;
+                padding: max(16px, env(safe-area-inset-top))
+                    max(16px, env(safe-area-inset-right))
+                    max(16px, env(safe-area-inset-bottom))
+                    max(16px, env(safe-area-inset-left));
+            }
+            .app-modal {
+                width: min(600px, 100%);
+                max-height: min(88vh, 760px);
+                max-height: min(88dvh, 760px);
+                min-height: 0;
+                display: flex;
+                flex-direction: column;
+                overflow: hidden;
+                background: var(--bg-color);
+                color: var(--text-color);
+                border: 1px solid var(--border-soft);
+                border-radius: var(--radius-lg);
+                box-shadow: var(--shadow-2);
+                outline: none;
+            }
+            .app-modal--url {
+                width: min(560px, 100%);
+            }
+            .app-modal__head {
+                display: flex;
+                align-items: flex-start;
                 justify-content: space-between;
-                gap: var(--space-3);
+                gap: var(--space-4);
+                flex: 0 0 auto;
+                padding: var(--space-5) var(--space-5) var(--space-4);
+                border-bottom: 1px solid var(--border-soft);
+                background: var(--bg-color);
             }
-            .meta-head h2 {
+            .app-modal__heading {
+                min-width: 0;
+                flex: 1 1 auto;
+            }
+            .app-modal__title {
+                margin: 0;
+                color: var(--text-color);
                 font-size: 1.05rem;
+                line-height: 1.35;
                 font-weight: 700;
-                margin: 0;
+                letter-spacing: -0.01em;
             }
-            .meta-sub {
-                margin: 0;
-                padding: var(--space-6) 0;
+            .app-modal__description {
+                margin: var(--space-2) 0 0;
                 color: var(--secondary-text);
                 font-size: 0.84rem;
                 line-height: 1.5;
             }
-            .meta-sub code {
+            .app-modal__description code {
                 font-family: var(--font-mono);
                 font-size: 0.92em;
                 background: var(--code-bg);
                 border-radius: var(--radius-sm);
                 padding: 0.1em 0.35em;
             }
-            #meta-form {
-                padding: 0px var(--space-5) var(--space-5);
+            .app-modal__flow {
+                display: flex;
+                flex: 1 1 auto;
+                flex-direction: column;
+                min-height: 0;
+                overflow: hidden;
             }
-            /* Inset grouped card: all fields live in one minimally rounded
-               container — no separate input boxes anywhere. */
+            .app-modal__body {
+                flex: 1 1 auto;
+                min-height: 0;
+                overflow-y: auto;
+                overscroll-behavior: contain;
+                -webkit-overflow-scrolling: touch;
+                padding: var(--space-4) var(--space-5);
+                scrollbar-gutter: stable;
+            }
+            .app-modal__foot {
+                flex: 0 0 auto;
+                display: grid;
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: var(--space-3);
+                padding: var(--space-4) var(--space-5);
+                border-top: 1px solid var(--border-soft);
+                background: var(--bg-color);
+            }
+            .app-modal__foot[data-actions="1"] {
+                grid-template-columns: minmax(0, 1fr);
+            }
+            .app-modal__foot .mbtn {
+                width: 100%;
+                min-width: 0;
+                min-height: 42px;
+                white-space: normal;
+            }
+            .visually-hidden {
+                position: absolute !important;
+                width: 1px !important;
+                height: 1px !important;
+                padding: 0 !important;
+                margin: -1px !important;
+                overflow: hidden !important;
+                clip: rect(0, 0, 0, 0) !important;
+                white-space: nowrap !important;
+                border: 0 !important;
+            }
+
+            /* --- Shared form-field building blocks ---
+               Dialog-specific forms compose these base controls with their
+               own layout/variants instead of defining separate input skins. */
+            .form-field {
+                display: grid;
+                gap: var(--space-2);
+                min-width: 0;
+            }
+            .form-label {
+                display: block;
+                margin: 0;
+                color: var(--secondary-text);
+                font-size: 0.78rem;
+                line-height: 1.4;
+                font-weight: 650;
+            }
+            .form-control {
+                display: block;
+                width: 100%;
+                min-width: 0;
+                min-height: 40px;
+                padding: 8px 10px;
+                border: 1px solid var(--border-color);
+                border-radius: var(--radius-md);
+                background: var(--bg-color);
+                color: var(--text-color);
+                font: inherit;
+                font-size: 0.92rem;
+                line-height: 1.45;
+                caret-color: var(--accent-color);
+                transition: border-color 0.14s ease, background-color 0.14s ease;
+            }
+            .form-control::placeholder {
+                color: var(--secondary-text);
+                opacity: 0.7;
+            }
+            .form-control:focus-visible {
+                outline: 2px solid var(--accent-color);
+                outline-offset: 1px;
+                border-color: var(--accent-color);
+            }
+            .form-control:disabled {
+                opacity: 0.58;
+                cursor: not-allowed;
+            }
+            /* Native date controls follow the application's resolved theme,
+               keeping the calendar affordance legible in either scheme. */
+            .form-control[type="date"] {
+                color-scheme: light;
+                appearance: auto;
+                -webkit-appearance: auto;
+            }
+            [data-theme="dark"] .form-control[type="date"] {
+                color-scheme: dark;
+            }
+            .form-control[type="date"]::-webkit-calendar-picker-indicator {
+                display: block;
+                visibility: visible;
+                opacity: 1;
+                cursor: pointer;
+                background-color: transparent;
+            }
+            .form-control--multiline {
+                min-height: 76px;
+                resize: vertical;
+            }
+            /* Bare input: the surrounding row supplies the surface and spacing. */
+            .form-control--bare {
+                min-height: 44px;
+                padding: 0;
+                border: 0;
+                border-radius: 0;
+                background: transparent;
+                box-shadow: none;
+            }
+            .form-control--bare:focus-visible {
+                outline-offset: 3px;
+                border-color: transparent;
+            }
+
+            /* --- Document properties (readable and editable metadata) --- */
             .meta-card {
                 border: 1px solid var(--border-soft);
                 border-radius: var(--radius-lg);
                 background: var(--code-bg);
                 overflow: hidden;
             }
-            /* Key-value rows: a fixed 38px measure, label left, value
-               right, both vertically centred. */
-            .meta-row {
-                position: relative;
-                display: flex;
-                align-items: center;
-                gap: var(--space-3);
-                height: 38px;
-                padding: 0 var(--space-4);
-                transition: background 0.12s ease;
+            .meta-list {
+                margin: 0;
+                padding: 0;
             }
-            .meta-row:focus-within {
-                background: var(--btn-hover);
+            .meta-field {
+                min-width: 0;
+                padding: var(--space-3) var(--space-4);
             }
-            /* Hairline between rows, inset to the label edge (iOS style). */
-            .meta-row + .meta-row::before {
-                content: "";
-                position: absolute;
-                top: 0;
-                left: var(--space-4);
-                right: 0;
+            .meta-field + .meta-field,
+            .meta-edit-field + .meta-edit-field {
                 border-top: 1px solid var(--border-soft);
             }
-            .meta-row label {
-                flex: 0 0 auto;
-                min-width: 92px;
-                height: 38px;
-                display: flex;
-                align-items: center;
-                /* Labels speak in the theme's own typeface (--font-body),
-                   not a hardcoded serif family. */
-                font-family: var(--font-body);
-                font-size: 0.95rem;
-                font-weight: 700;
-                color: var(--text-color);
-                cursor: text;
-            }
-            .meta-row input,
-            .meta-row .meta-edit {
-                flex: 1 1 auto;
-                min-width: 0;
-                border: none;
-                background: transparent;
-                font: inherit;
-                font-size: 0.95rem;
-                color: var(--text-color);
-                caret-color: var(--accent-color);
-            }
-            .meta-row input {
-                height: 38px;
-                padding: 0;
-                text-align: right;
-            }
-            /* Description: an 88px borderless multiline editor. It scrolls
-               its overflow without ever drawing a scrollbar, pastes plain
-               text only, and grows no border when focused. */
-            .meta-row .meta-edit {
+            .meta-field dt,
+            .meta-edit-field > label {
                 display: block;
-                height: 88px;
-                margin: 10px 0;
-                padding: 0;
-                text-align: left;
-                line-height: 1.45;
-                overflow-y: auto;
-                scrollbar-width: none;
-                -ms-overflow-style: none;
-                -webkit-overflow-scrolling: touch;
-                -webkit-user-modify: read-write-plaintext-only;
+                margin: 0;
+                color: var(--secondary-text);
+                font-size: 0.76rem;
+                line-height: 1.35;
+                font-weight: 700;
+                letter-spacing: 0.025em;
             }
-            .meta-row .meta-edit::-webkit-scrollbar {
+            .meta-field dd {
+                min-width: 0;
+                margin: 5px 0 0;
+                color: var(--text-color);
+                font-size: 0.94rem;
+                line-height: 1.5;
+                overflow-wrap: anywhere;
+            }
+            .meta-field dd.meta-empty,
+            .meta-empty {
+                color: var(--secondary-text);
+                opacity: 0.76;
+                font-style: italic;
+            }
+            .meta-preserve-lines {
+                white-space: pre-wrap;
+            }
+            .meta-break {
+                overflow-wrap: anywhere;
+                word-break: break-word;
+            }
+            .meta-field dd a {
+                color: var(--accent-color);
+                text-decoration: underline;
+                text-decoration-color: var(--border-color);
+                text-underline-offset: 2px;
+            }
+            .meta-author-list {
+                margin: 0;
+                padding: 0;
+                list-style: none;
+                display: grid;
+                gap: 2px;
+            }
+            .meta-read-image img {
+                display: block;
+                width: 72px;
+                height: 72px;
+                object-fit: cover;
+                border: 1px solid var(--border-soft);
+                border-radius: var(--radius-md);
+                background: var(--bg-color);
+            }
+            .meta-read-image img[hidden] {
                 display: none;
             }
-            .meta-row input:focus,
-            .meta-row .meta-edit:focus {
-                outline: none;
-                border: none;
-                box-shadow: none;
+            .meta-edit-card {
+                padding: 0;
             }
-            .meta-row input::placeholder {
-                color: var(--secondary-text);
-                opacity: 0.7;
+            .meta-edit-field {
+                display: grid;
+                gap: var(--space-2);
+                min-width: 0;
+                padding: var(--space-3) var(--space-4);
             }
-            /* The Description row keeps its 88px editor; the label pins to
-               the top-left so its first line sits on the editor's first
-               line of text. */
-            .meta-row-start {
-                height: auto;
-                min-height: 88px;
-                align-items: flex-start;
-            }
-            .meta-row-start label {
-                height: 38px;
-                margin: 6px 0;
-                align-items: flex-start;
-            }
-            /* Action bar beneath a clean divider: two equal buttons that
-               span the full width — outlined Cancel, solid-default Save. */
-            .meta-foot {
+            .meta-edit-field > .meta-edit-label {
                 display: flex;
+                align-items: baseline;
+                justify-content: space-between;
                 gap: var(--space-3);
-                margin-top: var(--space-4);
-                padding-top: var(--space-4);
-                border-top: 1px solid var(--border-soft);
+                margin: 0;
+                color: var(--text-color);
+                font-size: 0.87rem;
+                letter-spacing: 0;
+            }
+            .meta-edit-field .meta-edit-control {
+                font-size: 0.92rem;
+            }
+            .meta-edit-field > label span {
+                color: var(--secondary-text);
+                font-size: 0.74rem;
+                font-weight: 400;
+                text-align: right;
+            }
+            .meta-image-editor {
+                display: flex;
+                align-items: center;
+                gap: var(--space-3);
+                flex-wrap: wrap;
+            }
+            .meta-image-preview-wrap {
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                width: 72px;
+                height: 72px;
+                flex: 0 0 72px;
+                overflow: hidden;
+                border: 1px dashed var(--border-color);
+                border-radius: var(--radius-md);
+                background: var(--bg-color);
+                font-size: 0.72rem;
+                text-align: center;
+                padding: 4px;
+            }
+            .meta-image-preview-wrap img {
+                width: 100%;
+                height: 100%;
+                object-fit: cover;
+                border-radius: calc(var(--radius-md) - 2px);
+            }
+            .meta-image-preview-wrap img[hidden] {
+                display: none;
+            }
+            .meta-image-actions {
+                display: flex;
+                align-items: center;
+                gap: var(--space-2);
+                flex-wrap: wrap;
+            }
+            /* The URL field is intentionally bare: the modal body supplies
+               layout spacing, while the control itself carries no inset or box. */
+            .openurl-row {
+                min-width: 0;
+                padding: 0;
+                border: 1px solid var(--form-border);
+                border-radius: var(--radius-md);
+                background: var(--form-surface);
+                overflow: hidden;
+                box-shadow: inset 0 1px 2px rgba(31, 35, 40, 0.045);
+                transition: border-color 0.14s ease, box-shadow 0.14s ease, background-color 0.14s ease;
+            }
+            .openurl-row:hover:not(:focus-within) {
+                border-color: var(--secondary-text);
+            }
+            [data-theme="dark"] .openurl-row {
+                box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.18);
+            }
+            .openurl-row:focus-within {
+                border-color: var(--accent-color);
+                box-shadow: 0 0 0 3px var(--btn-active);
+            }
+            .openurl-row .form-control--bare {
+                min-height: 44px;
+                padding: 0;
+                border: 0;
+                border-radius: 0;
+                background: transparent;
+                font-size: 0.94rem;
+            }
+            .openurl-row .form-control--bare:focus-visible {
+                outline: none;
+                border-color: transparent;
             }
             .mbtn {
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                gap: var(--space-2);
                 font: inherit;
-                font-size: 0.95rem;
+                font-size: 0.9rem;
                 font-weight: 600;
-                height: 38px;
+                min-height: 38px;
                 padding: 0 var(--space-4);
                 border-radius: 10px;
                 border: 1px solid var(--border-color);
@@ -451,60 +653,19 @@
                 cursor: pointer;
                 transition: background 0.12s ease;
             }
-            .mbtn:hover {
-                background: var(--btn-hover);
-            }
-            .meta-foot .mbtn {
-                flex: 1 1 50%;
-                width: 100%;
-            }
-            /* Save is the solid default: filled with the theme's own text
-               colour (white on dark, black on light), Cancel stays a muted
-               outline beside it. */
-            .mbtn.primary {
-                background: var(--text-color);
-                border-color: var(--text-color);
-                color: var(--bg-color);
-            }
-            .mbtn.primary:hover {
-                background: var(--text-color);
-                opacity: 0.9;
-            }
-            .mbtn:disabled {
-                cursor: default;
-            }
-
-            /* --- Open-from-url dialog (1.8.0) ---------------------------------
-               The meta-panel shell hosting one label-less url field: single
-               line, left-aligned text, same 38px row voice. The Open button
-               owns the async loading state — the label swaps to a spinner,
-               the control goes inert, and failures re-enable the form with
-               an error toast while successes close the dialog silently. */
-            #openurl-form {
-                padding: 0px var(--space-5) var(--space-5);
-            }
-            .openurl-row input {
-                /* .meta-row input right-aligns values; a url field reads
-                   left-to-right (declared after it, same specificity). */
-                text-align: left;
-            }
-            #openurl-open {
-                display: inline-flex;
-                align-items: center;
-                justify-content: center;
-            }
+            /* URL import loading state: keep the button's dimensions stable,
+               replace its visible label with an animated progress indicator,
+               and retain an explicit accessible name on the button itself. */
             .mbtn .mbtn-spinner {
                 display: none;
-                width: 16px;
-                height: 16px;
-                flex: 0 0 auto;
+                width: 0.9em;
+                height: 0.9em;
+                flex: 0 0 0.9em;
+                box-sizing: border-box;
                 border: 2px solid currentColor;
-                border-right-color: transparent;
+                border-top-color: transparent;
                 border-radius: 50%;
-                animation: mbtn-spin 0.7s linear infinite;
-            }
-            .mbtn.is-loading {
-                pointer-events: none;
+                animation: mbtn-spin 0.72s linear infinite;
             }
             .mbtn.is-loading .mbtn-label {
                 display: none;
@@ -513,22 +674,52 @@
                 display: inline-block;
             }
             @keyframes mbtn-spin {
-                to {
-                    transform: rotate(360deg);
+                to { transform: rotate(360deg); }
+            }
+            @media (prefers-reduced-motion: reduce) {
+                .mbtn .mbtn-spinner {
+                    animation: none;
                 }
             }
+            .mbtn:hover {
+                background: var(--btn-hover);
+            }
+            .mbtn:focus-visible {
+                outline: 2px solid var(--accent-color);
+                outline-offset: 2px;
+            }
+            .mbtn.primary {
+                background: var(--text-color);
+                border-color: var(--text-color);
+                color: var(--bg-color);
+            }
+            .mbtn.primary:hover {
+                background: var(--text-color);
+                filter: brightness(0.94);
+            }
             @media (max-width: 480px) {
-                .meta-row label {
-                    min-width: 74px;
+                .app-modal__head {
+                    padding: var(--space-4) var(--space-4) var(--space-3);
+                }
+                .app-modal__body {
+                    padding: var(--space-3) var(--space-4);
+                }
+                .app-modal__foot {
+                    gap: var(--space-2);
+                    padding: var(--space-3) var(--space-4);
+                }
+                .meta-edit-field > label {
+                    align-items: flex-start;
+                    flex-direction: column;
+                    gap: 2px;
+                }
+                .meta-edit-field > label span {
+                    text-align: left;
                 }
             }
 
-            /* Shared dialog panel shell (shortcuts overlay; the metadata
-               editor extends it below). One coherent chrome: --radius-lg
-               corners, same border, shadow and backdrop as the palette,
-               and a 1.05rem/700 header voice shared with .meta-head h2.
-               Panel padding is --space-4; the meta panel zeroes it — its
-               sticky pin and inset card own all the air. */
+            /* Shared panel treatment for the shortcuts/help overlay and
+               palette-adjacent surfaces. Feature modals use .app-modal above. */
             .help-panel {
                 width: min(560px, 100%);
                 max-height: 80vh;

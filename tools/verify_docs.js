@@ -29,6 +29,10 @@ const browserWorkflow = read(".github/workflows/browser-compatibility.yml");
 const releaseWorkflow = read(".github/workflows/release.yml");
 const releasePackager = read("tools/package_release.js");
 const navigationVerify = read("tools/verify_v191_navigation.js");
+const metadataVerify = read("tools/verify_v192_metadata.js");
+const verifyRunner = read("tools/verify_all.js");
+const metadataSource = read("src/js/app/documents/metadata.js");
+const publicationSource = read("src/js/app/documents/publication.js");
 const packageScripts = pkg.scripts || {};
 let passed = 0;
 let failed = 0;
@@ -51,15 +55,27 @@ check("package, lockfile and runtime versions agree",
 check("README current version agrees with source",
     readme.includes(`**Current version: ${pkg.version}**`));
 check("retained regression suites validate and label the current release",
-    verifySource.includes("v1.9.1 regression (v1.8.8 source preprocessing)") &&
-    verifyUi.includes('W.version !== "1.9.1"') &&
-    verifyUi.includes("v1.9.1 regression (v1.8.9 UI corpus)"));
+    verifySource.includes("v1.9.2 regression (v1.8.8 source preprocessing)") &&
+    verifyUi.includes('W.version !== "1.9.2"') &&
+    verifyUi.includes("v1.9.2 regression (v1.8.9 UI corpus)"));
 check("committed standalone carries the current runtime version",
     distribution.includes(`APP_VERSION = "${pkg.version}"`));
-check("v1.9.1 navigation/print suite is part of npm verification",
-    packageScripts.verify.includes("tools/verify_v191_navigation.js") &&
+const requiredVerifyStages = [
+    "verify_v188_source.js", "verify_refactor.js", "verify_v189_ui.js",
+    "verify_v191_navigation.js", "verify_v192_metadata.js", "verify_docs.js",
+];
+const stagePositions = requiredVerifyStages.map((stage) => verifyRunner.indexOf(stage));
+const stagesPresentAndOrdered = stagePositions.every((position, index) =>
+    position >= 0 && (index === 0 || position > stagePositions[index - 1]));
+check("all ordered regression suites run and npm verification aggregates failures",
+    packageScripts.verify === "node tools/verify_all.js" && stagesPresentAndOrdered &&
+    verifyRunner.includes("spawnSync(process.execPath") &&
+    verifyRunner.includes("if (result.status !== 0)") &&
     navigationVerify.includes("beforeprint") && navigationVerify.includes("afterprint") &&
-    navigationVerify.includes("H6-ACTIVE-PATH") && navigationVerify.includes("N2-PRINT-CLEANUP"));
+    navigationVerify.includes("H6-ACTIVE-PATH") && navigationVerify.includes("N2-PRINT-CLEANUP") &&
+    metadataVerify.includes("M1-READ-MODE") && metadataVerify.includes("M4-PUBLICATION") &&
+    metadataSource.includes("MAX_IMAGE_BYTES: 256 * 1024") &&
+    publicationSource.includes("og:description"));
 check("v1.9.1 documentation describes hierarchical TOC and print contents",
     /independently collapsible/i.test(guide) && /generated hierarchical \*\*Contents\*\*/i.test(guide) &&
     /Nav\.buildHeadingList/.test(architecture));
@@ -125,8 +141,8 @@ check("release workflow validates and publishes only versioned checksummed asset
     releaseWorkflow.includes("--verify-tag") && releaseWorkflow.includes("package_release.js") &&
     releasePackager.includes("markdown-webbook-v${version}.html") &&
     releasePackager.includes("sha256") && releasePackager.includes('tag !== "v" + version'));
-check("historical changelog remains intact and current v1.9.1 entry exists",
-    changelog.includes("| 1.9.1 |") && changelog.includes("| 1.9.0 |") && changelog.includes("1.8.8") && changelog.includes("AST-driven"));
+check("historical changelog remains intact and current v1.9.2 entry exists",
+    changelog.includes("| 1.9.2 |") && changelog.includes("| 1.9.1 |") && changelog.includes("| 1.9.0 |") && changelog.includes("1.8.8") && changelog.includes("AST-driven"));
 
 const docs = [
     "README.md", "CHANGELOG.md", "CONTRIBUTING.md",

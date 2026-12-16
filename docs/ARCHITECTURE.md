@@ -60,6 +60,7 @@ markdown-webbook/
 │   │       │   └── lightbox.js
 │   │       ├── application/controller.js
 │   │       └── ui/
+│   │           ├── modal.js
 │   │           ├── ui.js
 │   │           └── event-bindings.js
 │   ├── styles/
@@ -79,10 +80,10 @@ markdown-webbook/
 | Persistence | `persistence/storage.js`, `persistence/settings.js` | Use the existing `mdwb:` localStorage namespace; manage per-document overrides and reader settings. |
 | Document state | `documents/source.js` | Restore and persist the current document, retain import provenance, and create safely escaped embedded-document payloads. |
 | Export and publication | `documents/exporter.js`, `documents/publication.js` | Copy/download Markdown and rendered text, generate standalone HTML, and build publishable replicas with authoring controls removed. Publication uses document source and per-document preferences. |
-| Import and metadata | `documents/media-tools.js`, `metadata.js`, `url-import.js` | Apply the shared import-time media policy, edit publication metadata and perform user-initiated bounded/cancellable remote Markdown imports. The controller owns operation identity, provenance and commit eligibility. |
+| Import and metadata | `documents/media-tools.js`, `metadata.js`, `url-import.js` | Apply the shared import-time media policy, provide readable/editable document properties with compatible per-document persistence and publishable-head metadata, and perform user-initiated bounded/cancellable remote Markdown imports. Both modal workflows use the common `ui/modal.js` lifecycle component. The controller owns operation identity, provenance and commit eligibility. |
 | Reader interactions | `reader/navigation.js`, `find.js`, `command-palette.js`, `help.js`, `lightbox.js` | Hierarchical table of contents with independent branch disclosures, active-path expansion, heading-derived print contents, scrollspy/progress, non-destructive search with an explicit 2,000-match truncation state, command execution, shortcut help, and image preview/zoom/pan. |
 | Application orchestration | `application/controller.js` | Own app state, boot sequence, document lifecycle, render/update coordination, settings synchronisation, file import and error presentation. |
-| UI wiring | `ui/ui.js`, `ui/event-bindings.js` | Provide context-sensitive single-toast feedback and attach toolbar, empty-state import, table-scroll, document-menu, keyboard and drag/drop handlers to the controller. |
+| UI components and wiring | `ui/modal.js`, `ui/ui.js`, `ui/event-bindings.js` | Provide shared modal/backdrop/focus-restoration behaviour, reusable `.form-field` / `.form-label` / `.form-control` primitives, context-sensitive single-toast feedback, and toolbar, empty-state import, table-scroll, document-menu, keyboard and drag/drop handlers. Metadata-specific controls compose the shared form primitives; URL import uses the bare-input variant. |
 
 ### Composition order
 
@@ -91,9 +92,11 @@ markdown-webbook/
 1. The runtime scope and core helpers are defined first.
 2. The Markdown engine, sanitizer, highlighter and enhancer are defined before the parser's render entry point is used.
 3. Storage and source state precede settings, export and publication modules.
-4. Reader, import, media and metadata modules are defined before the application controller starts.
+4. Reader, import, media, shared modal and metadata modules are defined before the application controller starts.
 5. The event-binding module extends `App` with `App.bindChrome` after the controller object exists. Startup only runs later, from `entry.js`, so the method is present before `App.boot()` executes.
 6. The final entry module installs the error boundary, exposes `window.MDWebbook`, starts the app after the DOM is ready, and closes the IIFE.
+
+`Meta.effectiveMeta()` is the single precedence path for editor display, document title surfaces and publication output: explicitly stored keys (including empty strings) win; absent title/author/publication-date keys use the existing document title, author and frontmatter `date` fallbacks; description and the other optional properties remain absent unless explicitly supplied. Existing `title`, `author` and `description` fields stay in the same `DocPref` record. Authors are one name per line in the existing text field. Preview images are signature-checked JPEG/PNG/WebP data URLs capped at 256 KiB and remain in the same document preference; no remote image service or new storage layer is used. Publication metadata is created through DOM APIs, and absent document descriptions remove the shell's generic description from the published head.
 
 The `App` controller is intentionally retained as the orchestration point. Each import receives a monotonically identified operation context containing its origin, filename/extension provenance and cancellation signal where available. The context follows source reading, preparation and rendering; a commit is accepted only if its operation has not been cancelled and no later-started operation has already committed. Large-document deferred renders retain the same context. The controller does not keep shared pending filename state.
 

@@ -379,7 +379,7 @@
                 if (doc.persisted) {
                     if (origin === "restored")
                         UI.toast('Restored "' + Meta.effectiveMeta().title + '"');
-                    else if (origin === "imported" || origin === "pasted")
+                    else if (origin === "imported" || origin === "pasted" || origin === "url")
                         UI.toast('Opened "' + Meta.effectiveMeta().title + '"');
                 }
                 App.finishImport(ctx);

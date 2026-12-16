@@ -1,12 +1,16 @@
 
             /* --- Design tokens --- */
             :root {
+                color-scheme: light;
                 --bg-color: #ffffff;
                 --text-color: #1f2328;
                 --secondary-text: #656d76;
                 --accent-color: #0969da;
                 --code-bg: #f6f8fa;
                 --border-color: #d0d7de;
+                /* Recessed form surfaces remain distinct from the page and modal. */
+                --form-surface: #eef2f6;
+                --form-border: #9aa8b6;
                 --header-bg: rgba(255, 255, 255, 0.72);
                 --btn-hover: rgba(31, 35, 40, 0.06);
                 --btn-active: rgba(9, 105, 218, 0.12);
@@ -133,12 +137,16 @@
             }
 
             [data-theme="dark"] {
+                color-scheme: dark;
                 --bg-color: #0d1117;
                 --text-color: #e6edf3;
                 --secondary-text: #7d8590;
                 --accent-color: #539bf5;
                 --code-bg: #161b22;
                 --border-color: #30363d;
+                /* Dark form surfaces use a visible edge without a bright outline. */
+                --form-surface: #1b2530;
+                --form-border: #5b6a79;
                 --header-bg: rgba(13, 17, 23, 0.72);
                 --btn-hover: rgba(240, 246, 252, 0.08);
                 --btn-active: rgba(83, 155, 245, 0.22);

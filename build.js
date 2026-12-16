@@ -51,6 +51,7 @@ const APP_MODULES = [
     "src/js/app/documents/exporter.js",
     "src/js/app/documents/publication.js",
     "src/js/app/documents/media-tools.js",
+    "src/js/app/ui/modal.js",
     "src/js/app/documents/metadata.js",
     "src/js/app/documents/url-import.js",
     "src/js/app/reader/navigation.js",

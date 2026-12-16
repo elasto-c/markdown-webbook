@@ -93,7 +93,7 @@ function report() {
     }
     const passed = results.filter((result) => result.passed).length;
     const failed = results.length - passed;
-    console.log(`\nv1.9.1 navigation/print: ${passed} passed / ${failed} failed / ${results.length} total`);
+    console.log(`\nretained navigation/print regression: ${passed} passed / ${failed} failed / ${results.length} total`);
     dom.window.close();
     if (failed) process.exitCode = 1;
 }
@@ -101,8 +101,8 @@ function report() {
 (async () => {
     await wait(180);
     const W = window.MDWebbook;
-    if (!W || W.version !== "1.9.1") {
-        console.error("FATAL: expected Markdown Webbook 1.9.1", W && W.version, jsdomErrors.slice(0, 4));
+    if (!W || W.version !== "1.9.2") {
+        console.error("FATAL: expected Markdown Webbook 1.9.2", W && W.version, jsdomErrors.slice(0, 4));
         process.exitCode = 1;
         dom.window.close();
         return;
@@ -365,7 +365,7 @@ function report() {
 
     report();
 })().catch((error) => {
-    console.error("FATAL: v1.9.1 navigation verification crashed", error && error.stack || error);
+    console.error("FATAL: retained navigation verification crashed", error && error.stack || error);
     dom.window.close();
     process.exitCode = 1;
 });
