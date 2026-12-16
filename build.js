@@ -56,6 +56,7 @@ const APP_MODULES = [
     "src/js/app/documents/url-import.js",
     "src/js/app/reader/navigation.js",
     "src/js/app/reader/find.js",
+    "src/js/app/reader/tables.js",
     "src/js/app/reader/command-palette.js",
     "src/js/app/reader/help.js",
     "src/js/app/reader/lightbox.js",
