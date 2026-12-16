@@ -43,141 +43,112 @@
                 scroll-behavior: auto !important;
             }
 
-            /* --- Print / PDF path (R14, M4) ---
+            /* --- Print / PDF path (R14, M4; reworked 1.9.3) ---
+               Printing is an application state, not a stylesheet branch:
+               the app toggles data-printing on <html> from its existing
+               beforeprint/afterprint hooks (every print path — the menu
+               item, Ctrl/Cmd+P, the browser's own command — fires them),
+               so the paged presentation is plain attribute-driven CSS
+               with zero media queries. @page itself is a paged-media rule
+               and never applies to the screen.
+
                Paper follows the reader: theme, text size, line height,
                measure, typeface and header accent all flow through
-               untouched. Only the chrome is removed, and print-color-adjust
-               keeps dark themes and token backgrounds faithful on paper.
-               Margins are part of the page too: the @page box is full-bleed,
-               the canvas paints the theme background edge to edge, and real
-               margins are simulated with padding that is CLONED onto every
-               fragmented sheet (box-decoration-break), so no printed page
-               ever shows a white margin frame again. */
-            @media print {
-                html,
-                body {
-                    background: var(--bg-color);
-                    -webkit-print-color-adjust: exact;
-                    print-color-adjust: exact;
-                }
-                .toolbar,
-                .search-layer,
-                .palette-backdrop,
-                .help-backdrop,
-                .toc-sidebar,
-                .scrim,
-                .toast,
-                .drop-overlay,
-                .btn-top,
-                .progress,
-                .read-progress,
-                .skip-link,
-                .popover,
-                .lightbox,
-                .h-anchor {
-                    display: none !important;
-                }
-                body {
-                    display: block;
-                    padding: 18mm 16mm;
-                    box-decoration-break: clone;
-                    -webkit-box-decoration-break: clone;
-                }
-                .container {
-                    padding: 0;
-                }
-                .print-toc:not([hidden]) {
-                    display: block !important;
-                    margin: 0 0 14mm;
-                    padding: 0;
-                    break-after: page;
-                    page-break-after: always;
-                }
-                .print-toc h1 {
-                    margin: 0 0 8mm;
-                    font-size: 1.5rem;
-                    line-height: 1.2;
-                    break-after: avoid;
-                }
-                .print-toc-list {
-                    list-style: none;
-                    margin: 0;
-                    padding: 0;
-                }
-                .print-toc-list li {
-                    margin: 2.5mm 0;
-                    break-inside: avoid;
-                }
-                .print-toc-list .print-toc-list {
-                    margin: 1.5mm 0 1.5mm 7mm;
-                    padding-left: 4mm;
-                    border-left: 0.25mm solid #bbb;
-                }
-                .print-toc-link {
-                    color: inherit;
-                    text-decoration: none;
-                    overflow-wrap: anywhere;
-                }
-                .print-toc[hidden] {
-                    display: none !important;
-                }
-                /* The code toolbar is editing chrome, not content */
-                .code-header {
-                    display: none !important;
-                }
-                #content h1,
-                #content h2,
-                #content h3 {
-                    break-after: avoid;
-                }
-                .code-wrapper,
-                .table-wrapper,
-                blockquote,
-                figure,
-                tr {
-                    break-inside: avoid;
-                }
-                #content pre {
-                    white-space: pre-wrap;
-                    overflow-x: visible;
-                }
-                /* Paper cannot scroll: relax the screen-only column cap
-                   and table pins, hide the scroll shadows and unfold
-                   collapsed code so nothing clips on paper. */
-                .table-scroll {
-                    overflow: visible;
-                }
-                #content table {
-                    width: auto;
-                    min-width: 0 !important;
-                }
-                .table-wrapper .td-cap {
-                    max-width: none;
-                    overflow-wrap: anywhere;
-                }
-                .table-wrapper::before,
-                .table-wrapper::after {
-                    display: none;
-                }
-                #content th,
-                #content td {
-                    max-width: none;
-                }
-                #content .code-wrapper.is-collapsed pre {
-                    height: auto;
-                    overflow: visible;
-                }
-                #content .code-wrapper.is-collapsed pre::after {
-                    display: none;
-                }
-                #content a[href^="http"]::after {
-                    content: " (" attr(href) ")";
-                    font-size: 0.8em;
-                    color: #555;
-                    word-break: break-all;
-                }
-                @page {
-                    margin: 0;
-                }
+               untouched. Only the chrome is removed, and
+               print-color-adjust keeps dark themes and token backgrounds
+               faithful on paper. Margins are part of the page too: the
+               @page box is full-bleed, the canvas paints the theme
+               background edge to edge, and real margins are simulated with
+               padding that is CLONED onto every fragmented sheet
+               (box-decoration-break), so no printed page ever shows a
+               white margin frame again. */
+            @page {
+                margin: 0;
             }
-        
+            html[data-printing="true"],
+            html[data-printing="true"] body {
+                background: var(--bg-color);
+                -webkit-print-color-adjust: exact;
+                print-color-adjust: exact;
+            }
+            html[data-printing="true"] .toolbar,
+            html[data-printing="true"] .search-layer,
+            html[data-printing="true"] .palette-backdrop,
+            html[data-printing="true"] .help-backdrop,
+            html[data-printing="true"] .toc-sidebar,
+            html[data-printing="true"] .scrim,
+            html[data-printing="true"] .toast,
+            html[data-printing="true"] .drop-overlay,
+            html[data-printing="true"] .btn-top,
+            html[data-printing="true"] .progress,
+            html[data-printing="true"] .read-progress,
+            html[data-printing="true"] .skip-link,
+            html[data-printing="true"] .menu,
+            html[data-printing="true"] .lightbox,
+            html[data-printing="true"] .h-anchor {
+                display: none !important;
+            }
+            html[data-printing="true"] body {
+                display: block;
+                padding: 18mm 16mm;
+                box-decoration-break: clone;
+                -webkit-box-decoration-break: clone;
+            }
+            html[data-printing="true"] .container {
+                padding: 0;
+            }
+            /* The code toolbar is editing chrome, not content */
+            html[data-printing="true"] .code-header {
+                display: none !important;
+            }
+            html[data-printing="true"] #content h1,
+            html[data-printing="true"] #content h2,
+            html[data-printing="true"] #content h3 {
+                break-after: avoid;
+            }
+            html[data-printing="true"] .code-wrapper,
+            html[data-printing="true"] .table-wrapper,
+            html[data-printing="true"] blockquote,
+            html[data-printing="true"] figure,
+            html[data-printing="true"] tr {
+                break-inside: avoid;
+            }
+            html[data-printing="true"] #content pre {
+                white-space: pre-wrap;
+                overflow-x: visible;
+            }
+            /* Paper cannot scroll: relax the screen-only column cap
+               and table pins, hide the scroll shadows and unfold
+               collapsed code so nothing clips on paper. */
+            html[data-printing="true"] .table-scroll {
+                overflow: visible;
+            }
+            html[data-printing="true"] #content table {
+                width: auto;
+                min-width: 0 !important;
+            }
+            html[data-printing="true"] .table-wrapper .td-cap {
+                max-width: none;
+                overflow-wrap: anywhere;
+            }
+            html[data-printing="true"] .table-wrapper::before,
+            html[data-printing="true"] .table-wrapper::after {
+                display: none;
+            }
+            html[data-printing="true"] #content th,
+            html[data-printing="true"] #content td {
+                max-width: none;
+            }
+            html[data-printing="true"] #content .code-wrapper.is-collapsed pre {
+                height: auto;
+                overflow: visible;
+            }
+            html[data-printing="true"] #content .code-wrapper.is-collapsed pre::after {
+                display: none;
+            }
+            html[data-printing="true"] #content a[href^="http"]::after {
+                content: " (" attr(href) ")";
+                font-size: 0.8em;
+                color: #555;
+                word-break: break-all;
+            }
