@@ -6,9 +6,16 @@
     App.bindChrome = function () {
             App.dom.btnToc.addEventListener("click", App.toggleToc);
             App.dom.scrim.addEventListener("click", App.closeToc);
-            App.dom.btnAa.addEventListener("click", App.toggleAa);
             App.dom.btnMore.addEventListener("click", App.toggleMore);
-            App.dom.btnDocs.addEventListener("click", App.toggleDocs);
+            App.dom.moreMenu.addEventListener("click", function (e) {
+                var back = e.target.closest("[data-menu-back]");
+                if (back) {
+                    App.showMoreView("home");
+                    return;
+                }
+                var route = e.target.closest("[data-menu-view]");
+                if (route) App.showMoreView(route.getAttribute("data-menu-view"), route);
+            });
             App.dom.btnOpenEmpty.addEventListener("click", function () {
                 App.dom.fileInput.click();
             });
@@ -32,7 +39,7 @@
             /* Document menu: import, url import, metadata, export suite
                (R14, 1.8.0) and the publication preference. Published
                replicas strip the authoring items (mi-open / mi-open-url /
-               mi-meta / mi-publish / mi-pubmenu), so those bindings must
+               mi-meta / mi-export / mi-pubmenu), so those bindings must
                tolerate absence — removed, not hidden. */
             var bindMenuItem = function (id, fn) {
                 var el = $(id);
@@ -43,7 +50,7 @@
                 App.dom.fileInput.click();
             });
             bindMenuItem("mi-open-url", function () {
-                App.closePopovers();
+                App.closePopovers(true);
                 OpenUrl.openEditor();
             });
             bindMenuItem("mi-paste", function () {
@@ -51,7 +58,7 @@
                 App.pasteFromClipboard();
             });
             bindMenuItem("mi-meta", function () {
-                App.closePopovers();
+                App.closePopovers(true);
                 Meta.openEditor();
             });
             $("mi-copy-md").addEventListener("click", function () {
@@ -71,7 +78,7 @@
                 App.closePopovers();
                 Exporter.download();
             });
-            $("mi-export").addEventListener("click", function () {
+            bindMenuItem("mi-export", function () {
                 App.closePopovers();
                 Exporter.exportHTML();
             });
@@ -90,26 +97,13 @@
                 App.toggleStripMedia();
             });
 
-            /* Compact more-menu (search + customisation collapse here) and
-               palette/shortcuts entries (R17/R19). */
-            $("mi-find").addEventListener("click", function () {
-                App.closePopovers();
-                Find.show();
-            });
-            $("mi-settings").addEventListener("click", function () {
-                App.closePopovers();
-                App.toggleAa();
-            });
+            /* Command and Shortcuts retain their existing implementations. */
             $("mi-palette").addEventListener("click", function () {
-                App.closePopovers();
+                App.closePopovers(true);
                 Palette.openPalette();
             });
             $("mi-shortcuts-menu").addEventListener("click", function () {
-                App.closePopovers();
-                Help.openHelp();
-            });
-            $("mi-shortcuts-aa").addEventListener("click", function () {
-                App.closePopovers();
+                App.closePopovers(true);
                 Help.openHelp();
             });
 

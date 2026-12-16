@@ -73,9 +73,9 @@
                 },
                 {
                     group: "Commands",
-                    label: "Reading settings",
+                    label: "View settings",
                     run: function () {
-                        App.toggleAa();
+                        App.openMoreView("view");
                     },
                 },
                 {

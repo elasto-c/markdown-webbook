@@ -19,6 +19,9 @@
            makes that warning obsolete; preference-write warnings remain
            independent and must not be dismissed by this path. */
         _documentPersistenceWarningMessage: null,
+        activePopover: null,
+        menuView: "home",
+        menuReturnFocus: null,
 
         createImportContext: function (origin, fileMeta) {
             var meta = fileMeta || {};
@@ -139,17 +142,17 @@
                 footerTitle: $("footer-title"),
                 footerSep: $("footer-sep"),
                 btnToc: $("btn-toc"),
-                btnDocs: $("btn-docs"),
                 btnOpenEmpty: $("btn-open-empty"),
                 btnPasteEmpty: $("btn-paste-empty"),
                 btnUrlEmpty: $("btn-url-empty"),
                 fileInput: $("file-input"),
                 btnSearch: $("btn-search"),
-                btnAa: $("btn-aa"),
                 btnMore: $("btn-more"),
+                moreMenu: $("more-menu"),
+                moreHome: $("more-home"),
                 aaPopover: $("aa-popover"),
                 docMenu: $("doc-menu"),
-                moreMenu: $("more-menu"),
+                editMenu: $("edit-menu"),
                 scrim: $("scrim"),
                 tocSidebar: $("toc-sidebar"),
             };
@@ -505,34 +508,29 @@
                 "mi-print",
                 "mi-meta",
                 "mi-pubmenu",
-                "mi-find",
+                "mi-edit",
             ].forEach(function (id) {
                 var el = $(id);
                 if (el) el.disabled = disabled;
             });
+            var meta = $("mi-meta");
+            if (meta) meta.disabled = disabled;
         },
 
         /* Extension-aware doc-menu label (1.8.0): "Download .mdx" for an
-           imported .mdx file, "Download .md" otherwise. Only the item's
-           text node is rewritten — the icon must survive. */
+           imported .mdx file, "Download .md" otherwise. The label lives in
+           the row's .menu-item-text span — only that text is rewritten, so
+           the icon and layout survive untouched. */
         syncDownloadLabel: function () {
             var item = $("mi-download");
             if (!item) return;
-            var label = Exporter.downloadLabel();
-            for (var i = 0; i < item.childNodes.length; i++) {
-                var n = item.childNodes[i];
-                if (
-                    n.nodeType === 3 &&
-                    n.nodeValue &&
-                    n.nodeValue.indexOf("Download") !== -1
-                ) {
-                    n.nodeValue = n.nodeValue.replace(
-                        /Download\s+\.[a-z0-9]+/i,
-                        label,
-                    );
-                    break;
-                }
-            }
+            var label = item.querySelector(".menu-item-text");
+            if (!label) return;
+            var next = Exporter.downloadLabel();
+            label.textContent = String(label.textContent).replace(
+                /Download\s+\.[a-z0-9]+/i,
+                next,
+            );
         },
 
         /* ------------------- popovers (Aa settings, menu) ------------------ */
@@ -703,26 +701,105 @@
             });
         },
 
+        /* One popover owner manages the unified More surface. File, View and
+           Edit are internal views; they never become competing popovers.
+           A menu and the findbar are mutually exclusive (1.9.3): opening
+           one dismisses the other, mirroring the contents-drawer rule. */
         openPopover: function (pop, trigger) {
             Lightbox.close();
+            if (Find.isOpen) Find.close();
             App.closePopovers();
             pop.hidden = false;
-            /* Popovers marked data-anchor="trigger-left" hang directly
-               beneath their trigger — the document menu opens under the
-               document icon on every viewport size. */
-            if (pop.getAttribute("data-anchor") === "trigger-left") {
-                var left = trigger.getBoundingClientRect().left;
-                var maxLeft = (window.innerWidth || 0) - pop.offsetWidth - 8;
-                pop.style.right = "auto";
-                pop.style.left = Math.max(8, Math.min(left, maxLeft)) + "px";
-            }
             trigger.classList.add("active");
             trigger.setAttribute("aria-expanded", "true");
             App.activePopover = { pop: pop, trigger: trigger };
-            var first = pop.querySelector(
-                "button:not([disabled]), [aria-pressed]",
-            );
+            var candidates = pop.querySelectorAll("button:not([disabled])");
+            var first = null;
+            for (var i = 0; i < candidates.length; i++) {
+                var node = candidates[i];
+                var hiddenParent = false;
+                while (node && node !== pop) {
+                    if (node.hidden) { hiddenParent = true; break; }
+                    node = node.parentElement;
+                }
+                if (!hiddenParent) { first = candidates[i]; break; }
+            }
             if (first) first.focus();
+        },
+
+        resetMoreMenuView: function () {
+            if (!App.dom || !App.dom.moreMenu) return;
+            App.menuView = "home";
+            App.menuReturnFocus = null;
+            Array.prototype.forEach.call(
+                App.dom.moreMenu.querySelectorAll("[data-menu-panel]"),
+                function (panel) { panel.hidden = true; },
+            );
+            if (App.dom.moreHome) App.dom.moreHome.hidden = false;
+            Array.prototype.forEach.call(
+                App.dom.moreMenu.querySelectorAll("[data-menu-view]"),
+                function (button) { button.setAttribute("aria-expanded", "false"); },
+            );
+        },
+
+        showMoreView: function (view, focusTarget) {
+            var valid = ["home", "file", "view", "edit"];
+            if (valid.indexOf(view) === -1) return false;
+            if (!App.dom || !App.dom.moreMenu) return false;
+            var previousView = App.menuView;
+            if (view === "home" && previousView !== "home") {
+                focusTarget = focusTarget || App.menuReturnFocus;
+                App.menuReturnFocus = null;
+            } else if (view !== "home" && previousView === "home") {
+                App.menuReturnFocus = focusTarget || App.dom.moreHome.querySelector('[data-menu-view="' + view + '"]');
+            }
+            App.menuView = view;
+            if (App.dom.moreMenu) {
+                var titleIds = {
+                    home: "more-home-title",
+                    file: "file-menu-title",
+                    view: "view-menu-title",
+                    edit: "edit-menu-title",
+                };
+                App.dom.moreMenu.setAttribute("aria-labelledby", titleIds[view]);
+            }
+            if (App.dom.moreHome) App.dom.moreHome.hidden = view !== "home";
+            Array.prototype.forEach.call(
+                App.dom.moreMenu.querySelectorAll("[data-menu-panel]"),
+                function (panel) {
+                    panel.hidden = panel.getAttribute("data-menu-panel") !== view;
+                },
+            );
+            Array.prototype.forEach.call(
+                App.dom.moreMenu.querySelectorAll("[data-menu-view]"),
+                function (button) {
+                    button.setAttribute(
+                        "aria-expanded",
+                        button.getAttribute("data-menu-view") === view ? "true" : "false",
+                    );
+                },
+            );
+            if (view === "file") {
+                App.syncToolbar();
+                App.syncPubMenuUi();
+                App.syncStripUi();
+            } else if (view === "view") {
+                App.syncSettingsUi();
+            }
+            var target = focusTarget || (view === "home"
+                ? App.dom.moreHome.querySelector("button:not([hidden]):not([disabled])")
+                : App.dom.moreMenu.querySelector('[data-menu-panel="' + view + '"] button:not([disabled])'));
+            if (target && target.focus) target.focus();
+            return true;
+        },
+
+        openMoreView: function (view) {
+            if (!App.activePopover || App.activePopover.pop !== App.dom.moreMenu) {
+                App.resetMoreMenuView();
+                App.syncToolbar();
+                App.openPopover(App.dom.moreMenu, App.dom.btnMore);
+            }
+            return App.showMoreView(view || "home");
         },
 
         closePopovers: function (refocus) {
@@ -730,43 +807,22 @@
             if (!active) return;
             App.activePopover = null;
             active.pop.hidden = true;
+            App.resetMoreMenuView();
             active.trigger.classList.remove("active");
             active.trigger.setAttribute("aria-expanded", "false");
             if (refocus && !active.trigger.disabled) active.trigger.focus();
         },
 
-        toggleAa: function () {
-            if (
-                App.activePopover &&
-                App.activePopover.pop === App.dom.aaPopover
-            )
-                App.closePopovers(true);
-            else App.openPopover(App.dom.aaPopover, App.dom.btnAa);
-        },
-
-        toggleDocs: function () {
-            if (
-                App.activePopover &&
-                App.activePopover.pop === App.dom.docMenu
-            )
+        toggleMore: function () {
+            if (App.activePopover && App.activePopover.pop === App.dom.moreMenu)
                 App.closePopovers(true);
             else {
+                App.resetMoreMenuView();
                 App.syncToolbar();
-                App.syncPubMenuUi();
-                App.syncStripUi();
-                App.openPopover(App.dom.docMenu, App.dom.btnDocs);
+                App.openPopover(App.dom.moreMenu, App.dom.btnMore);
             }
         },
 
-        toggleMore: function () {
-            if (
-                App.activePopover &&
-                App.activePopover.pop === App.dom.moreMenu
-            )
-                App.closePopovers(true);
-            else {
-                App.syncToolbar();
-                App.openPopover(App.dom.moreMenu, App.dom.btnMore);
             }
         },
 
