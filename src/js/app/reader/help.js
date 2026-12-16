@@ -22,6 +22,7 @@
 
         openHelp: function () {
             if (Help.open) return;
+            App.setToolbarHidden(false);
             App.closePopovers();
             Help.opener = document.activeElement;
             Help.open = true;

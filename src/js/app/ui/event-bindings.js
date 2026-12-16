@@ -120,6 +120,10 @@
                 if (!Settings.set(key, btn.getAttribute("data-value"))) return;
                 App.syncSettingsUi();
                 if (!Settings.lastPersisted) App.notifyPersistenceFailure();
+                if (key === "autoHide") {
+                    App.resetToolbarScroll(window.scrollY || 0);
+                    if (Settings.get("autoHide") === "off") App.setToolbarHidden(false);
+                }
                 if (
                     key === "rawHtml" &&
                     App.current &&
@@ -148,6 +152,21 @@
                 if (t && (e.target === t || t.contains(e.target))) return;
                 App.closePopovers(false);
             });
+
+            /* Intentional top-edge reveal supports pointer and touch. The
+               scroll direction/threshold logic remains in Nav's rAF path. */
+            document.addEventListener("pointermove", function (e) {
+                if (App.toolbarHidden && e.clientY <= 18) {
+                    App.setToolbarHidden(false);
+                    App.resetToolbarScroll(window.scrollY || 0);
+                }
+            }, { passive: true });
+            document.addEventListener("pointerdown", function (e) {
+                if (App.toolbarHidden && e.clientY <= 24) {
+                    App.setToolbarHidden(false);
+                    App.resetToolbarScroll(window.scrollY || 0);
+                }
+            }, { passive: true });
 
             /* Task-list checkboxes (M0 0.3): instant toggle, persisted per
                document + item index. No re-render, so reading position is

@@ -19,6 +19,7 @@
             lh: "m",
             rawHtml: "allow",
             accent: "none",
+            autoHide: "off",
             align: "left",
         },
         VALUES: {
@@ -29,6 +30,7 @@
             lh: ["s", "m", "l"],
             rawHtml: ["allow", "strip"],
             accent: ["none", "blue", "orange", "yellow", "green"],
+            autoHide: ["off", "on"],
             align: ["left", "center", "justify"],
         },
 
@@ -90,7 +92,13 @@
                 root.setAttribute("data-theme", Settings.resolvedTheme());
                 root.setAttribute("data-theme-pref", Settings.data.theme);
             } else {
-                root.setAttribute("data-" + key, Settings.data[key]);
+                /* HTML data attributes are kebab-case. Keep camel-case
+                   preference names (autoHide) aligned with dataset access
+                   and the early-boot attribute written in boot.js. */
+                var attribute = "data-" + key.replace(/[A-Z]/g, function (letter) {
+                    return "-" + letter.toLowerCase();
+                });
+                root.setAttribute(attribute, Settings.data[key]);
             }
         },
 

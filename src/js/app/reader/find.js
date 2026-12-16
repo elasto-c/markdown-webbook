@@ -54,6 +54,8 @@
         show: function () {
             if (App.state !== "reading") return;
             Lightbox.close();
+            App.setToolbarHidden(false);
+            App.resetToolbarScroll(window.scrollY || 0);
             App.closePopovers();
             Palette.close();
             /* The search layer and the contents drawer are mutually
@@ -75,6 +77,7 @@
             clearTimeout(Find.debounceTimer);
             Find.debounceTimer = null;
             Find.isOpen = false;
+            App.resetToolbarScroll(window.scrollY || 0);
             /* Remove only Find-owned marks; the document DOM stays live. */
             Find.reset();
             Find.bar.setAttribute("data-open", "off");

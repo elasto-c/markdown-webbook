@@ -22,6 +22,8 @@
         activePopover: null,
         menuView: "home",
         menuReturnFocus: null,
+        toolbarHidden: false,
+        _toolbarScroll: { lastY: null, direction: 0, distance: 0 },
 
         createImportContext: function (origin, fileMeta) {
             var meta = fileMeta || {};
@@ -141,6 +143,7 @@
                 headerTitle: $("header-title"),
                 footerTitle: $("footer-title"),
                 footerSep: $("footer-sep"),
+                toolbar: $("app-toolbar"),
                 btnToc: $("btn-toc"),
                 btnOpenEmpty: $("btn-open-empty"),
                 btnPasteEmpty: $("btn-paste-empty"),
@@ -168,7 +171,10 @@
                 Nav.bind();
                 Settings.load();
                 Settings.applyAll();
+                App.setToolbarHidden(false);
+                App.resetToolbarScroll(window.scrollY || 0);
                 Settings.watchSystem();
+                watchCapabilityQueries();
                 App.syncSettingsUi();
                 App.syncStripUi();
                 Find.init();
@@ -823,7 +829,70 @@
             }
         },
 
+        setToolbarHidden: function (hidden) {
+            var next = !!hidden;
+            if (!App.dom || !App.dom.toolbar) return;
+            if (next && App.dom.toolbar.contains(document.activeElement)) return;
+            App.toolbarHidden = next;
+            document.documentElement.setAttribute(
+                "data-toolbar-hidden",
+                next ? "true" : "false",
+            );
+        },
+
+        toolbarMustStayVisible: function () {
+            if (Settings.get("autoHide") !== "on") return true;
+            /* An open Find bar no longer pins the toolbar (1.9.3
+               refinement): with auto-hide on, the toolbar hides even while
+               Find is active and the find bar docks to the reading-progress
+               line (see the search-layer rules). Menus, dialogs, overlays,
+               the drawer and focused toolbar controls still pin it. */
+            if (App.activePopover || Palette.open || Meta.open ||
+                OpenUrl.open || Help.open || Lightbox.open) return true;
+            if (App.dom && App.dom.tocSidebar && App.dom.tocSidebar.classList.contains("open")) return true;
+            if (App.dom && App.dom.toolbar && App.dom.toolbar.contains(document.activeElement)) return true;
+            return false;
+        },
+
+        resetToolbarScroll: function (y) {
+            App._toolbarScroll = {
+                lastY: typeof y === "number" ? y : (window.scrollY || 0),
+                direction: 0,
+                distance: 0,
+            };
+        },
+
+        updateToolbarAutoHide: function (scrollY) {
+            if (Settings.get("autoHide") !== "on") {
+                App.setToolbarHidden(false);
+                App.resetToolbarScroll(scrollY);
+                return;
             }
+            var state = App._toolbarScroll;
+            var y = Math.max(0, Number(scrollY) || 0);
+            if (state.lastY == null || y < 24) {
+                App.resetToolbarScroll(y);
+                App.setToolbarHidden(false);
+                return;
+            }
+            if (App.toolbarMustStayVisible()) {
+                App.resetToolbarScroll(y);
+                App.setToolbarHidden(false);
+                return;
+            }
+            var delta = y - state.lastY;
+            state.lastY = y;
+            if (Math.abs(delta) < 2) return;
+            var direction = delta > 0 ? 1 : -1;
+            if (direction !== state.direction) {
+                state.direction = direction;
+                state.distance = 0;
+            }
+            state.distance += Math.abs(delta);
+            if (direction > 0 && y > 96 && state.distance >= 42)
+                App.setToolbarHidden(true);
+            else if (direction < 0 && state.distance >= 20)
+                App.setToolbarHidden(false);
         },
 
         syncSettingsUi: function () {
@@ -850,6 +919,7 @@
 
         openToc: function () {
             Lightbox.close();
+            App.setToolbarHidden(false);
             /* Contents drawer and search layer are mutually exclusive
                (1.8.0): opening the drawer dismisses an open findbar. */
             if (Find.isOpen) Find.close();

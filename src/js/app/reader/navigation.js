@@ -431,6 +431,7 @@
             Nav._tick = true;
             requestAnimationFrame(function () {
                 Nav._tick = false;
+                App.updateToolbarAutoHide(window.scrollY || window.pageYOffset || 0);
                 if (App.state !== "reading" || !Nav.headings.length) {
                     Nav.updateChrome();
                     return;

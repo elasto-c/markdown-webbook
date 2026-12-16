@@ -309,6 +309,7 @@
         openPalette: function () {
             if (Palette.open) return;
             Lightbox.close();
+            App.setToolbarHidden(false);
             App.closePopovers();
             Find.close();
             Palette.opener = document.activeElement;
