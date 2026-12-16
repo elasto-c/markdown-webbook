@@ -453,7 +453,7 @@ setTimeout(() => {
     return d.querySelector("a img") ? ok() : bad(o.slice(0, 90));
   });
   check("I13", "images constrained (CSS rule present in built file)", () => {
-    return html.includes("max-width: 100%") && html.includes("#content img")
+    return /max-width:\s*100%/.test(html) && html.includes("#content img")
       ? ok()
       : bad("img CSS rule missing");
   });
@@ -693,14 +693,18 @@ setTimeout(() => {
        Device capabilities (hover/pointer/reduced motion) and the print
        presentation remain root attribute state written by the app. */
     const mediaQueries = (html.match(/@media[^{]+(?=\{)/g) || []).map((q) => q.trim());
+    /* 1.9.4: the artifact is minified, so declarations are matched
+       whitespace-agnostically rather than as literal source text. */
     const cssOk =
-      html.includes("--measure: 40rem") &&
-      html.includes("--measure: 48rem") &&
-      html.includes("--measure: 60rem") &&
-      html.includes("--header-height: 48px") &&
-      html.includes("--control-size: 44px") &&
+      /--measure:\s*40rem/.test(html) &&
+      /--measure:\s*48rem/.test(html) &&
+      /--measure:\s*60rem/.test(html) &&
+      /--header-height:\s*48px/.test(html) &&
+      /--control-size:\s*44px/.test(html) &&
       mediaQueries.length >= 1 &&
-      mediaQueries.every((query) => query === "@media (max-width: 1024px)") &&
+      mediaQueries.every(
+        (query) => query.replace(/\s+/g, "") === "@media(max-width:1024px)",
+      ) &&
       html.includes('html[data-pointer="coarse"]') &&
       html.includes('html[data-hover="none"]') &&
       html.includes('html[data-reduced-motion="true"]') &&
@@ -999,14 +1003,14 @@ setTimeout(() => {
     const scrollable = /\.table-scroll\s*{[^}]*overflow-x:\s*auto/.test(html);
     const noYS = /\.table-scroll\s*{[^}]*overflow-y:\s*hidden/.test(html);
     const noSb = /\.table-scroll::-webkit-scrollbar\s*{[^}]*display:\s*none/.test(html) &&
-      html.includes("scrollbar-width: none");
+      /scrollbar-width:\s*none/.test(html);
     const cq = /\.table-wrapper\s*{[^}]*container-type:\s*inline-size/.test(html) &&
       /\.table-wrapper\s*{[^}]*--wb-col-cap:\s*50cqw/.test(html) &&
       /\.table-wrapper\s*{[^}]*timeline-scope:\s*--table-scroll/.test(html);
-    const cap = /@supports \(width: 1cqw\)\s*{\s*\.table-wrapper th > \.td-cap,\s*\.table-wrapper td > \.td-cap\s*{[^}]*max-width:\s*var\(--wb-col-cap\)/.test(html);
+    const cap = /@supports\s*\(width:\s*1cqw\)\s*{\s*\.table-wrapper\s+th\s*>\s*\.td-cap,\s*\.table-wrapper\s+td\s+>\s*\.td-cap\s*{[^}]*max-width:\s*var\(--wb-col-cap\)/.test(html);
     const span = /#content table\s*{[^}]*width:\s*100%/.test(html);
     const noFloor = !/#content th,\s*#content td\s*{[^}]*min-width:\s*150px/.test(html);
-    const shadows = /@supports \(animation-timeline: --table-scroll\) and\s*\(timeline-scope: --table-scroll\)/.test(html) &&
+    const shadows = /@supports\s*\(animation-timeline:\s*--table-scroll\)\s*and\s*\(timeline-scope:\s*--table-scroll\)/.test(html) &&
       /\.table-wrapper\.is-pannable::before\s*{[^}]*animation-timeline:\s*--table-scroll/.test(html) &&
       /\.table-wrapper\.is-pannable::after\s*{[^}]*animation-timeline:\s*--table-scroll/.test(html);
     /* 1.7.3: shadows are gated on a real overflow measurement — the
@@ -1027,7 +1031,9 @@ setTimeout(() => {
                    " gate=" + gate + " wrapped=" + wrapped);
   });
   check("DRG1", "tables pan by mouse drag with scrollbars hidden", () => {
-    const drag = html.includes("Table drag-to-scroll") &&
+    /* 1.9.4: minification removes comments, so the drag wiring is
+       asserted on its code anchors instead of a source comment. */
+    const drag = html.includes("tableDrag") &&
       /pointerType !== "mouse"/.test(html) &&
       /tableDrag\.w\.scrollLeft = tableDrag\.sl - dx;/.test(html);
     const stop = /if \(tableDragClick\) {\s*e\.preventDefault\(\);\s*e\.stopPropagation\(\);/.test(html);
@@ -2603,7 +2609,7 @@ setTimeout(() => {
     const full = ["content", "toc-sidebar", "aa-popover", "btn-top", "lightbox"]
       .every((id) => !!d.getElementById(id));
     const runtime = out.includes("marked v") &&
-      out.includes("Apply persisted theme");
+      out.includes("mdwb:theme");
     return noBespoke && payloadOk && full && runtime
       ? ok("payload=" + (m && m[1].length) + "B")
       : bad("bespoke=" + !noBespoke + " payload=" + payloadOk +
@@ -2645,8 +2651,8 @@ setTimeout(() => {
     /* The publication is the app replica: it inherits this same print
        block verbatim, so paper follows the theme there too. */
     W.openMarkdown("# PR2\n\nprint body");
-    const pubPrint = W.publication.build().includes(
-      "box-decoration-break: clone",
+    const pubPrint = /box-decoration-break:\s*clone/.test(
+      W.publication.build(),
     );
     return pageZero && oldGone && bodyClone && themedCanvas && pubPrint
       ? ok()

@@ -31,6 +31,7 @@ const releasePackager = read("tools/package_release.js");
 const navigationVerify = read("tools/verify_v191_navigation.js");
 const metadataVerify = read("tools/verify_v192_metadata.js");
 const toolbarVerify = read("tools/verify_v193_toolbar.js");
+const qualityVerify = read("tools/verify_v194_quality.js");
 const verifyRunner = read("tools/verify_all.js");
 const metadataSource = read("src/js/app/documents/metadata.js");
 const publicationSource = read("src/js/app/documents/publication.js");
@@ -64,13 +65,14 @@ check("README current version agrees with source",
     readme.includes(`**Current version: ${pkg.version}**`));
 check("retained regression suites validate and label the current release",
     verifySource.includes("v1.9.3 regression (retained v1.8.8 source preprocessing)") &&
-    verifyUi.includes('W.version !== "1.9.3"') &&
+    verifyUi.includes('W.version !== "1.9.4"') &&
     verifyUi.includes("v1.9.3 regression (retained v1.8.9 UI corpus)"));
 check("committed standalone carries the current runtime version",
     distribution.includes(`APP_VERSION = "${pkg.version}"`));
 const requiredVerifyStages = [
     "verify_v188_source.js", "verify_refactor.js", "verify_v189_ui.js",
-    "verify_v191_navigation.js", "verify_v192_metadata.js", "verify_v193_toolbar.js", "verify_docs.js",
+    "verify_v191_navigation.js", "verify_v192_metadata.js", "verify_v193_toolbar.js",
+    "verify_v194_quality.js", "verify_docs.js",
 ];
 const stagePositions = requiredVerifyStages.map((stage) => verifyRunner.indexOf(stage));
 const stagesPresentAndOrdered = stagePositions.every((position, index) =>
@@ -86,7 +88,9 @@ check("all ordered regression suites run and npm verification aggregates failure
     publicationSource.includes("og:description") &&
     toolbarVerify.includes("T1-STRUCTURE") && toolbarVerify.includes("T4-AUTOHIDE-DEFAULT") &&
     toolbarVerify.includes("T5-FIND-AUTOHIDE") && toolbarVerify.includes("T6-THREE-STATE") &&
-    toolbarVerify.includes("T7-WIDTHS") && toolbarVerify.includes("T3-FILE-PREFERENCE"));
+    toolbarVerify.includes("T7-WIDTHS") && toolbarVerify.includes("T3-FILE-PREFERENCE") &&
+    qualityVerify.includes("M1") && qualityVerify.includes("P1") &&
+    qualityVerify.includes("D1") && qualityVerify.includes("S1"));
 check("v1.9.1 documentation describes hierarchical TOC and the print outline",
     /independently collapsible/i.test(guide) && /no contents page is rendered/i.test(guide) &&
     /PDF outline\/bookmarks/i.test(guide) && /Nav\.buildHeadingList/.test(architecture));

@@ -124,8 +124,8 @@ function setSetting(key, value) {
 (async () => {
     await wait(160);
     const W = window.MDWebbook;
-    if (!W || W.version !== "1.9.3") {
-        console.error("FATAL: expected Markdown Webbook 1.9.3", W && W.version, jsdomErrors.slice(0, 4));
+    if (!W || W.version !== "1.9.4") {
+        console.error("FATAL: expected Markdown Webbook 1.9.4", W && W.version, jsdomErrors.slice(0, 4));
         process.exitCode = 1;
         dom.window.close();
         return;
@@ -419,8 +419,12 @@ function setSetting(key, value) {
         let match;
         const queryScan = /@media[^{]+(?=\{)/g;
         while ((match = queryScan.exec(artifact))) queries.push(match[0].trim());
+        /* 1.9.4: the artifact is minified; compare with whitespace
+           collapsed so `@media (max-width:1024px)` passes identically. */
         const scoped = queries.length >= 1 &&
-            queries.every((query) => query === "@media (max-width: 1024px)");
+            queries.every(
+                (query) => query.replace(/\s+/g, "") === "@media(max-width:1024px)",
+            );
         return scoped &&
             /@media \(max-width: 1024px\)\s*\{[^@]*\.toc-sidebar\s*\{[^}]*width:\s*100%/s.test(chrome) &&
             /@media \(max-width: 1024px\)\s*\{[^@]*\.toc-sidebar\s*\{[^}]*overflow-x:\s*auto/s.test(chrome) &&

@@ -136,7 +136,7 @@ with sync_playwright() as playwright:
         " const css = document.querySelector('style')?.textContent || '';"
         " const queries = css.match(/@media[^{]+(?=\\{)/g) || [];"
         " return queries.length >= 1 &&"
-        " queries.every((q) => q.trim() === '@media (max-width: 1024px)') &&"
+        r" queries.every((q) => q.replace(/\s+/g, '') === '@media(max-width:1024px)') &&"
         " ('hover' in attrs) && ('pointer' in attrs) && ('reducedMotion' in attrs); })()",
     )
     page.evaluate("window.MDWebbook.toolbar.updateScroll(0); window.scrollTo(0, 0)")
@@ -457,6 +457,122 @@ with sync_playwright() as playwright:
     for name, value in pub_off_checks.items():
         record(name, value)
     page3.close()
+
+    # ---- Sticky table headers (1.9.4): explicit-header pinning, chrome
+    # offset contract, pan alignment, and lifecycle. Real geometry only. ----
+    sticky_md = ("# Sticky\n\n| " + " | ".join("col_header_%d" % i for i in range(1, 9)) + " |\n" +
+                 "| " + " | ".join("---" for _ in range(8)) + " |\n" +
+                 "\n".join("| " + " | ".join("x" * 30 for _ in range(8)) + " |" for _ in range(30)) +
+                 "\n\n" + "Filler paragraph.\n\n" * 12 +
+                 "<table>\n<tr><td>no</td><td>header</td></tr>\n</table>\n" +
+                 "\n\n" + "Tail paragraph.\n\n" * 12)
+    page.evaluate("window.MDWebbook.openMarkdown(%r)" % sticky_md)
+    page.wait_for_timeout(150)
+    page.evaluate("window.scrollTo(0, document.querySelector('.table-scroll').getBoundingClientRect().top + window.scrollY - 0 + 100)")
+    page.wait_for_timeout(400)
+    sticky_state = page.evaluate("""(() => {
+      const o = document.querySelector('.table-sticky');
+      if (!o) return { present: false };
+      const or_ = o.getBoundingClientRect();
+      const sc = document.querySelector('.table-scroll');
+      const mirrorCells = [...o.querySelectorAll('th')].map((c) => c.getBoundingClientRect());
+      const realCells = [...sc.querySelectorAll('thead th')].map((c) => c.getBoundingClientRect());
+      return {
+        present: true,
+        top: or_.top,
+        label: o.textContent.trim().replace(/\s+/g, ' '),
+        ariaHidden: o.getAttribute('aria-hidden') === 'true',
+        inert: o.hasAttribute('inert'),
+        pointerEvents: getComputedStyle(o).pointerEvents,
+        opaque: getComputedStyle(o).backgroundColor !== 'rgba(0, 0, 0, 0)',
+        aligns: mirrorCells.every((m, i) =>
+          Math.abs(m.left - realCells[i].left) < 0.6 && Math.abs(m.width - realCells[i].width) < 0.6),
+      };
+    })()""")
+    record("sticky header mirror pins at the toolbar line for an explicit thead",
+           sticky_state.get("present") and abs(sticky_state.get("top", -1) - 48) < 1.5 and
+           (sticky_state.get("label") or "").startswith("col_header_1 col_header_2 col_header_3"))
+    record("sticky mirror is inert, aria-hidden, non-interactive and opaque",
+           sticky_state.get("ariaHidden") and sticky_state.get("inert") and
+           sticky_state.get("pointerEvents") == "none" and sticky_state.get("opaque"))
+    record("sticky mirror columns align with the real table (incl. width)",
+           sticky_state.get("aligns") is True)
+    # Horizontal pan: the mirror tracks the scroller's own scrollLeft.
+    page.evaluate("document.querySelector('.table-scroll').scrollLeft = 90")
+    page.wait_for_timeout(200)
+    pan = page.evaluate("""(() => {
+      const sc = document.querySelector('.table-scroll');
+      const o = document.querySelector('.table-sticky');
+      if (!o) return { present: false };
+      const mt = o.firstChild.getBoundingClientRect();
+      const rt = sc.querySelector('table').getBoundingClientRect();
+      return { delta: Math.abs(mt.left - rt.left) };
+    })()""")
+    record("sticky mirror tracks horizontal panning", pan.get("present", True) and pan["delta"] < 0.6)
+    # Auto-hide: the toolbar line collapses to the viewport top.
+    page.evaluate("window.MDWebbook.settings.set('autoHide', 'on')")
+    page.evaluate("document.activeElement && document.activeElement.blur()")
+    page.evaluate("window.scrollBy(0, 400)")
+    page.wait_for_timeout(500)
+    hidden_top = page.evaluate("""(() => {
+      const o = document.querySelector('.table-sticky');
+      return { hidden: document.documentElement.getAttribute('data-toolbar-hidden'),
+               top: o ? o.getBoundingClientRect().top : null };
+    })()""")
+    record("sticky mirror docks to the viewport top when the toolbar auto-hides",
+           hidden_top["hidden"] == "true" and abs(hidden_top["top"] - 0) < 1.5)
+    # Find open: the mirror sits below toolbar + Find bar (96 after the slide).
+    page.evaluate("window.scrollBy(0, -300)")
+    page.wait_for_timeout(400)
+    page.keyboard.press("Control+f")
+    page.wait_for_timeout(500)
+    find_top = page.evaluate("""(() => {
+      const o = document.querySelector('.table-sticky');
+      return { find: !!document.documentElement.getAttribute('data-find'),
+               top: o ? o.getBoundingClientRect().top : null };
+    })()""")
+    record("sticky mirror follows the Find bar below the toolbar",
+           find_top["find"] and abs(find_top["top"] - 96) < 1.5)
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(400)
+    # Lifecycle: past the table, headerless tables, print, replacement.
+    page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
+    page.wait_for_timeout(300)
+    past = page.evaluate("!document.querySelector('.table-sticky')")
+    headerless = page.evaluate("""(() => {
+      const scs = document.querySelectorAll('.table-scroll');
+      const target = scs[scs.length - 1];
+      window.scrollTo(0, target.getBoundingClientRect().top + window.scrollY + 30);
+      return null;
+    })()""")
+    page.wait_for_timeout(350)
+    no_mirror = page.evaluate("!document.querySelector('.table-sticky')")
+    page.evaluate("window.dispatchEvent(new Event('beforeprint'))")
+    page.wait_for_timeout(100)
+    printed = page.evaluate("!document.querySelector('.table-sticky')")
+    # A real beforeprint is always followed by afterprint, which returns
+    # the app to its screen presentation; mirror that lifecycle.
+    page.evaluate("window.dispatchEvent(new Event('afterprint'))")
+    page.wait_for_timeout(100)
+    page.evaluate("window.MDWebbook.openMarkdown('# Fresh\\n\\nNo tables.')")
+    page.wait_for_timeout(200)
+    replaced = page.evaluate("!document.querySelector('.table-sticky')")
+    record("sticky mirror leaves when the table passes and never pins a headerless table",
+           past and no_mirror)
+    record("print clears the mirror and replacement removes it", printed and replaced)
+
+    # Later sections expect the default reading settings.
+    page.evaluate("window.MDWebbook.settings.set('autoHide', 'off')")
+    page.evaluate("window.scrollTo(0, 0)")
+    page.wait_for_timeout(300)
+
+    # Minified build (1.9.4): no token leftovers, no raw <!-- anywhere
+    # (the containment contract), and a compact artifact.
+    artifact_text = (ROOT / "dist" / "markdown_webbook.html").read_text(encoding="utf-8")
+    record("minified artifact is token-free, comment-free and compact",
+           "__WB_INLINE" not in artifact_text and
+           "<!--" not in artifact_text and
+           len(artifact_text) < 400000)
 
     # ---- Export embeds document properties; print PDFs get bookmarks ----
     page.evaluate("window.MDWebbook.openMarkdown('# Export metadata\\n\\nBody text.')")
