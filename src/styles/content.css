@@ -503,6 +503,48 @@
                     from { opacity: 1; }
                     to { opacity: 0; }
                 }
+
+            /* --- Sticky header mirror (1.9.4): the one active overlay
+               that keeps an explicit table header readable while its
+               table crosses the top chrome line. It is a fixed, inert,
+               aria-hidden VISUAL layer only — the underlying table (and
+               its real header cells) stay the semantic, focusable and
+               interactive source of truth. Cell widths are copied from
+               the live cells by Tables.buildOverlay, the inner table is
+               fixed-layout and translated with the scroller's own
+               scrollLeft, so columns stay aligned through horizontal
+               panning. The background is deliberately opaque — scrolled
+               text must not show through a pinned header — and uses the
+               same cell/padding tokens as #content th, so the two
+               surfaces cannot drift apart. The overlay sits above the
+               reading content but under the drawer scrim, toolbar, Find
+               bar and menus, and never intercepts pointer events. --- */
+            .table-sticky {
+                position: fixed;
+                overflow: hidden;
+                z-index: var(--z-table-sticky);
+                pointer-events: none;
+                background-color: var(--bg-color);
+                border-bottom: 1px solid var(--border-color);
+                box-shadow: 0 6px 14px rgba(0, 0, 0, 0.06);
+            }
+            .table-sticky table {
+                border-collapse: collapse;
+                table-layout: fixed;
+                height: auto;
+                font-size: 0.95rem;
+                will-change: transform;
+            }
+            .table-sticky th {
+                padding: var(--space-2) var(--space-4);
+                text-align: left;
+                background-color: var(--code-bg);
+                font-weight: 600;
+                border-bottom: 1px solid var(--border-color);
+                /* Same opt-out as #content th: a header cell never
+                   space-breaks — its width is the copied column width. */
+                overflow-wrap: normal;
+            }
             }
 
 

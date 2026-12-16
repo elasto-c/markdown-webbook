@@ -83,6 +83,9 @@
 
                 /* Z-index scale: scrim < btn-top < drawer < header < progress
                    < popover < toast < drop */
+                /* Sticky table-header mirror: above the reading content,
+                   under the drawer scrim and every chrome layer. */
+                --z-table-sticky: 700;
                 --z-scrim: 800;
                 --z-btn-top: 850;
                 --z-drawer: 900;
