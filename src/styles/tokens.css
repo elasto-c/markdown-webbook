@@ -96,9 +96,17 @@
                 --z-drop: 2500;
 
                 --control-size: 44px;
+                /* Menu component (1.9.3): one fixed measure and padding
+                   shared by More, File, View and Edit. */
+                --menu-width: 264px;
+                --menu-pad: 10px;
                 /* Contents drawer (desktop): adjustable by dragging the
                  * right edge; the default matches the historical sheet. */
                 --toc-width: 300px;
+                /* Menu headings (menu-title, section-label): a muted
+                   accent — the theme accent softened toward the muted text
+                   tone, resolved per theme from the tokens above. */
+                --menu-heading: color-mix(in srgb, var(--accent-color) 52%, var(--secondary-text));
             }
 
             /* Reader presets: applied via data-attributes, never re-rendered.

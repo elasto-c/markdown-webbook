@@ -483,20 +483,30 @@
                 border: none;
             }
 
-            /* --- Popovers: reader settings (Aa) + overflow menu (§8) --- */
-            .popover {
+            /* --- The menu component (1.9.3 refinement) ---
+               One shared surface serves More, File, View and Edit: a fixed
+               .menu whose .menu-panel views switch in place (never
+               competing popovers). Content types compose one vocabulary:
+               .menu-title, .section-label, .menu-item, .menu-menu-item,
+               .menu-separation-line, .pop-row and .pop-row-stacked. Width
+               is a fixed 264px measure with 10px padding; only the active
+               panel's .menu-body scrolls. */
+            .menu {
                 position: fixed;
                 top: calc(var(--header-height) + var(--space-2));
                 right: max(var(--space-2), env(safe-area-inset-right));
+                width: var(--menu-width);
+                max-width: calc(100vw - var(--space-4));
+                padding: var(--menu-pad);
                 background: var(--bg-color);
                 border: 1px solid var(--border-color);
                 border-radius: var(--radius-lg);
                 box-shadow: var(--shadow-2);
                 z-index: var(--z-popover);
-                min-width: 264px;
-                max-width: calc(100vw - var(--space-4));
+                display: flex;
                 max-height: calc(100vh - var(--header-height) - var(--space-4));
-                overflow-y: auto;
+                max-height: calc(100dvh - var(--header-height) - var(--space-4));
+                overflow: hidden;
                 overscroll-behavior: contain;
                 animation: pop-in 0.12s ease;
             }
@@ -506,37 +516,251 @@
                     transform: translateY(-4px) scale(0.985);
                 }
             }
-            /* The document menu hangs from the document icon: left-anchored
-               (JS positions it exactly beneath the trigger on open). */
-            .popover[data-anchor="trigger-left"] {
-                right: auto;
-                left: max(var(--space-2), env(safe-area-inset-left));
+            .menu-panel {
+                flex: 1 1 auto;
+                width: 100%;
+                min-width: 0;
+                min-height: 0;
+                display: flex;
+                flex-direction: column;
             }
-            .pop-body {
-                padding: var(--space-4);
+            /* Panel header: one collapsed row — the subview's back control
+               sits left as a chevron (taking over the former menu-back
+               row) while the ALL CAPS .menu-title-text centres above the
+               panel body. The More home view renders the same centred
+               title without a back control. */
+            .menu-title {
+                position: relative;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                min-height: 30px;
+                margin: -2px 0 6px;
             }
-            .pop-title {
-                font-size: 0.75rem;
-                font-weight: 600;
+            .menu-title-text {
+                color: var(--menu-heading);
+                font-size: 0.68rem;
+                font-weight: 700;
+                letter-spacing: 0.1em;
                 text-transform: uppercase;
-                letter-spacing: 0.08em;
-                color: var(--secondary-text);
-                margin-bottom: var(--space-3);
+                line-height: 1.2;
+                text-align: center;
             }
+            /* Absolutely positioned so the title stays optically centred
+               in the full menu width; the icon column aligns with the
+               rows below. */
+            .menu-title-back {
+                position: absolute;
+                left: -6px;
+                top: 50%;
+                transform: translateY(-50%);
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                width: 28px;
+                height: 28px;
+                padding: 0;
+                border: 0;
+                border-radius: var(--radius-md);
+                color: var(--secondary-text);
+                background: transparent;
+                cursor: pointer;
+                transition: color 0.15s ease, background-color 0.15s ease;
+            }
+            .menu-title-back:hover {
+                color: var(--text-color);
+                background: var(--btn-hover);
+            }
+            .menu-title-back-chevron {
+                width: 15px;
+                height: 15px;
+                flex-shrink: 0;
+                fill: none;
+                stroke: currentColor;
+                stroke-width: 2;
+                stroke-linecap: round;
+                stroke-linejoin: round;
+            }
+            .menu-body {
+                flex: 1 1 auto;
+                min-height: 0;
+                overflow-y: auto;
+                overscroll-behavior: contain;
+                scrollbar-width: thin;
+                padding: 0 0 2px;
+            }
+            /* Actions: icon + label, with a shortcut hint (or state
+               switch) on the right; menu-menu-items route to a subview
+               and close with a right chevron instead. */
+            .menu-item,
+            .menu-menu-item {
+                display: flex;
+                align-items: center;
+                gap: 10px;
+                width: 100%;
+                text-align: left;
+                padding: 0 10px;
+                min-height: 36px;
+                border: none;
+                background: transparent;
+                border-radius: var(--radius-md);
+                font: inherit;
+                font-size: 0.875rem;
+                color: var(--text-color);
+                cursor: pointer;
+            }
+            html[data-pointer="coarse"] .menu-item,
+            html[data-pointer="coarse"] .menu-menu-item {
+                min-height: 44px;
+            }
+            .menu-item:hover,
+            .menu-menu-item:hover {
+                background: var(--code-bg);
+            }
+            .menu-item:disabled,
+            .menu-menu-item:disabled {
+                opacity: 0.4;
+                cursor: default;
+            }
+            .menu-item:disabled:hover,
+            .menu-menu-item:disabled:hover {
+                background: transparent;
+            }
+            .menu-item[aria-checked="true"] {
+                color: var(--accent-color);
+            }
+            .menu-item-icon {
+                width: 16px;
+                height: 16px;
+                flex-shrink: 0;
+                fill: none;
+                stroke: currentColor;
+                stroke-width: 2;
+                stroke-linecap: round;
+                stroke-linejoin: round;
+                color: var(--icon-color);
+            }
+            .menu-item-text {
+                flex: 1 1 auto;
+                min-width: 0;
+                line-height: 1.3;
+                overflow-wrap: break-word;
+            }
+            .menu-item-hint {
+                flex-shrink: 0;
+                font-size: 0.72rem;
+                color: var(--secondary-text);
+                font-variant-numeric: tabular-nums;
+            }
+            .menu-item-chevron {
+                width: 14px;
+                height: 14px;
+                flex-shrink: 0;
+                fill: none;
+                stroke: var(--secondary-text);
+                stroke-width: 2;
+                stroke-linecap: round;
+                stroke-linejoin: round;
+            }
+            /* Stacked label + subtext (toggle rows): the long labels wrap
+               within the fixed menu measure; the switch carries the state */
+            .menu-item-copy {
+                min-width: 0;
+                flex: 1 1 auto;
+                display: flex;
+                flex-direction: column;
+                align-items: flex-start;
+                gap: 1px;
+                padding: 5px 0;
+            }
+            .menu-item-copy .menu-item-text {
+                flex: 0 1 auto;
+            }
+            .menu-item-subtext {
+                font-size: 0.68rem;
+                line-height: 1.25;
+                color: var(--secondary-text);
+            }
+            .menu-switch {
+                margin-left: auto;
+                flex-shrink: 0;
+                width: 30px;
+                height: 18px;
+                border-radius: 999px;
+                background: var(--btn-hover);
+                border: 1px solid var(--border-color);
+                position: relative;
+                transition: background 0.15s ease, border-color 0.15s ease;
+            }
+            .menu-switch-knob {
+                position: absolute;
+                top: 2px;
+                left: 2px;
+                width: 12px;
+                height: 12px;
+                border-radius: 50%;
+                background: var(--secondary-text);
+                transition: left 0.15s ease, background 0.15s ease;
+            }
+            .menu-item[aria-checked="true"] .menu-switch {
+                background: var(--accent-color);
+                border-color: var(--accent-color);
+            }
+            .menu-item[aria-checked="true"] .menu-switch-knob {
+                left: 14px;
+                background: #ffffff;
+            }
+            /* Section label: Capitalised, muted accent, tucked against the
+               left edge with a small inset. */
+            .section-label {
+                margin: 4px 0 4px 8px;
+                color: var(--menu-heading);
+                font-size: 0.72rem;
+                font-weight: 600;
+                letter-spacing: 0.02em;
+            }
+            .menu-separation-line {
+                border: none;
+                border-top: 1px solid var(--border-soft);
+                margin: 8px 2px;
+            }
+            /* Settings rows: label left, segmented control right; the
+               stacked variant puts a full-width swatch strip below. */
             .pop-row {
                 display: flex;
                 align-items: center;
                 justify-content: space-between;
-                gap: var(--space-4);
-                margin-bottom: var(--space-3);
+                gap: var(--space-3);
+                min-height: 38px;
+                margin: 6px 9px;
             }
-            .pop-row:last-child {
-                margin-bottom: 0;
-            }
-            .pop-label {
+            .pop-row .menu-item-text {
                 font-size: 0.85rem;
-                color: var(--secondary-text);
-                flex-shrink: 0;
+            }
+            .pop-row-stacked {
+                display: flex;
+                flex-direction: column;
+                align-items: stretch;
+                gap: var(--space-2);
+                min-height: 0;
+                margin: 6px 9px;
+            }
+            .pop-row-stacked .menu-item-text {
+                font-size: 0.85rem;
+                flex: 0 0 auto;
+            }
+            .icon-seg button {
+                min-width: 44px;
+                padding-left: var(--space-2);
+                padding-right: var(--space-2);
+            }
+            .icon-seg svg {
+                width: 18px;
+                height: 18px;
+                fill: none;
+                stroke: currentColor;
+                stroke-width: 1.8;
+                stroke-linecap: round;
             }
             .seg {
                 display: flex;
@@ -545,19 +769,23 @@
                 border: 1px solid var(--border-color);
                 padding: 2px;
                 border-radius: var(--radius-md);
+                flex-shrink: 0;
             }
             .seg button {
                 flex: 1;
                 border: none;
                 background: transparent;
-                padding: var(--space-1) var(--space-3);
-                min-height: 36px;
-                border-radius: var(--radius-sm);
+                padding: 0 10px;
+                min-height: 30px;
+                border-radius: calc(var(--radius-md) - 2px);
                 font: inherit;
-                font-size: 0.8rem;
+                font-size: 0.75rem;
                 color: var(--secondary-text);
                 cursor: pointer;
                 white-space: nowrap;
+            }
+            html[data-pointer="coarse"] .menu .seg button {
+                min-height: 36px;
             }
             .seg button[aria-pressed="true"] {
                 background: var(--bg-color);
@@ -568,18 +796,13 @@
             .seg button:hover {
                 color: var(--icon-hover);
             }
-            /* Stacked settings row: label above a full-width control —
-               used by Header accent, whose five options need room to breathe */
-            .pop-row.stacked {
-                flex-direction: column;
-                align-items: stretch;
-                gap: var(--space-2);
-            }
-            /* Five-way swatch strip: a colour dot over a short label, in the
-               same container language as every other segmented control */
+            /* Five-way swatch strip: a colour dot over a short label, in
+               the same container language as every other segmented
+               control */
             .seg.swatches {
                 display: grid;
                 grid-template-columns: repeat(5, 1fr);
+                flex: 1 1 auto;
             }
             .seg.swatches button {
                 display: flex;
@@ -614,150 +837,5 @@
             .dot-green {
                 background: var(--h-green);
             }
-            .pop-foot {
-                display: flex;
-                align-items: center;
-                justify-content: space-between;
-                gap: var(--space-3);
-                border-top: 1px solid var(--border-soft);
-                margin-top: var(--space-4);
-                padding-top: var(--space-3);
-            }
-            .pop-hint {
-                font-size: 0.75rem;
-                color: var(--secondary-text);
-            }
 
-            /* --- Overflow menu --- */
-            .menu {
-                padding: var(--space-2);
-                /* Fixed measure: long labels (the publication toggle) wrap
-                   to a second line instead of stretching the menu. */
-                width: 264px;
-                min-width: 0;
-                max-width: calc(100vw - var(--space-4));
-            }
-            .menu-item {
-                display: flex;
-                align-items: center;
-                gap: var(--space-3);
-                width: 100%;
-                text-align: left;
-                padding: var(--space-2) var(--space-3);
-                min-height: 44px;
-                border: none;
-                background: transparent;
-                border-radius: var(--radius-sm);
-                font: inherit;
-                font-size: 0.9rem;
-                color: var(--text-color);
-                cursor: pointer;
-            }
-            .menu-item:hover {
-                background: var(--code-bg);
-            }
-            .menu-item:disabled {
-                opacity: 0.4;
-                cursor: default;
-            }
-            .menu-item:disabled:hover {
-                background: transparent;
-            }
-            .menu-item[aria-checked="true"] {
-                color: var(--accent-color);
-            }
-            .menu-item .mi-note {
-                margin-left: auto;
-                font-size: 0.72rem;
-                color: var(--secondary-text);
-            }
-            .menu-item svg {
-                width: 16px;
-                height: 16px;
-                flex-shrink: 0;
-                fill: none;
-                stroke: currentColor;
-                stroke-width: 2;
-                stroke-linecap: round;
-                stroke-linejoin: round;
-                color: var(--icon-color);
-            }
-            .menu-sep {
-                border: none;
-                border-top: 1px solid var(--border-color);
-                margin: var(--space-2) var(--space-1);
-            }
-            .menu-label {
-                font-size: 0.7rem;
-                font-weight: 600;
-                text-transform: uppercase;
-                letter-spacing: 0.08em;
-                color: var(--secondary-text);
-                padding: var(--space-2) var(--space-3) var(--space-1);
-            }
-            /* Toggle rows (publication menu, embed media): label left,
-               inline switch right. The long labels wrap within the fixed
-               menu measure and read as plain body text whether the toggle
-               is on or off — the switch itself carries the state. */
-            .menu-item .mi-copy {
-                min-width: 0;
-                flex: 1 1 auto;
-                display: flex;
-                flex-direction: column;
-                align-items: flex-start;
-                gap: 2px;
-            }
-            .menu-item .mi-label {
-                min-width: 0;
-                flex: 0 1 auto;
-            }
-            .menu-item .mi-copy .mi-note {
-                margin: 0;
-                font-size: 0.68rem;
-                line-height: 1.25;
-                color: var(--secondary-text);
-            }
-            #mi-strip .mi-label,
-            #mi-pubmenu .mi-label {
-                color: var(--text-color);
-                white-space: normal;
-                overflow-wrap: break-word;
-                line-height: 1.3;
-                padding: var(--space-2) 0;
-            }
-            .pub-switch {
-                margin-left: auto;
-                flex-shrink: 0;
-                width: 30px;
-                height: 18px;
-                border-radius: 999px;
-                background: var(--btn-hover);
-                border: 1px solid var(--border-color);
-                position: relative;
-                transition: background 0.15s ease, border-color 0.15s ease;
-            }
-            .pub-knob {
-                position: absolute;
-                top: 2px;
-                left: 2px;
-                width: 12px;
-                height: 12px;
-                border-radius: 50%;
-                background: var(--secondary-text);
-                transition: left 0.15s ease, background 0.15s ease;
-            }
-            .menu-item[aria-checked="true"] .pub-switch {
-                background: var(--accent-color);
-                border-color: var(--accent-color);
-            }
-            .menu-item[aria-checked="true"] .pub-knob {
-                left: 14px;
-                background: #ffffff;
-            }
-
-            /* Compact-only menu entries (find/settings live on the toolbar
-               above 720px; absorbed into the menu below it, §8) */
-            .compact-only {
-                display: none;
-            }
 
