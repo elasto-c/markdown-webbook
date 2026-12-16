@@ -22,11 +22,11 @@
     <body>
         <a class="skip-link" href="#content">Skip to content</a>
 
-        <header class="toolbar">
+        <header class="toolbar" id="app-toolbar">
             <div class="toolbar-left">
                 <button
                     id="btn-toc"
-                    class="btn"
+                    class="btn toolbar-icon-btn"
                     aria-label="Table of contents"
                     aria-expanded="false"
                     aria-controls="toc-sidebar"
@@ -41,37 +41,19 @@
                         <line x1="3" y1="18" x2="3.01" y2="18"></line>
                     </svg>
                 </button>
-                <button
-                    id="btn-docs"
-                    class="btn"
-                    aria-label="Document actions: import, export"
-                    aria-controls="doc-menu"
-                    aria-expanded="false"
-                    aria-haspopup="menu"
-                    title="Document — import, export"
-                >
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                        <path
-                            d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"
-                        ></path>
-                        <polyline points="14 2 14 8 20 8"></polyline>
-                        <line x1="8" y1="13" x2="16" y2="13"></line>
-                        <line x1="8" y1="17" x2="13" y2="17"></line>
-                    </svg>
-                </button>
+                <span id="header-title" class="doc-title">Markdown Webbook</span>
                 <input
                     type="file"
                     id="file-input"
                     accept=".md,.markdown,.mdown,.mdx,.txt,text/markdown,text/plain"
                     hidden
                 />
-                <span id="header-title" class="doc-title">Markdown Webbook</span>
             </div>
 
             <div class="toolbar-actions">
                 <button
                     id="btn-search"
-                    class="btn desktop-only"
+                    class="btn toolbar-icon-btn"
                     aria-label="Search document"
                     aria-keyshortcuts="Control+F Meta+F /"
                     title="Search ( / )"
@@ -83,41 +65,13 @@
                     </svg>
                 </button>
                 <button
-                    id="btn-aa"
-                    class="btn desktop-only"
-                    aria-label="Reading settings"
-                    aria-controls="aa-popover"
-                    aria-expanded="false"
-                    aria-haspopup="dialog"
-                    title="Reading settings"
-                >
-                    <svg
-                        viewBox="0 0 24 24"
-                        aria-hidden="true"
-                        style="font-size: 0"
-                    >
-                        <text
-                            x="12"
-                            y="17"
-                            text-anchor="middle"
-                            style="
-                                font: 600 13px -apple-system, sans-serif;
-                                fill: currentColor;
-                                stroke: none;
-                            "
-                        >
-                            Aa
-                        </text>
-                    </svg>
-                </button>
-                <button
                     id="btn-more"
-                    class="btn compact-only"
-                    aria-label="More actions"
+                    class="btn toolbar-icon-btn"
+                    aria-label="More"
                     aria-controls="more-menu"
                     aria-expanded="false"
-                    aria-haspopup="menu"
-                    title="More actions"
+                    aria-haspopup="dialog"
+                    title="More"
                 >
                     <svg viewBox="0 0 24 24" aria-hidden="true">
                         <circle cx="12" cy="5" r="1.6"></circle>
@@ -130,10 +84,14 @@
             <div id="progress" class="progress" hidden>
                 <div class="progress-bar"></div>
             </div>
-            <div id="read-progress" class="read-progress" aria-hidden="true">
-                <div id="read-progress-fill" class="read-progress-fill"></div>
-            </div>
         </header>
+
+        <!-- Reading progress lives outside the toolbar: it is a fixed
+             viewport-top line that stays visible while the auto-hiding
+             toolbar is collapsed. -->
+        <div id="read-progress" class="read-progress" aria-hidden="true">
+            <div id="read-progress-fill" class="read-progress-fill"></div>
+        </div>
 
         <div
             id="findbar"
@@ -177,154 +135,107 @@
             </div>
         </div>
 
-        <div
-            id="aa-popover"
-            class="popover"
-            role="dialog"
-            aria-label="Reading settings"
-            hidden
-        >
-            <div class="pop-body">
-                <div class="pop-title">Reading settings</div>
-                <div class="pop-row">
-                    <span class="pop-label" id="lbl-theme">Theme</span>
-                    <div class="seg" role="group" aria-labelledby="lbl-theme" data-setting="theme">
-                        <button type="button" data-value="auto" aria-pressed="false">Auto</button>
-                        <button type="button" data-value="light" aria-pressed="false">Light</button>
-                        <button type="button" data-value="dark" aria-pressed="false">Dark</button>
-                    </div>
+        <!-- One menu component serves More, File, View and Edit: a fixed
+             .menu surface whose .menu-panel views switch in place. Content
+             types: .menu-title (back chevron left + .menu-title-text
+             centred), .section-label, .menu-item, .menu-menu-item,
+             .menu-separation-line, .pop-row, .pop-row-stacked. -->
+        <div id="more-menu" class="menu" role="dialog" aria-modal="false" aria-labelledby="more-home-title" hidden>
+            <section class="menu-panel" id="more-home" data-menu-panel="home" aria-label="More options">
+                <h2 class="menu-title" id="more-home-title"><span class="menu-title-text">More</span></h2>
+                <div class="menu-body">
+                    <button class="menu-menu-item" id="mi-file" type="button" data-menu-view="file" aria-controls="doc-menu" aria-expanded="false">
+                        <svg class="menu-item-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
+                        <span class="menu-item-text">File...</span>
+                        <svg class="menu-item-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
+                    </button>
+                    <button class="menu-menu-item" id="mi-view" type="button" data-menu-view="view" aria-controls="aa-popover" aria-expanded="false">
+                        <svg class="menu-item-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-1.7 2.94-.08-.02a1.7 1.7 0 0 0-1.82.62l-.05.07h-3.4l-.05-.07a1.7 1.7 0 0 0-1.82-.62l-.08.02-1.7-2.94.06-.06A1.7 1.7 0 0 0 9.5 15l-.09-.04v-3.4l.09-.04a1.7 1.7 0 0 0-.34-1.88l-.06-.06 1.7-2.94.08.02a1.7 1.7 0 0 0 1.82-.62l.05-.07h3.4l.05.07a1.7 1.7 0 0 0 1.82.62l.08-.02 1.7 2.94-.06.06A1.7 1.7 0 0 0 19.4 11.5l.09.04v3.4z"></path></svg>
+                        <span class="menu-item-text">View...</span>
+                        <svg class="menu-item-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
+                    </button>
+                    <button class="menu-menu-item" id="mi-edit" type="button" data-menu-view="edit" aria-controls="edit-menu" aria-expanded="false">
+                        <svg class="menu-item-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"></path><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"></path></svg>
+                        <span class="menu-item-text">Edit...</span>
+                        <svg class="menu-item-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
+                    </button>
+                    <button class="menu-item" id="mi-palette" type="button" aria-keyshortcuts="Control+K Meta+K">
+                        <svg class="menu-item-icon" viewBox="0 0 24 24" aria-hidden="true"><polyline points="9 18 15 12 9 6"></polyline><polyline points="15 18 21 12 15 6"></polyline></svg>
+                        <span class="menu-item-text">Command</span>
+                        <span class="menu-item-hint">Ctrl K</span>
+                    </button>
+                    <button class="menu-item" id="mi-shortcuts-menu" type="button">
+                        <svg class="menu-item-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"></rect><line x1="6" y1="10" x2="6" y2="10"></line><line x1="10" y1="10" x2="10" y2="10"></line><line x1="14" y1="10" x2="14" y2="10"></line><line x1="18" y1="10" x2="18" y2="10"></line><line x1="7" y1="14" x2="17" y2="14"></line></svg>
+                        <span class="menu-item-text">Shortcuts</span>
+                        <span class="menu-item-hint">?</span>
+                    </button>
                 </div>
-                <div class="pop-row">
-                    <span class="pop-label" id="lbl-size">Size</span>
-                    <div class="seg" role="group" aria-labelledby="lbl-size" data-setting="size">
-                        <button type="button" data-value="s" aria-pressed="false" title="Small">S</button>
-                        <button type="button" data-value="m" aria-pressed="false" title="Medium">M</button>
-                        <button type="button" data-value="l" aria-pressed="false" title="Large">L</button>
-                    </div>
-                </div>
-                <div class="pop-row">
-                    <span class="pop-label" id="lbl-lh">Line height</span>
-                    <div class="seg" role="group" aria-labelledby="lbl-lh" data-setting="lh">
-                        <button type="button" data-value="s" aria-pressed="false" title="Small (1.5)">S</button>
-                        <button type="button" data-value="m" aria-pressed="false" title="Medium (1.65)">M</button>
-                        <button type="button" data-value="l" aria-pressed="false" title="Large (1.85)">L</button>
-                    </div>
-                </div>
-                <div class="pop-row">
-                    <span class="pop-label" id="lbl-width">Width</span>
-                    <div class="seg" role="group" aria-labelledby="lbl-width" data-setting="width">
-                        <button type="button" data-value="s" aria-pressed="false" title="Narrow (60 characters)">S</button>
-                        <button type="button" data-value="m" aria-pressed="false" title="Default (68 characters)">M</button>
-                        <button type="button" data-value="l" aria-pressed="false" title="Wide (86 characters)">L</button>
-                    </div>
-                </div>
-                <div class="pop-row">
-                    <span class="pop-label" id="lbl-family">Typeface</span>
-                    <div class="seg" role="group" aria-labelledby="lbl-family" data-setting="family">
-                        <button type="button" data-value="sans" aria-pressed="false">Sans</button>
-                        <button type="button" data-value="serif" aria-pressed="false">Serif</button>
-                    </div>
-                </div>
-                <div class="pop-row">
-                    <span class="pop-label" id="lbl-raw">Raw HTML</span>
-                    <div class="seg" role="group" aria-labelledby="lbl-raw" data-setting="rawHtml">
-                        <button type="button" data-value="allow" aria-pressed="false" title="Render sanitised HTML (default)">Sanitise</button>
-                        <button type="button" data-value="strip" aria-pressed="false" title="Strict: remove all raw HTML">Strip</button>
-                    </div>
-                </div>
-                <div class="pop-row stacked">
-                    <span class="pop-label" id="lbl-accent">Header accent</span>
-                    <div class="seg swatches" role="group" aria-labelledby="lbl-accent" data-setting="accent">
-                        <button type="button" data-value="none" aria-pressed="false" title="No header accent (default)"><span class="dot dot-none" aria-hidden="true"></span>None</button>
-                        <button type="button" data-value="blue" aria-pressed="false" title="Blue header accent"><span class="dot dot-blue" aria-hidden="true"></span>Blue</button>
-                        <button type="button" data-value="orange" aria-pressed="false" title="Orange header accent"><span class="dot dot-orange" aria-hidden="true"></span>Orange</button>
-                        <button type="button" data-value="yellow" aria-pressed="false" title="Yellow header accent"><span class="dot dot-yellow" aria-hidden="true"></span>Yellow</button>
-                        <button type="button" data-value="green" aria-pressed="false" title="Green header accent"><span class="dot dot-green" aria-hidden="true"></span>Green</button>
-                    </div>
-                </div>
-                <div class="pop-foot">
-                    <button type="button" class="link-btn" id="mi-shortcuts-aa">Keyboard shortcuts</button>
-                    <span class="pop-hint">Press <span class="kbd">?</span></span>
-                </div>
-            </div>
-        </div>
+            </section>
 
-        <div id="doc-menu" class="popover menu" role="menu" aria-label="Document actions" data-anchor="trigger-left" hidden>
-            <button class="menu-item" id="mi-open" role="menuitem" type="button" aria-keyshortcuts="Control+O Meta+O">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
-                Open Markdown file…
-            </button>
-            <button class="menu-item" id="mi-open-url" role="menuitem" type="button">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>
-                Open from url…
-            </button>
-            <button class="menu-item" id="mi-paste" role="menuitem" type="button" aria-keyshortcuts="Control+Shift+V Meta+Shift+V">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1" ry="1"></rect><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path></svg>
-                Paste from clipboard
-            </button>
-            <hr class="menu-sep" />
-            <div class="menu-label">Export</div>
-            <button class="menu-item" id="mi-copy-md" role="menuitem" type="button">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
-                Copy Markdown
-            </button>
-            <button class="menu-item" id="mi-copy-text" role="menuitem" type="button">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"></line><line x1="4" y1="12" x2="16" y2="12"></line><line x1="4" y1="17" x2="18" y2="17"></line></svg>
-                Copy rendered text
-            </button>
-            <button class="menu-item" id="mi-download" role="menuitem" type="button">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
-                Download .md
-            </button>
-            <button class="menu-item" id="mi-export" role="menuitem" type="button">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"></path><polyline points="16 6 12 2 8 6"></polyline><line x1="12" y1="2" x2="12" y2="15"></line></svg>
-                Export standalone HTML
-            </button>
-            <button class="menu-item" id="mi-publish" role="menuitem" type="button">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>
-                Export publishable HTML
-            </button>
-            <button class="menu-item" id="mi-print" role="menuitem" type="button">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
-                Print / save as PDF
-            </button>
-            <hr class="menu-sep" />
-            <button class="menu-item" id="mi-meta" role="menuitem" type="button">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="8" y1="13" x2="16" y2="13"></line><line x1="8" y1="17" x2="13" y2="17"></line></svg>
-                Edit HTML metadata
-            </button>
-            <hr class="menu-sep" />
-            <button class="menu-item" id="mi-strip" role="menuitemcheckbox" aria-checked="false" type="button" title="Removes supported image, audio and video constructs on import, including relative media paths.">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>
-                <span class="mi-copy"><span class="mi-label">Strip media on import</span><span class="mi-note">Includes relative paths</span></span>
-                <span class="pub-switch" aria-hidden="true"><span class="pub-knob"></span></span>
-            </button>
-            <button class="menu-item" id="mi-pubmenu" role="menuitemcheckbox" aria-checked="true" type="button">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="15" y2="12"></line><line x1="3" y1="18" x2="18" y2="18"></line></svg>
-                <span class="mi-label">Include document menu in publication</span>
-                <span class="pub-switch" aria-hidden="true"><span class="pub-knob"></span></span>
-            </button>
-        </div>
+            <section id="doc-menu" class="menu-panel" data-menu-panel="file" aria-label="File" hidden>
+                <h2 class="menu-title" id="file-menu-title">
+                    <button class="menu-title-back" type="button" data-menu-back aria-label="Back to More">
+                        <svg class="menu-title-back-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg>
+                    </button>
+                    <span class="menu-title-text">File</span>
+                </h2>
+                <div class="menu-body">
+                    <div class="section-label">Import</div>
+                    <button class="menu-item" id="mi-open" type="button" aria-keyshortcuts="Control+O Meta+O"><svg class="menu-item-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg><span class="menu-item-text">Open Markdown file…</span></button>
+                    <button class="menu-item" id="mi-open-url" type="button"><svg class="menu-item-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg><span class="menu-item-text">Open from url…</span></button>
+                    <button class="menu-item" id="mi-paste" type="button" aria-keyshortcuts="Control+Shift+V Meta+Shift+V"><svg class="menu-item-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1" ry="1"></rect><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path></svg><span class="menu-item-text">Paste from clipboard</span></button>
+                    <div class="section-label">Export</div>
+                    <button class="menu-item" id="mi-copy-md" type="button"><svg class="menu-item-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg><span class="menu-item-text">Copy Markdown</span></button>
+                    <button class="menu-item" id="mi-copy-text" type="button"><svg class="menu-item-icon" viewBox="0 0 24 24" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"></line><line x1="4" y1="12" x2="16" y2="12"></line><line x1="4" y1="17" x2="18" y2="17"></line></svg><span class="menu-item-text">Copy rendered text</span></button>
+                    <button class="menu-item" id="mi-download" type="button"><svg class="menu-item-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg><span class="menu-item-text">Download .md</span></button>
+                    <button class="menu-item" id="mi-export" type="button"><svg class="menu-item-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"></path><polyline points="16 6 12 2 8 6"></polyline><line x1="12" y1="2" x2="12" y2="15"></line></svg><span class="menu-item-text">Export standalone HTML</span></button>
+                    <button class="menu-item" id="mi-publish" type="button"><svg class="menu-item-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg><span class="menu-item-text">Export publishable HTML</span></button>
+                    <button class="menu-item" id="mi-print" type="button"><svg class="menu-item-icon" viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg><span class="menu-item-text">Print / save as PDF</span></button>
+                    <hr class="menu-separation-line" />
+                    <button class="menu-item" id="mi-strip" type="button" aria-checked="false" role="checkbox" title="Removes supported image, audio and video constructs on import, including relative media paths."><svg class="menu-item-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg><span class="menu-item-copy"><span class="menu-item-text">Strip media on import</span><span class="menu-item-subtext">Includes relative paths</span></span><span class="menu-switch" aria-hidden="true"><span class="menu-switch-knob"></span></span></button>
+                    <button class="menu-item" id="mi-pubmenu" type="button" role="checkbox" aria-checked="true"><svg class="menu-item-icon" viewBox="0 0 24 24" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="15" y2="12"></line><line x1="3" y1="18" x2="18" y2="18"></line></svg><span class="menu-item-text">Include document menu in publication</span><span class="menu-switch" aria-hidden="true"><span class="menu-switch-knob"></span></span></button>
+                </div>
+            </section>
 
-        <div id="more-menu" class="popover menu" role="menu" aria-label="More actions" hidden>
-            <button class="menu-item" id="mi-find" role="menuitem" type="button">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-                Search document…
-            </button>
-            <button class="menu-item" id="mi-settings" role="menuitem" type="button">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><text x="12" y="17" text-anchor="middle" style="font: 600 13px -apple-system, sans-serif; fill: currentColor; stroke: none;">Aa</text></svg>
-                Reading settings…
-            </button>
-            <button class="menu-item" id="mi-palette" role="menuitem" type="button" aria-keyshortcuts="Control+K Meta+K">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="9 18 15 12 9 6"></polyline><polyline points="15 18 21 12 15 6"></polyline></svg>
-                Command palette…
-                <span class="mi-note">Ctrl K</span>
-            </button>
-            <button class="menu-item" id="mi-shortcuts-menu" role="menuitem" type="button">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"></rect><line x1="6" y1="10" x2="6" y2="10"></line><line x1="10" y1="10" x2="10" y2="10"></line><line x1="14" y1="10" x2="14" y2="10"></line><line x1="18" y1="10" x2="18" y2="10"></line><line x1="7" y1="14" x2="17" y2="14"></line></svg>
-                Keyboard shortcuts
-                <span class="mi-note">?</span>
-            </button>
+            <section id="aa-popover" class="menu-panel" data-menu-panel="view" aria-label="View" hidden>
+                <h2 class="menu-title" id="view-menu-title">
+                    <button class="menu-title-back" type="button" data-menu-back aria-label="Back to More">
+                        <svg class="menu-title-back-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg>
+                    </button>
+                    <span class="menu-title-text">View</span>
+                </h2>
+                <div class="menu-body">
+                    <div class="pop-row">
+                        <span class="menu-item-text" id="lbl-theme">Theme</span>
+                        <div class="seg" role="group" aria-labelledby="lbl-theme" data-setting="theme"><button type="button" data-value="auto" aria-pressed="false">Auto</button><button type="button" data-value="light" aria-pressed="false">Light</button><button type="button" data-value="dark" aria-pressed="false">Dark</button></div>
+                    </div>
+                    <div class="pop-row">
+                        <span class="menu-item-text" id="lbl-autohide">Auto-hide Toolbar</span>
+                        <div class="seg" role="group" aria-labelledby="lbl-autohide" data-setting="autoHide"><button type="button" data-value="on" aria-pressed="false">On</button><button type="button" data-value="off" aria-pressed="false">Off</button></div>
+                    </div>
+                    <hr class="menu-separation-line" />
+                    <div class="pop-row"><span class="menu-item-text" id="lbl-size">Size</span><div class="seg" role="group" aria-labelledby="lbl-size" data-setting="size"><button type="button" data-value="s" aria-pressed="false" title="Small">S</button><button type="button" data-value="m" aria-pressed="false" title="Medium">M</button><button type="button" data-value="l" aria-pressed="false" title="Large">L</button></div></div>
+                    <div class="pop-row"><span class="menu-item-text" id="lbl-lh">Line height</span><div class="seg" role="group" aria-labelledby="lbl-lh" data-setting="lh"><button type="button" data-value="s" aria-pressed="false" title="Small (1.5)">S</button><button type="button" data-value="m" aria-pressed="false" title="Medium (1.65)">M</button><button type="button" data-value="l" aria-pressed="false" title="Large (1.85)">L</button></div></div>
+                    <div class="pop-row"><span class="menu-item-text" id="lbl-width">Width</span><div class="seg" role="group" aria-labelledby="lbl-width" data-setting="width"><button type="button" data-value="s" aria-pressed="false" title="Compact">S</button><button type="button" data-value="m" aria-pressed="false" title="Comfortable">M</button><button type="button" data-value="l" aria-pressed="false" title="Wide">L</button></div></div>
+                    <div class="pop-row"><span class="menu-item-text" id="lbl-align">Text align</span><div class="seg icon-seg" role="group" aria-labelledby="lbl-align" data-setting="align"><button type="button" data-value="left" aria-label="Align left" title="Align left" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 10h11M4 14h16M4 18h11"></path></svg></button><button type="button" data-value="center" aria-label="Align centre" title="Align centre" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 10h10M4 14h16M7 18h10"></path></svg></button><button type="button" data-value="justify" aria-label="Justify text" title="Justify text" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 10h16M4 14h16M4 18h16"></path></svg></button></div></div>
+                    <div class="pop-row"><span class="menu-item-text" id="lbl-family">Typeface</span><div class="seg" role="group" aria-labelledby="lbl-family" data-setting="family"><button type="button" data-value="sans" aria-pressed="false">Sans</button><button type="button" data-value="serif" aria-pressed="false">Serif</button></div></div>
+                    <div class="pop-row"><span class="menu-item-text" id="lbl-raw">Raw HTML</span><div class="seg" role="group" aria-labelledby="lbl-raw" data-setting="rawHtml"><button type="button" data-value="allow" aria-pressed="false" title="Render sanitised HTML (default)">Sanitise</button><button type="button" data-value="strip" aria-pressed="false" title="Strict: remove all raw HTML">Strip</button></div></div>
+                    <hr class="menu-separation-line" />
+                    <div class="pop-row-stacked"><span class="menu-item-text" id="lbl-accent">Header accent</span><div class="seg swatches" role="group" aria-labelledby="lbl-accent" data-setting="accent"><button type="button" data-value="none" aria-pressed="false" title="No header accent (default)"><span class="dot dot-none" aria-hidden="true"></span>None</button><button type="button" data-value="blue" aria-pressed="false" title="Blue header accent"><span class="dot dot-blue" aria-hidden="true"></span>Blue</button><button type="button" data-value="orange" aria-pressed="false" title="Orange header accent"><span class="dot dot-orange" aria-hidden="true"></span>Orange</button><button type="button" data-value="yellow" aria-pressed="false" title="Yellow header accent"><span class="dot dot-yellow" aria-hidden="true"></span>Yellow</button><button type="button" data-value="green" aria-pressed="false" title="Green header accent"><span class="dot dot-green" aria-hidden="true"></span>Green</button></div></div>
+                </div>
+            </section>
+
+            <section id="edit-menu" class="menu-panel" data-menu-panel="edit" aria-label="Edit" hidden>
+                <h2 class="menu-title" id="edit-menu-title">
+                    <button class="menu-title-back" type="button" data-menu-back aria-label="Back to More">
+                        <svg class="menu-title-back-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg>
+                    </button>
+                    <span class="menu-title-text">Edit</span>
+                </h2>
+                <div class="menu-body">
+                    <button class="menu-item" id="mi-meta" type="button"><svg class="menu-item-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="8" y1="13" x2="16" y2="13"></line><line x1="8" y1="17" x2="13" y2="17"></line></svg><span class="menu-item-text">Edit HTML metadata</span></button>
+                </div>
+            </section>
         </div>
 
         <button id="btn-top" class="btn-top" aria-label="Back to top" hidden>
@@ -382,8 +293,8 @@
                 <div class="help-group">Document</div>
                 <div class="help-row"><span>Open a file</span><span class="keys"><span class="kbd">Ctrl</span><span class="kbd">O</span></span></div>
                 <div class="help-row"><span>Paste from clipboard</span><span class="keys"><span class="kbd">Ctrl</span><span class="kbd">Shift</span><span class="kbd">V</span></span></div>
-                <div class="help-row"><span>Import, export &amp; strict HTML</span><span class="keys"><span class="kbd">Document menu</span></span></div>
-                <div class="help-row"><span>Reading settings</span><span class="keys"><span class="kbd">Aa</span></span></div>
+                <div class="help-row"><span>File actions</span><span class="keys"><span class="kbd">More</span><span class="kbd">›</span><span class="kbd">File</span></span></div>
+                <div class="help-row"><span>View settings</span><span class="keys"><span class="kbd">More</span><span class="kbd">›</span><span class="kbd">View</span></span></div>
             </div>
         </div>
 
@@ -393,6 +304,12 @@
             <div class="toc-heading">Contents</div>
             <div id="toc-content"></div>
         </nav>
+
+        <!-- Desktop-only drag rail (hidden on phones/tablets by the
+             toc-sidebar media query): the drawer's outside right edge
+             itself. A fixed sibling, so the drawer's scrolling and
+             overflow clipping never affect it. -->
+        <button id="toc-resize" class="toc-resize" type="button" aria-label="Resize contents panel" title="Drag or press ←/→ to resize"></button>
 
         <main class="container">
             <section id="empty-state" class="empty" hidden>

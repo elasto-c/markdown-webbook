@@ -12,9 +12,13 @@
 (function () {
     "use strict";
 
-    var APP_VERSION = "1.9.2";
+    var APP_VERSION = "1.9.3";
     var LS_PREFIX = "mdwb:";
-    var MOBILE_QUERY = "(max-width: 720px)";
+    /* Device-class boundary shared with the toc-sidebar media query
+       (1.9.3): at or below 1024px the drawer becomes a full-width sheet,
+       so the scrim, drawer auto-close and scrollspy behaviours follow
+       the same line. */
+    var MOBILE_QUERY = "(max-width: 1024px)";
     var HEAVY_DOC_CHARS = 200 * 1024; /* show a loading state above this */
     var MAX_IMPORT_BYTES = 10 * 1024 * 1024; /* 10 MiB hard intake limit */
     var URL_IMPORT_TIMEOUT_MS = 30000; /* bounded user-initiated fetch */

@@ -45,6 +45,7 @@
 
         openEditor: function () {
             if (OpenUrl.open || OpenUrl.busy) return;
+            App.setToolbarHidden(false);
             App.closePopovers();
             OpenUrl.open = true;
             OpenUrl.input.value = OpenUrl.draft || "";

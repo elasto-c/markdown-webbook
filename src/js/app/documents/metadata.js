@@ -330,6 +330,7 @@
 
         openEditor: function () {
             if (!App.current || Meta.open) return;
+            App.setToolbarHidden(false);
             App.closePopovers();
             Meta.docId = App.current.id;
             Meta.open = true;

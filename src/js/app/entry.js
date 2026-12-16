@@ -37,6 +37,32 @@
         openMarkdown: function (md) {
             App.loadDocument(String(md == null ? "" : md), "imported");
         },
+        toolbar: {
+            state: function () {
+                return {
+                    hidden: !!App.toolbarHidden,
+                    autoHide: Settings.get("autoHide"),
+                    height: getComputedStyle(document.documentElement).getPropertyValue("--header-height").trim(),
+                };
+            },
+            setHidden: function (hidden) { App.setToolbarHidden(!!hidden); },
+            updateScroll: function (y) { App.updateToolbarAutoHide(y); },
+        },
+        more: {
+            open: function (view) {
+                if (!App.activePopover || App.activePopover.pop !== App.dom.moreMenu)
+                    App.toggleMore();
+                return App.showMoreView(view || "home");
+            },
+            back: function () { return App.showMoreView("home"); },
+            close: function () { App.closePopovers(true); },
+            state: function () {
+                return {
+                    open: !!(App.activePopover && App.activePopover.pop === App.dom.moreMenu),
+                    view: App.menuView,
+                };
+            },
+        },
         settings: {
             get: function (k) {
                 return Settings.get(k);
@@ -45,6 +71,10 @@
                 var ok = Settings.set(k, v);
                 if (ok) {
                     App.syncSettingsUi();
+                    if (k === "autoHide") {
+                        App.resetToolbarScroll(window.scrollY || 0);
+                        if (Settings.get("autoHide") === "off") App.setToolbarHidden(false);
+                    }
                     if (!Settings.lastPersisted) App.notifyPersistenceFailure();
                 }
                 return ok;
