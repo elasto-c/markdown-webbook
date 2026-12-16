@@ -1,5 +1,5 @@
 /* Source-preprocessing regression corpus introduced in v1.8.8 and retained
- * in later releases. In v1.8.9 this is part of the current release regression
+ * in later releases. In v1.9.3 this remains part of the current release regression
  * suite, while the v188 fixture filename preserves its historical origin.
  * This dependency-free check can run even where the jsdom verification
  * stack's newer Node engine is unavailable. The complete integration suite
@@ -50,5 +50,5 @@ for (const fixture of fixtures) {
     console.error("[FAIL] " + fixture.id + " :: " + error.message);
   }
 }
-console.log("\nv1.9.2 regression (v1.8.8 source preprocessing): " + passed + " passed / " + failed + " failed / " + fixtures.length + " total");
+console.log("\nv1.9.3 regression (retained v1.8.8 source preprocessing): " + passed + " passed / " + failed + " failed / " + fixtures.length + " total");
 process.exitCode = failed ? 1 : 0;

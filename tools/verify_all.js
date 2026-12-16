@@ -18,6 +18,7 @@ const STAGES = [
   ["v1.8.9 UI regressions", "verify_v189_ui.js"],
   ["v1.9.1 navigation and print contents", "verify_v191_navigation.js"],
   ["v1.9.2 document metadata", "verify_v192_metadata.js"],
+  ["v1.9.3 toolbar and reading controls", "verify_v193_toolbar.js"],
   ["documentation and product claims", "verify_docs.js"],
 ];
 

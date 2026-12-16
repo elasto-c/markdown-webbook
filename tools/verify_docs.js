@@ -30,9 +30,17 @@ const releaseWorkflow = read(".github/workflows/release.yml");
 const releasePackager = read("tools/package_release.js");
 const navigationVerify = read("tools/verify_v191_navigation.js");
 const metadataVerify = read("tools/verify_v192_metadata.js");
+const toolbarVerify = read("tools/verify_v193_toolbar.js");
 const verifyRunner = read("tools/verify_all.js");
 const metadataSource = read("src/js/app/documents/metadata.js");
 const publicationSource = read("src/js/app/documents/publication.js");
+const settingsSource = read("src/js/app/persistence/settings.js");
+const controllerSource = read("src/js/app/application/controller.js");
+const findSource = read("src/js/app/reader/find.js");
+const toolbarCss = read("src/styles/chrome.css");
+const contentCss = read("src/styles/content.css");
+const panelsCss = read("src/styles/panels.css");
+const tokensCss = read("src/styles/tokens.css");
 const packageScripts = pkg.scripts || {};
 let passed = 0;
 let failed = 0;
@@ -55,14 +63,14 @@ check("package, lockfile and runtime versions agree",
 check("README current version agrees with source",
     readme.includes(`**Current version: ${pkg.version}**`));
 check("retained regression suites validate and label the current release",
-    verifySource.includes("v1.9.2 regression (v1.8.8 source preprocessing)") &&
-    verifyUi.includes('W.version !== "1.9.2"') &&
-    verifyUi.includes("v1.9.2 regression (v1.8.9 UI corpus)"));
+    verifySource.includes("v1.9.3 regression (retained v1.8.8 source preprocessing)") &&
+    verifyUi.includes('W.version !== "1.9.3"') &&
+    verifyUi.includes("v1.9.3 regression (retained v1.8.9 UI corpus)"));
 check("committed standalone carries the current runtime version",
     distribution.includes(`APP_VERSION = "${pkg.version}"`));
 const requiredVerifyStages = [
     "verify_v188_source.js", "verify_refactor.js", "verify_v189_ui.js",
-    "verify_v191_navigation.js", "verify_v192_metadata.js", "verify_docs.js",
+    "verify_v191_navigation.js", "verify_v192_metadata.js", "verify_v193_toolbar.js", "verify_docs.js",
 ];
 const stagePositions = requiredVerifyStages.map((stage) => verifyRunner.indexOf(stage));
 const stagesPresentAndOrdered = stagePositions.every((position, index) =>
@@ -75,10 +83,33 @@ check("all ordered regression suites run and npm verification aggregates failure
     navigationVerify.includes("H6-ACTIVE-PATH") && navigationVerify.includes("N2-PRINT-CLEANUP") &&
     metadataVerify.includes("M1-READ-MODE") && metadataVerify.includes("M4-PUBLICATION") &&
     metadataSource.includes("MAX_IMAGE_BYTES: 256 * 1024") &&
-    publicationSource.includes("og:description"));
-check("v1.9.1 documentation describes hierarchical TOC and print contents",
-    /independently collapsible/i.test(guide) && /generated hierarchical \*\*Contents\*\*/i.test(guide) &&
-    /Nav\.buildHeadingList/.test(architecture));
+    publicationSource.includes("og:description") &&
+    toolbarVerify.includes("T1-STRUCTURE") && toolbarVerify.includes("T4-AUTOHIDE-DEFAULT") &&
+    toolbarVerify.includes("T5-FIND-AUTOHIDE") && toolbarVerify.includes("T6-THREE-STATE") &&
+    toolbarVerify.includes("T7-WIDTHS") && toolbarVerify.includes("T3-FILE-PREFERENCE"));
+check("v1.9.1 documentation describes hierarchical TOC and the print outline",
+    /independently collapsible/i.test(guide) && /no contents page is rendered/i.test(guide) &&
+    /PDF outline\/bookmarks/i.test(guide) && /Nav\.buildHeadingList/.test(architecture));
+check("v1.9.3 unified toolbar, menu routes and publication policy match the source",
+    hasAll(html, ['id="btn-toc"', 'id="btn-search"', 'id="btn-more"', 'id="more-menu"', 'data-menu-view="file"', 'data-menu-view="view"', 'data-menu-view="edit"']) &&
+    !html.includes('id="btn-docs"') && !html.includes('id="btn-aa"') &&
+    /autoHide:\s*"off"/.test(settingsSource) && /align:\s*"left"/.test(settingsSource) &&
+    /direction > 0 && y > 96 && state\.distance >= 42/.test(controllerSource) &&
+    /direction < 0 && state\.distance >= 20/.test(controllerSource) &&
+    /html\[data-toolbar-hidden="true"\] \.search-layer/.test(panelsCss) &&
+    /App\.setToolbarHidden\(false\)/.test(findSource) &&
+    /--header-height:\s*48px/.test(tokensCss) && /--measure:\s*40rem/.test(tokensCss) &&
+    /--measure:\s*48rem/.test(tokensCss) && /--measure:\s*60rem/.test(tokensCss) &&
+    /html\[data-align="justify"\] #content/.test(contentCss) &&
+    /More \u2192 View/.test(guide) && /More \u2192 Edit/.test(guide) &&
+    /File submenu only/.test(guide) && /40\/48\/60rem/.test(development));
+check("v1.9.3 width and publication-help verification use the correct source nodes",
+    toolbarVerify.includes('const content = read("src/styles/content.css")') &&
+    toolbarVerify.includes('const base = read("src/styles/base.css")') &&
+    toolbarVerify.includes('const label = row.firstElementChild') &&
+    toolbarVerify.includes('keys: keys ? all(".kbd", keys)') &&
+    development.includes(".container` outer `max-width` expression from `content.css`") &&
+    development.includes("first child label independently from its shortcut chips"));
 check("Playwright compatibility tooling is optional, not a CI/release gate",
     !/browser_compat\.py --engine chromium/.test(ciWorkflow) &&
     !releaseWorkflow.includes("browser-compatibility.yml") &&
@@ -141,8 +172,10 @@ check("release workflow validates and publishes only versioned checksummed asset
     releaseWorkflow.includes("--verify-tag") && releaseWorkflow.includes("package_release.js") &&
     releasePackager.includes("markdown-webbook-v${version}.html") &&
     releasePackager.includes("sha256") && releasePackager.includes('tag !== "v" + version'));
-check("historical changelog remains intact and current v1.9.2 entry exists",
-    changelog.includes("| 1.9.2 |") && changelog.includes("| 1.9.1 |") && changelog.includes("| 1.9.0 |") && changelog.includes("1.8.8") && changelog.includes("AST-driven"));
+check("historical changelog remains intact and current v1.9.3 entry exists",
+    changelog.includes("| 1.9.3 |") && changelog.includes("| 1.9.2 |") && changelog.includes("| 1.9.1 |") &&
+    changelog.includes("| 1.9.0 |") && changelog.includes("1.8.8") && changelog.includes("AST-driven") &&
+    /unified toolbar/i.test(changelog.slice(0, changelog.indexOf("| 1.9.2 |"))));
 
 const docs = [
     "README.md", "CHANGELOG.md", "CONTRIBUTING.md",

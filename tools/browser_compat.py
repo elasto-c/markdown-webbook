@@ -627,7 +627,8 @@ def smoke_mode(browser: Browser, engine: str, mode: str, file_url: str,
 
     # Printing is verified without opening a native print dialog.
     page.evaluate("window.print = () => { window.__compatPrinted = true; }")
-    page.locator("#btn-docs").click()
+    page.locator("#btn-more").click()
+    page.locator("#mi-file").click()
     page.locator("#mi-print").click()
     record("print action reaches browser print API", page.evaluate("!!window.__compatPrinted"))
 
@@ -638,7 +639,8 @@ def smoke_mode(browser: Browser, engine: str, mode: str, file_url: str,
         try:
             context.grant_permissions(["clipboard-read", "clipboard-write"], origin=server_origin)
             page.evaluate("navigator.clipboard.writeText('clipboard compatibility fixture')")
-            page.locator("#btn-docs").click()
+            page.locator("#btn-more").click()
+            page.locator("#mi-file").click()
             page.locator("#mi-paste").click()
             page.wait_for_function("() => MDWebbook.imports.current()?.source.includes('clipboard compatibility fixture')", timeout=8000)
             record("clipboard import with granted permission", True)

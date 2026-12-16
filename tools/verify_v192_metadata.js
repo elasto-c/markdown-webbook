@@ -82,8 +82,8 @@ const toastText = () => document.getElementById("toast-message").textContent;
 (async () => {
     await wait(180);
     const W = window.MDWebbook;
-    if (!W || W.version !== "1.9.2") {
-        console.error("FATAL: expected Markdown Webbook 1.9.2", W && W.version, jsdomErrors.slice(0, 4));
+    if (!W || W.version !== "1.9.3") {
+        console.error("FATAL: expected Markdown Webbook 1.9.3", W && W.version, jsdomErrors.slice(0, 4));
         process.exitCode = 1;
         dom.window.close();
         return;
@@ -128,7 +128,8 @@ const toastText = () => document.getElementById("toast-message").textContent;
             document.getElementById("mf-date").closest(".form-field") !== null &&
             document.getElementById("mf-date").classList.contains("form-control") &&
             document.getElementById("mf-date").classList.contains("meta-edit-control") &&
-            /\.form-control\s*\{[^}]*padding:\s*8px\s+10px/s.test(css) &&
+            /\.form-control:not\(\.form-control--multiline\)\s*\{[^}]*height:\s*32px/s.test(css) &&
+            /\.form-control--multiline\s*\{[^}]*padding:\s*8px\s+10px/s.test(css) &&
             /\.form-control--bare\s*\{[^}]*padding:\s*0/s.test(css) &&
             /\.app-modal__body\s*\{[^}]*overflow-y:\s*auto/s.test(css) &&
             /\.app-modal__foot\s*\{[^}]*display:\s*grid/s.test(css) &&
@@ -457,11 +458,11 @@ const toastText = () => document.getElementById("toast-message").textContent;
     });
     const passed = results.filter((result) => result.passed).length;
     const failed = results.length - passed;
-    console.log(`\nv1.9.2 document metadata: ${passed} passed / ${failed} failed / ${results.length} total`);
+    console.log(`\nv1.9.3 regression (v1.9.2 document metadata): ${passed} passed / ${failed} failed / ${results.length} total`);
     dom.window.close();
     if (failed) process.exitCode = 1;
 })().catch((error) => {
-    console.error("FATAL v1.9.2 metadata verification error:", error && error.stack || error);
+    console.error("FATAL v1.9.3 metadata verification error:", error && error.stack || error);
     dom.window.close();
     process.exitCode = 1;
 });

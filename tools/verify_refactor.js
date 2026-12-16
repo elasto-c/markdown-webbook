@@ -688,37 +688,57 @@ setTimeout(() => {
     return missing.length === 0 ? ok() : bad("missing: " + missing.join(","));
   });
   check("UI2", "P1 css present (measure/touch/print/safe-area)", () => {
+    /* 1.9.3: the stylesheet's only media query is the toc-sidebar's
+       ≤1024px device branch (full-width sheet on phones/tablets).
+       Device capabilities (hover/pointer/reduced motion) and the print
+       presentation remain root attribute state written by the app. */
+    const mediaQueries = (html.match(/@media[^{]+(?=\{)/g) || []).map((q) => q.trim());
     const cssOk =
-      html.includes("--measure: 68ch") &&
+      html.includes("--measure: 40rem") &&
+      html.includes("--measure: 48rem") &&
+      html.includes("--measure: 60rem") &&
+      html.includes("--header-height: 48px") &&
       html.includes("--control-size: 44px") &&
-      html.includes("@media print") &&
+      mediaQueries.length >= 1 &&
+      mediaQueries.every((query) => query === "@media (max-width: 1024px)") &&
+      html.includes('html[data-pointer="coarse"]') &&
+      html.includes('html[data-hover="none"]') &&
+      html.includes('html[data-reduced-motion="true"]') &&
+      html.includes('html[data-printing="true"]') &&
       html.includes("env(safe-area-inset-bottom)") &&
-      html.includes("@media (hover: none)") &&
       html.includes("viewport-fit=cover");
     return cssOk ? ok() : bad("css token missing");
   });
-  check("UI3", "toolbar composition v2 (outline, document, search, Aa, more)", () => {
-    return doc.getElementById("btn-toc") &&
-      doc.getElementById("btn-docs") &&
-      doc.getElementById("btn-search") &&
-      doc.getElementById("btn-aa") &&
-      doc.getElementById("btn-more") &&
-      doc.getElementById("doc-menu") &&
-      !doc.getElementById("btn-open") &&
-      !doc.getElementById("btn-theme")
-      ? ok()
-      : bad("wrong toolbar composition");
+  check("UI3", "unified toolbar has TOC/title left and Search/More right", () => {
+    const toolbar = doc.getElementById("app-toolbar");
+    const left = toolbar && toolbar.querySelector(":scope > .toolbar-left");
+    const actions = toolbar && toolbar.querySelector(":scope > .toolbar-actions");
+    const structure = !!left && !!actions &&
+      left.querySelector("#btn-toc") && left.querySelector("#header-title") &&
+      actions.querySelector("#btn-search") && actions.querySelector("#btn-more") &&
+      !doc.getElementById("btn-docs") && !doc.getElementById("btn-aa");
+    const routes = ["mi-file", "mi-view", "mi-edit", "mi-palette", "mi-shortcuts-menu"]
+      .every((id) => !!doc.getElementById(id));
+    const accessible = ["btn-toc", "btn-search", "btn-more"]
+      .every((id) => !!doc.getElementById(id).getAttribute("aria-label") &&
+        !!doc.getElementById(id).getAttribute("title"));
+    return structure && routes && accessible
+      ? ok("one toolbar structure; no legacy desktop/compact action buttons")
+      : bad("structure=" + !!structure + " routes=" + routes + " accessible=" + accessible);
   });
   /* ============ UI v2: glass toolbar + search layer + P2 (R17–R21) ======= */
 
-  check("UI4", "search layer + progress-on-toolbar + doc menu markup", () => {
+  check("UI4", "search layer + viewport progress line + doc menu markup", () => {
     const fb = doc.getElementById("findbar");
     const rp = doc.getElementById("read-progress");
     const header = doc.querySelector("header.toolbar");
+    /* 1.9.3: the reading-progress line is a fixed element outside the
+       toolbar so it survives the auto-hidden header. */
     return (
       fb && fb.classList.contains("search-layer") &&
       fb.querySelector(".search-field #find-input") &&
-      rp && header && header.contains(rp) &&
+      rp && header && !header.contains(rp) &&
+      rp.classList.contains("read-progress") &&
       fb.querySelector("#find-prev") && fb.querySelector("#find-next") &&
       fb.querySelector("#find-close")
     ) ? ok() : bad("search layer structure");
@@ -1013,9 +1033,13 @@ setTimeout(() => {
     const stop = /if \(tableDragClick\) {\s*e\.preventDefault\(\);\s*e\.stopPropagation\(\);/.test(html);
     return drag && stop ? ok() : bad("drag=" + drag + " stop=" + stop);
   });
-  check("PB1", "progress line tagged to the toolbar's bottom edge", () => {
-    const read = /\.read-progress\s*{[^}]*bottom:\s*0/.test(html) &&
-      !/\.read-progress\s*{[^}]*top:\s*0/.test(html);
+  check("PB1", "progress line: loading tagged to the toolbar, reading pinned to the viewport top", () => {
+    /* Reading progress is fixed: it rides the toolbar's bottom edge while
+       the header is shown and docks to the viewport top when auto-hiding
+       collapses it, so it never disappears with the toolbar (1.9.3). */
+    const read = /\.read-progress\s*{[^}]*position:\s*fixed[^}]*top:\s*var\(--header-height\)/s.test(html) &&
+      /html\[data-toolbar-hidden="true"\]\s*\.read-progress\s*{[^}]*top:\s*0/s.test(html) &&
+      !/\.read-progress\s*{[^}]*display:\s*none/.test(html);
     const load = /\.progress\s*{[^}]*bottom:\s*0/.test(html);
     return read && load ? ok() : bad("read=" + read + " load=" + load);
   });
@@ -1023,11 +1047,19 @@ setTimeout(() => {
     const m = html.match(/\.btn-top\s*{[^}]*border-radius:\s*([^;]+);/);
     return m && m[1].indexOf("50%") === -1 ? ok(m[1].trim()) : bad(m ? m[1] : "missing");
   });
-  check("DM1", "document menu anchors beneath the document icon", () => {
-    const m = doc.getElementById("doc-menu");
-    return m && m.getAttribute("data-anchor") === "trigger-left" &&
-      /getBoundingClientRect\(\)\.left/.test(html)
-      ? ok() : bad("anchor missing");
+  check("DM1", "More surface is fixed beneath the shared toolbar edge", () => {
+    const m = doc.getElementById("more-menu");
+    const css = /\.menu\s*\{[^}]*top:\s*calc\(var\(--header-height\)/s.test(html) &&
+      /\.menu\s*\{[^}]*right:\s*max\(/s.test(html) &&
+      /\.menu\s*\{[^}]*width:\s*var\(--menu-width\)/s.test(html) &&
+      /\.menu\s*\{[^}]*padding:\s*var\(--menu-pad\)/s.test(html) &&
+      /--menu-width:\s*264px/.test(html) &&
+      /--menu-pad:\s*10px/.test(html) &&
+      !/\.doc-menu\s*\{[^}]*data-anchor/.test(html);
+    return m && m.hidden && m.getAttribute("role") === "dialog" &&
+      m.getAttribute("aria-labelledby") === "more-home-title" && css
+      ? ok("one fixed 264px menu surface; offset follows --header-height")
+      : bad("present=" + !!m + " css=" + css);
   });
   check("SAF1", "Safari-style rounded-square plates on toolbar buttons", () => {
     return html.includes("--btn-plate") &&
@@ -1083,26 +1115,29 @@ setTimeout(() => {
     return on && rejected && css && saved.accent === "none"
       ? ok() : bad("on=" + on + " rej=" + rejected + " css=" + css);
   });
-  check("HA2", "accent control is stacked and sits below Raw HTML", () => {
-    const rows = Array.prototype.slice.call(
-      doc.querySelectorAll("#aa-popover .pop-row"));
-    const rawIdx = rows.findIndex(
-      (r) => r.querySelector('.seg[data-setting="rawHtml"]'));
-    const accIdx = rows.findIndex(
-      (r) => r.querySelector('.seg[data-setting="accent"]'));
-    if (rawIdx === -1 || accIdx === -1) return bad("rows missing");
-    if (accIdx !== rawIdx + 1) return bad("raw=" + rawIdx + " accent=" + accIdx);
-    const row = rows[accIdx];
-    const buttons = row.querySelectorAll(".seg button");
-    return row.classList.contains("stacked") && buttons.length === 5 &&
+  check("HA2", "accent control is the stacked final row, below Raw HTML", () => {
+    const rawRow = Array.prototype.slice.call(
+      doc.querySelectorAll("#aa-popover .pop-row"))
+      .find((r) => r.querySelector('.seg[data-setting="rawHtml"]'));
+    const stacked = doc.querySelector("#aa-popover .pop-row-stacked");
+    if (!rawRow || !stacked) return bad("rows missing");
+    /* The stacked swatch row must follow the Raw HTML row in document
+       order (DOCUMENT_POSITION_FOLLOWING === 4). */
+    const order = (rawRow.compareDocumentPosition(stacked) & 4) !== 0;
+    const buttons = stacked.querySelectorAll(".seg button");
+    return order && !!stacked.querySelector('.seg[data-setting="accent"]') &&
+      stacked.classList.contains("pop-row-stacked") && buttons.length === 5 &&
       buttons[0].getAttribute("data-value") === "none"
-      ? ok("5 swatches") : bad("stacked=" + row.classList.contains("stacked"));
+      ? ok("5 swatches, stacked below Raw HTML")
+      : bad("order=" + order + " count=" + buttons.length);
   });
   check("PR1", "print preserves reading settings (no forced light)", () => {
-    /* Scope to the template's print block: everything up to its closing
-       </style> — the app script later in the file legitimately contains
-       the publication stylesheet's own tokens. */
-    const pb = (html.match(/@media print[\s\S]*?<\/style>/) || [""])[0];
+    /* Print is root state, not a media query (1.9.3): the app toggles
+       data-printing from beforeprint/afterprint. Scope to that attribute
+       block: everything from its first rule up to the closing </style> —
+       the app script later in the file legitimately mentions the state
+       by name but never declares it as a selector. */
+    const pb = (html.match(/html\[data-printing="true"\][\s\S]*?<\/style>/) || [""])[0];
     const forced = html.includes("Always print light") ||
       /--bg-color:\s*#/.test(pb) ||
       /background:\s*#fff/.test(pb);
@@ -1393,38 +1428,37 @@ setTimeout(() => {
       ? ok()
       : bad("figure=" + figure + " img=" + img + " cap=" + cap + " modal=" + modal + " afford=" + afford);
   });
-  check("RV1", "resize closes open popovers (no stale anchor)", () => {
-    const btn = doc.getElementById("btn-docs");
-    btn.dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true }));
-    const menu = doc.getElementById("doc-menu");
-    const opened = !menu.hidden;
+  check("RV1", "resize closes the unified More popover without stale view state", () => {
+    const btn = doc.getElementById("btn-more");
+    btn.click();
+    doc.getElementById("mi-file").click();
+    const menu = doc.getElementById("more-menu");
+    const opened = !menu.hidden && !doc.getElementById("doc-menu").hidden;
     window.dispatchEvent(new window.Event("resize"));
-    const closed = menu.hidden;
+    const closed = menu.hidden && doc.getElementById("doc-menu").hidden &&
+      W.more.state().open === false;
     return opened && closed ? ok() : bad("open=" + opened + " close=" + closed);
   });
-  check("MENU1", "doc menu: publication items ordered, strict gone", () => {
+  check("MENU1", "File submenu preserves import/export/options order and metadata is under Edit", () => {
     const menu = doc.getElementById("doc-menu");
-    const ids = Array.prototype.map.call(
-      Array.prototype.filter.call(
-        menu.children,
-        (el) => el.tagName === "BUTTON",
-      ),
-      (b) => b.id,
-    );
+    const ids = Array.prototype.map.call(menu.querySelectorAll(".menu-body > .menu-item"), (b) => b.id);
     const expected = [
       "mi-open", "mi-open-url", "mi-paste", "mi-copy-md", "mi-copy-text",
-      "mi-download", "mi-export", "mi-publish", "mi-print", "mi-meta",
-      "mi-strip", "mi-pubmenu",
+      "mi-download", "mi-export", "mi-publish", "mi-print", "mi-strip", "mi-pubmenu",
     ];
-    const same =
-      ids.length === expected.length &&
-      expected.every((v, i) => ids[i] === v);
-    const toggleRight = !!menu.querySelector(
-      "#mi-pubmenu .pub-switch .pub-knob",
-    );
-    return same && toggleRight
+    const same = ids.length === expected.length && expected.every((v, i) => ids[i] === v);
+    const labels = Array.prototype.map.call(menu.querySelectorAll(".section-label"), (n) => n.textContent.trim());
+    const groups = labels.join("|") === "Import|Export";
+    const separated = !!menu.querySelector(":scope .menu-body > hr.menu-separation-line") &&
+      menu.querySelectorAll(":scope .menu-body > .menu-separation-line").length === 1;
+    const metadataUnderEdit = doc.getElementById("edit-menu").querySelector("#mi-meta") &&
+      !menu.querySelector("#mi-meta");
+    const toggleRight = !!menu.querySelector("#mi-pubmenu .menu-switch .menu-switch-knob");
+    const noteKept = /Includes relative paths/.test(doc.getElementById("mi-strip").textContent);
+    return same && groups && separated && metadataUnderEdit && toggleRight && noteKept
       ? ok(ids.join(","))
-      : bad(ids.join(",") + " switch=" + toggleRight);
+      : bad("ids=" + ids.join(",") + " groups=" + groups + " sep=" + separated +
+            " metadata=" + !!metadataUnderEdit + " switch=" + toggleRight + " note=" + noteKept);
   });
   check("META1", "metadata Save returns to read mode without dismissing the dialog", () => {
     W.openMarkdown("# T\n\nbody text");
@@ -1593,20 +1627,24 @@ setTimeout(() => {
       /\.app-modal__foot\s*\{[^}]*display:\s*grid/s.test(css) &&
       /\.app-modal__foot \.mbtn\s*\{[^}]*width:\s*100%/s.test(css);
 
-    /* Preserve the historical 720px Find-bar compaction checks, but read
-       the responsive stylesheet rather than matching compiled HTML. */
-    const compact = /@media\s*\(max-width:\s*720px\)/.test(responsive);
-    const sGap = /\.search-inner\s*\{[^}]*gap:\s*0\s*;/s.test(responsive);
-    const sField = /\.search-field\s*\{[^}]*min-width:\s*140px[^}]*padding:\s*0 var\(--space-2\)/s.test(responsive);
-    const sCount = /\.find-count\s*\{[^}]*width:\s*max-content[^}]*max-width:\s*none/s.test(responsive);
-    const sBtns = /#find-prev,\s*#find-next,\s*#find-close\s*\{[^}]*width:\s*30px/s.test(responsive);
+    /* Historical 720px Find-bar compaction, reworked 1.9.3: the Find row
+       is now ONE intrinsic 48px layout for every width — no compact
+       breakpoint at all. The field flexes with a zero floor, the match
+       count sizes to its content and the buttons hold the shared 32px
+       input measure, so the same rules cover narrow and wide viewports. */
+    const noBreakpoint = !/@media/.test(responsive);
+    const sHeight = /\.search-layer\s*\{[^}]*height:\s*var\(--header-height\)/s.test(css);
+    const sGap = /\.search-inner\s*\{[^}]*gap:\s*var\(--space-2\)/s.test(css);
+    const sField = /\.search-field\s*\{[^}]*min-width:\s*0[^}]*height:\s*32px/s.test(css);
+    const sCount = /\.find-count\s*\{[^}]*width:\s*max-content[^}]*min-width:\s*0/s.test(css);
+    const sBtns = /\.search-layer \.btn\s*\{[^}]*width:\s*32px[^}]*height:\s*32px/s.test(css);
     return sharedX && structure && titlesAndContent && metaDismiss && helpPad && modalHead &&
-      bodyScroll && fixedFoot && compact && sGap && sField && sCount && sBtns
-      ? ok("shared modal semantics, content, Escape dismissal, head/body/foot and 720px Find behaviour verified")
+      bodyScroll && fixedFoot && noBreakpoint && sHeight && sGap && sField && sCount && sBtns
+      ? ok("shared modal semantics, content, Escape dismissal, head/body/foot and one intrinsic 48px Find row verified")
       : bad("x=" + sharedX + " structure=" + structure + " content=" + titlesAndContent +
             " dismiss=" + metaDismiss + " helpPad=" + helpPad + " head=" + modalHead +
-            " body=" + bodyScroll + " foot=" + fixedFoot + " compact=" + compact +
-            " gap=" + sGap + " field=" + sField + " count=" + sCount + " buttons=" + sBtns);
+            " body=" + bodyScroll + " foot=" + fixedFoot + " noBreakpoint=" + noBreakpoint +
+            " height=" + sHeight + " gap=" + sGap + " field=" + sField + " count=" + sCount + " buttons=" + sBtns);
   });
   /* Shared URL-import fixtures and live-state readers. Keep these helpers in
      the enclosing verification callback so every synchronous and queued
@@ -1684,7 +1722,7 @@ setTimeout(() => {
       /@keyframes mbtn-spin/.test(css) &&
       /\.mbtn\.is-loading \.mbtn-label\s*\{[^}]*display:\s*none/s.test(css) &&
       /\.mbtn\.is-loading \.mbtn-spinner\s*\{[^}]*display:\s*inline-block/s.test(css) &&
-      /@media \(prefers-reduced-motion:\s*reduce\)\s*\{[^}]*\.mbtn \.mbtn-spinner\s*\{[^}]*animation:\s*none/s.test(css);
+      /html\[data-reduced-motion="true"\]\s*\.mbtn \.mbtn-spinner\s*\{[^}]*animation:\s*none/s.test(css);
     const button = doc.getElementById("openurl-open");
     const btn = button && button.type === "submit" && button.querySelector(".mbtn-label") &&
       button.querySelector(".mbtn-spinner") && button.textContent.includes("Open") &&
@@ -1697,9 +1735,10 @@ setTimeout(() => {
             " bare=" + !!bare + " surface=" + !!rowSurface + " bareStyle=" + !!bareStyle +
             " spin=" + !!spin + " btn=" + !!btn + " boot=" + !!bootClosed);
   });
-  check("U10", "url dialog: opens from the doc menu, Esc closes, busy locks", () => {
+  check("U10", "url dialog: opens from More > File, Esc closes, busy locks", () => {
     W.openMarkdown("# U10\n\nbody");
-    doc.getElementById("btn-docs").click();
+    doc.getElementById("btn-more").click();
+    doc.getElementById("mi-file").click();
     const viaMenu = doc.getElementById("doc-menu").hidden === false;
     doc.getElementById("mi-open-url").click();
     const opened = W.openUrlDialog.state().open &&
@@ -1957,7 +1996,7 @@ setTimeout(() => {
   });
 
   /* ------- v1.8.1: paste from clipboard + remote media pipeline ------- */
-  check("M01", "menu: paste + strip placements, meta below print, toggle off", () => {
+  check("M01", "File import/export/options remain grouped; metadata lives in Edit", () => {
     const menu = doc.getElementById("doc-menu");
     const openUrl = doc.getElementById("mi-open-url");
     const paste = doc.getElementById("mi-paste");
@@ -1965,26 +2004,30 @@ setTimeout(() => {
     const meta = doc.getElementById("mi-meta");
     const embed = doc.getElementById("mi-strip");
     const pub = doc.getElementById("mi-pubmenu");
-    /* Paste sits directly under Open from url… with the first separator
-       right beneath it (spec: below Open from url…, above the menu-sep). */
+    /* Paste stays directly below Open from URL, before the Export group. */
     const pasteOk = openUrl.nextElementSibling === paste &&
       /Paste from clipboard/.test(paste.textContent) &&
-      paste.nextElementSibling && paste.nextElementSibling.tagName === "HR";
-    /* Edit HTML metadata moved under Print / save as PDF with its own
-       separator between them. */
-    const metaOk = print.nextElementSibling &&
-      print.nextElementSibling.tagName === "HR" &&
-      print.nextElementSibling.nextElementSibling === meta;
-    /* The strip toggle is the next group: separator → strip → pubmenu,
-       a checkbox switch, default off, sharing the pub-switch visuals. */
-    const sep = meta.nextElementSibling;
-    const embedOk = sep && sep.tagName === "HR" && sep.nextElementSibling === embed &&
+      paste.nextElementSibling &&
+      paste.nextElementSibling.classList.contains("section-label") &&
+      paste.nextElementSibling.textContent.trim() === "Export";
+    /* Metadata is now an authoring-only Edit submenu action, not a File action. */
+    const metaOk = !!doc.getElementById("edit-menu").querySelector(".menu-body > #mi-meta") &&
+      !menu.querySelector("#mi-meta") && /Edit HTML metadata/.test(meta.textContent);
+    /* Strip and publication preference follow one separation line after
+       the Export group (the 1.9.3 menu vocabulary: no trailing label). */
+    const sep = print.nextElementSibling;
+    const embedOk = sep && sep.tagName === "HR" &&
+      sep.classList.contains("menu-separation-line") &&
+      sep.nextElementSibling === embed &&
       embed.nextElementSibling === pub &&
       embed.getAttribute("aria-checked") === "false" &&
       /Strip media on import/.test(embed.textContent) &&
-      !!embed.querySelector(".pub-switch .pub-knob") &&
-      !!embed.querySelector(".mi-label");
-    const css = /#mi-strip \.mi-label,\s*#mi-pubmenu \.mi-label\s*{/.test(html);
+      /Includes relative paths/.test(embed.textContent) &&
+      !!embed.querySelector(".menu-switch .menu-switch-knob") &&
+      !!embed.querySelector(".menu-item-copy .menu-item-subtext") &&
+      !!embed.querySelector(".menu-item-copy .menu-item-text");
+    const css = /\.menu-item-subtext\s*\{[^}]*color:\s*var\(--secondary-text\)/s.test(html) &&
+      /\.menu-item-copy\s*\{[^}]*flex-direction:\s*column/s.test(html);
     return pasteOk && metaOk && embedOk && css
       ? ok() : bad("paste=" + pasteOk + " meta=" + metaOk +
                    " embed=" + embedOk + " css=" + css);
@@ -2185,7 +2228,7 @@ setTimeout(() => {
     const out = W.publication.build();
     const d = parse(out);
     const gone = ["mi-open", "mi-open-url", "mi-paste", "mi-meta",
-      "mi-publish", "mi-strip", "mi-pubmenu"]
+      "mi-export", "mi-strip", "mi-pubmenu"]
       .every((id) => !d.getElementById(id));
     const menu = d.getElementById("doc-menu");
     const kids = Array.prototype.map.call(menu.children, (el) => el);
@@ -2194,7 +2237,7 @@ setTimeout(() => {
     let adjacent = false;
     for (let i = 1; i < kids.length; i++)
       if (kids[i].tagName === "HR" && kids[i - 1].tagName === "HR") adjacent = true;
-    const kept = ["mi-copy-md", "mi-copy-text", "mi-download", "mi-export",
+    const kept = ["mi-copy-md", "mi-copy-text", "mi-download", "mi-publish",
       "mi-print"].every((id) => !!d.getElementById(id));
     return gone && noDangling && !adjacent && kept
       ? ok("items=" + kids.length)
@@ -2388,7 +2431,7 @@ setTimeout(() => {
     );
     const dropped = pubRows.indexOf("Paste from clipboard") === -1 &&
       pubRows.indexOf("Open a file") === -1 &&
-      pubRows.indexOf("Reading settings") !== -1;
+      pubRows.indexOf("View settings") !== -1;
     return !!row && keysOk && ariaOk && dropped
       ? ok() : bad("row=" + !!row + " keys=" + keysOk + " aria=" + ariaOk +
                    " dropped=" + dropped);
@@ -2482,8 +2525,8 @@ setTimeout(() => {
     const d = parse(out);
     /* Full reader replica: content area, settings popover, outline. */
     const replica = ["content", "aa-popover", "toc-sidebar", "help-panel",
-      "meta-backdrop", "btn-docs", "doc-menu", "palette-backdrop"]
-      .every((id) => !!d.getElementById(id));
+      "btn-toc", "header-title", "btn-search", "btn-more", "more-menu",
+      "doc-menu", "palette-backdrop"].every((id) => !!d.getElementById(id));
     const t = d.querySelector("title");
     const author = d.querySelector('meta[name="author"]');
     const desc = d.querySelector('meta[name="description"]');
@@ -2500,7 +2543,7 @@ setTimeout(() => {
       : bad("replica=" + replica + " meta=" + metaOk +
             " embed=" + embedded + " runtime=" + runtime);
   });
-  check("PUB2", "publication replica: menu visibility + authoring exclusions", () => {
+  check("PUB2", "publication keeps reader controls and gates only the File submenu", () => {
     W.openMarkdown("# T\n\nbody text");
     W.publication.setIncludeMenu(true);
     const withMenu = W.publication.build();
@@ -2509,40 +2552,36 @@ setTimeout(() => {
     W.publication.setIncludeMenu(true);
     const d1 = parse(withMenu);
     const d2 = parse(without);
-    /* Conditional visibility: shown when on, hidden when off. */
-    const on = d1.getElementById("btn-docs").hidden === false &&
-      d1.getElementById("doc-menu").hidden === false;
-    const off = d2.getElementById("btn-docs").hidden === true &&
-      d2.getElementById("doc-menu").hidden === true;
-    /* Always excluded: removed from the doc-menu in both variants. */
-    const excludedGone = ["mi-open", "mi-open-url", "mi-paste", "mi-meta",
-      "mi-publish", "mi-strip", "mi-pubmenu"]
+    const readerChrome = ["btn-more", "btn-search", "mi-view", "mi-palette", "mi-shortcuts-menu"]
+      .every((id) => d1.getElementById(id) && d2.getElementById(id));
+    const on = !d1.getElementById("mi-file").hidden && d1.getElementById("doc-menu").hidden;
+    const off = d2.getElementById("mi-file").hidden && d2.getElementById("doc-menu").hidden;
+    const editGone = !d1.getElementById("mi-edit") && !d2.getElementById("mi-edit") &&
+      !d1.getElementById("mi-meta") && !d2.getElementById("mi-meta") &&
+      !d1.getElementById("edit-menu") && !d2.getElementById("edit-menu");
+    const authoringGone = ["mi-open", "mi-open-url", "mi-paste", "mi-export", "mi-strip", "mi-pubmenu"]
       .every((id) => !d1.getElementById(id) && !d2.getElementById(id));
-    /* Everything else is 1:1: the export group stays intact. */
-    const kept = ["mi-copy-md", "mi-copy-text", "mi-download", "mi-export",
-      "mi-print"].every((id) => !!d1.getElementById(id));
-    /* Shortcut rows removed from the Help panel; the rest stays. */
-    const rows = Array.prototype.map.call(
-      d1.querySelectorAll("#help-panel .help-row span:first-child"),
-      (s) => s.textContent.trim(),
-    );
-    const helpClean = !rows.some((t) =>
-      t === "Open a file" || t === "Import, export & strict HTML" ||
-      t === "Paste from clipboard");
-    const readingRowKept = rows.indexOf("Reading settings") !== -1;
-    /* Boot flag mirrors the toggle. */
-    const flagOn = withMenu.includes('window.MDWB_PUB = {"v":1,"menu":true}');
-    const flagOff = without.includes('window.MDWB_PUB = {"v":1,"menu":false}');
+    const readerFileKept = ["mi-copy-md", "mi-copy-text", "mi-download", "mi-publish", "mi-print"]
+      .every((id) => !!d1.getElementById(id));
+    const rows = Array.prototype.map.call(d1.querySelectorAll("#help-panel .help-row span:first-child"),
+      (node) => node.textContent.trim());
+    const rowsOff = Array.prototype.map.call(d2.querySelectorAll("#help-panel .help-row span:first-child"),
+      (node) => node.textContent.trim());
+    const helpKept = rows.includes("View settings") && rows.includes("Command palette") &&
+      rows.includes("This shortcut map") && rows.includes("File actions") &&
+      !rows.includes("Open a file") && !rows.includes("Paste from clipboard") &&
+      rowsOff.includes("View settings") && rowsOff.includes("Command palette") &&
+      rowsOff.includes("This shortcut map") && !rowsOff.includes("File actions");
+    const flagOn = withMenu.includes('window.MDWB_PUB = {"v":2,"menu":true,"fileMenu":true}');
+    const flagOff = without.includes('window.MDWB_PUB = {"v":2,"menu":true,"fileMenu":false}');
     const cur = JSON.parse(window.localStorage.getItem("mdwb:current"));
-    const persisted =
-      JSON.parse(window.localStorage.getItem("mdwb:docpref:" + cur.id))
-        .pubMenu === true;
-    return on && off && excludedGone && kept && helpClean && readingRowKept &&
-      flagOn && flagOff && persisted
-      ? ok()
-      : bad("on=" + on + " off=" + off + " excl=" + excludedGone +
-            " kept=" + kept + " help=" + helpClean + " row=" + readingRowKept +
-            " f1=" + flagOn + " f0=" + flagOff + " persist=" + persisted);
+    const persisted = JSON.parse(window.localStorage.getItem("mdwb:docpref:" + cur.id)).pubMenu === true;
+    return readerChrome && on && off && editGone && authoringGone && readerFileKept &&
+      helpKept && flagOn && flagOff && persisted
+      ? ok("File preference is scoped to the File route; reader controls stay available")
+      : bad("reader=" + readerChrome + " on=" + on + " off=" + off + " edit=" + editGone +
+        " authoring=" + authoringGone + " readerFile=" + readerFileKept + " help=" + helpKept +
+        " flagOn=" + flagOn + " flagOff=" + flagOff + " persisted=" + persisted);
   });
   check("PUB3", "publication carries the payload; bespoke reader is gone", () => {
     W.openMarkdown(
