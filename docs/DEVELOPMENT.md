@@ -92,9 +92,10 @@ npm run verify
 4. `verify_v191_navigation.js` — hierarchical TOC disclosure, active ancestor, focus and print-outline checks (no contents page; semantic heading DOM, print-state lifecycle, no-heading behaviour).
 5. `verify_v192_metadata.js` — readable/editable document properties, compatible metadata persistence, preview-image validation and publishable-head checks.
 6. `verify_v193_toolbar.js` — unified toolbar, More routes, File/View/Edit grouping, persisted auto-hide, Find visibility/focus, three-state alignment, physical width presets and publication menu policy.
-7. `verify_docs.js` — package/runtime/docs version agreement, product claims, verification orchestration and internal documentation links.
+7. `verify_v194_quality.js` — minifier preservation fixtures (lexer semantics, fixed points, shell regions), embedded-payload and export byte-equality, deterministic double builds, URL-import parser classification and honest message copy, and sticky-header recognition/lifecycle state (geometry-mocked; real pinning is measured by the optional Chromium smoke).
+8. `verify_docs.js` — package/runtime/docs version agreement, product claims, verification orchestration and internal documentation links.
 
-Each jsdom verifier retains the repository's supported Node engine check. The aggregate runner continues through all seven stages even if one fails and returns a non-zero exit status if any required stage failed. Do not remove or weaken assertions to preserve an historical count; report the actual stage totals from the complete run.
+Each jsdom verifier retains the repository's supported Node engine check. The aggregate runner continues through all eight stages even if one fails and returns a non-zero exit status if any required stage failed. Do not remove or weaken assertions to preserve an historical count; report the actual stage totals from the complete run.
 
 ## Optional browser compatibility diagnostics
 
