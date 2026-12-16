@@ -22,6 +22,22 @@
         draft: "",
         EXTS: ["md", "markdown", "mdx"],
 
+        /* Investigated case (1.9.4): https://blood-lang.org/bawk.md
+           answers HTTP 200 with content-type text/markdown and genuine
+           Markdown bytes — yet the response carries no
+           Access-Control-Allow-Origin, with or without an Origin request
+           header. A top-level browser navigation therefore opens it fine,
+           while any cross-origin JavaScript fetch() or XHR from the
+           application's origin is blocked by the same-origin policy and
+           surfaces as an indistinguishable generic network error (Fetch
+           collapses CORS, DNS, TLS and offline failures into one
+           TypeError by design). The copy below stays honest about that:
+           it lists the cross-origin cause as a possibility without
+           claiming to identify it. */
+        UNREACHABLE:
+            "Couldn't reach that url — check it, your connection, or whether that site allows cross-origin requests",
+        TIMEOUT: "The request timed out — you can retry",
+
         init: function () {
             OpenUrl.backdrop = $("openurl-backdrop");
             OpenUrl.panel = $("openurl-panel");
@@ -201,8 +217,8 @@
                     cleanup();
                     resolve({ text: text, type: type, bytes: bytes });
                 };
-                xhr.onerror = function () { fail(new Error("Couldn't reach that url — check it and your connection")); };
-                xhr.ontimeout = function () { fail(new Error("The request timed out. Check the address or try again.")); };
+                xhr.onerror = function () { fail(new Error(OpenUrl.UNREACHABLE)); };
+                xhr.ontimeout = function () { fail(new Error(OpenUrl.TIMEOUT)); };
                 xhr.onabort = function () {
                     var error = new Error("Import cancelled"); error.name = "AbortError"; fail(error);
                 };
@@ -288,7 +304,7 @@
                 OpenUrl.activeContext = null;
                 OpenUrl.timeoutId = null;
                 OpenUrl.setBusy(false);
-                UI.toast("The request timed out — you can retry", true);
+                UI.toast(OpenUrl.TIMEOUT, true);
             }, URL_IMPORT_TIMEOUT_MS);
 
             var fail = function (error) {
@@ -299,13 +315,15 @@
                 App.finishImport(context);
                 OpenUrl.setBusy(false);
                 if (error && error.name === "AbortError") return;
-                var message = error && error.message ? error.message : "Couldn't reach that url — check it and your connection";
+                var message = error && error.message ? error.message : OpenUrl.UNREACHABLE;
                 /* Fetch implementations use different low-level network error
                    strings (Chromium: Failed to fetch; Safari: Load failed;
                    Firefox: NetworkError). Keep those details out of the UI and
-                   provide one actionable, browser-independent message. */
+                   provide one actionable, browser-independent message that
+                   names the cross-origin possibility the investigated case
+                   actually hit (see UNREACHABLE above). */
                 if (/failed to fetch|fetch failed|load failed|networkerror|network request failed/i.test(message)) {
-                    message = "Couldn't reach that url — check it and your connection";
+                    message = OpenUrl.UNREACHABLE;
                 }
                 if (/size limit/i.test(message)) message = "That file is too large to open (maximum " + App.formatImportLimit() + ")";
                 UI.toast(message, true);

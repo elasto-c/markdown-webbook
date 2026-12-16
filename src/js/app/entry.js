@@ -254,6 +254,12 @@
             storageAvailable: function () { return !!Storage.available; },
             settleTables: function (root) { Enhancer.settleTables(root || App.dom.content); },
             updateTableAffordance: function (scroller) { return Enhancer.updateTableAffordance(scroller); },
+            /* 1.9.4 focused verification: the URL importer's pure parser
+               and the sticky-header module's classification/lifecycle
+               state, so the JSDOM suite can assert them without
+               simulating networks or real layout. */
+            urlParse: function (raw) { return OpenUrl.parse(raw); },
+            urlMessages: function () {
                 return { unreachable: OpenUrl.UNREACHABLE, timeout: OpenUrl.TIMEOUT };
             },
             tableHeaderRow: function (table) { return Tables.headerRowFor(table); },
