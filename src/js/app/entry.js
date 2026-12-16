@@ -254,6 +254,27 @@
             storageAvailable: function () { return !!Storage.available; },
             settleTables: function (root) { Enhancer.settleTables(root || App.dom.content); },
             updateTableAffordance: function (scroller) { return Enhancer.updateTableAffordance(scroller); },
+                return { unreachable: OpenUrl.UNREACHABLE, timeout: OpenUrl.TIMEOUT };
+            },
+            tableHeaderRow: function (table) { return Tables.headerRowFor(table); },
+            tablesState: function () {
+                return {
+                    candidateCount: Tables.candidates.length,
+                    candidateScrollers: Tables.candidates.map(function (entry) {
+                        return entry.scroller;
+                    }),
+                    overlayPresent: !!Tables.overlay,
+                    overlayInert: !!(Tables.overlay &&
+                        Tables.overlay.hasAttribute("inert")),
+                    overlayAriaHidden: !!(Tables.overlay &&
+                        Tables.overlay.getAttribute("aria-hidden") === "true"),
+                    overlayFor: Tables.overlayFor,
+                    overlayHasIds: !!(Tables.overlay &&
+                        Tables.overlay.querySelector("[id]")),
+                };
+            },
+            tablesUpdate: function () { Tables.update(); },
+            tablesReset: function () { Tables.reset(); },
             toast: function (message, isError, options) { return UI.toast(message, isError, options); },
             toastDismiss: function () { UI.dismissToast(); },
             persistenceWarning: function () { App.notifyPersistenceFailure(); },

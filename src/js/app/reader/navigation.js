@@ -439,6 +439,7 @@
                 Nav.updateActive();
                 Nav.saveScroll();
                 Nav.updateChrome();
+                Tables.update();
             });
         },
 

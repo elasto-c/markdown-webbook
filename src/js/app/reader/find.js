@@ -69,6 +69,8 @@
             if (btn) btn.classList.add("active");
             Find.input.focus();
             Find.input.select();
+            /* The sticky-header offset follows the Find row's arrival. */
+            Tables.update();
             if (Find.input.value) Find.run(Find.input.value);
             else Find.setCount("");
         },
@@ -85,6 +87,8 @@
             var btn = App.dom && App.dom.btnSearch;
             if (btn) btn.classList.remove("active");
             Find.setCount("");
+            /* The sticky-header offset returns to the toolbar line. */
+            Tables.update();
             if (btn && !btn.disabled) btn.focus();
         },
 

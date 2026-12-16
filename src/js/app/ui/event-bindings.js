@@ -318,6 +318,7 @@
                 settleTimer = setTimeout(function () {
                     settleTimer = null;
                     Enhancer.settleTables(App.dom.content);
+                    Tables.settle(App.dom.content);
                 }, 150);
             });
             App.dom.content.addEventListener(

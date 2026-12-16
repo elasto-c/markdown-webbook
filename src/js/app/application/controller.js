@@ -178,6 +178,7 @@
                 App.syncSettingsUi();
                 App.syncStripUi();
                 Find.init();
+                Tables.init();
                 Palette.init();
                 Help.init();
                 Meta.init();
@@ -283,6 +284,9 @@
             App.closePopovers();
             Palette.close();
             Find.invalidate();
+            /* A pinned sticky-header mirror must never outlive its
+               source: drop it before the reader's content changes. */
+            Tables.reset();
 
             var run = function () {
                 if (!App.operationCanCommit(ctx)) {
@@ -353,6 +357,7 @@
                 }
                 App.applyDoc(doc);
                 Enhancer.settleTables(App.dom.content);
+                Tables.settle(App.dom.content);
                 App.applyTaskStates(doc);
 
                 if (doc.origin !== "embedded") {
@@ -838,6 +843,11 @@
                 "data-toolbar-hidden",
                 next ? "true" : "false",
             );
+            /* Chrome geometry changed: a pinned table header follows it
+               immediately rather than waiting for the next scroll tick.
+               The live measurement also rides the 0.18s slide itself,
+               because update() reads the toolbar's current rect. */
+            Tables.update();
         },
 
         toolbarMustStayVisible: function () {
