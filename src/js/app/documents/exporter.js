@@ -188,68 +188,18 @@
             }
         },
 
-        preparePrintContents: function () {
-            var section = document.querySelector(".print-toc");
-            var host = section && section.querySelector(".print-toc-content");
-            if (!section || !host) return false;
-
-            /* Rebuild from the exact heading records used by the interactive
-               TOC. Validate against headings inside the live content root (not
-               document.getElementById, which can resolve a shell element first
-               if a document heading happens to share its id). This avoids
-               stale print links without reparsing Markdown or generating IDs. */
-            var content = App.dom && App.dom.content;
-            var liveHeadingIds = Object.create(null);
-            if (content) {
-                Array.prototype.forEach.call(
-                    content.querySelectorAll("h1, h2, h3, h4, h5, h6"),
-                    function (element) {
-                        if (element.id) liveHeadingIds[element.id] = true;
-                    },
-                );
-            }
-            var headings = Nav.headings.filter(function (heading) {
-                return !!(heading.id && liveHeadingIds[heading.id]);
-            });
-            host.innerHTML = "";
-            if (!headings.length) {
-                section.hidden = true;
-                section.setAttribute("aria-hidden", "true");
-                return false;
-            }
-
-            var list = Nav.buildHeadingList(
-                headings,
-                "print-toc-list",
-                "print-toc-link",
-            );
-            host.appendChild(list);
-            section.hidden = false;
-            section.setAttribute("aria-hidden", "false");
-            return true;
-        },
-
-        clearPrintContents: function () {
-            var section = document.querySelector(".print-toc");
-            var host = section && section.querySelector(".print-toc-content");
-            if (host) host.innerHTML = "";
-            if (section) {
-                section.hidden = true;
-                section.setAttribute("aria-hidden", "true");
-            }
-        },
-
+        /* Print path (1.9.3 refinement): the printed document carries its
+           own semantic h1–h6 headings, which the browser's print pipeline
+           turns into a PDF outline/bookmarks in readers that support them
+           (Chromium's print-to-PDF derives the outline from heading
+           elements). No table-of-contents page is rendered — a document
+           without headings simply prints without any outline. The PDF's
+           Title metadata comes from document.title, which applyDoc keeps
+           in sync with the effective (metadata) title. */
         printDoc: function () {
-            Exporter.preparePrintContents();
             try {
                 window.print();
-                /* window.print() blocks while the native print UI is active in
-                   supported browsers. afterprint also clears this node for
-                   browser-menu/keyboard printing; this second cleanup is
-                   deliberately idempotent. */
-                Exporter.clearPrintContents();
             } catch (e) {
-                Exporter.clearPrintContents();
                 UI.toast("Printing is not available here", true);
             }
         },
