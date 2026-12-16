@@ -3,34 +3,26 @@
  * This source fragment is assembled into the private application IIFE by build.js.
  */
 
-    /* =================== Publication renderer (1.6.0) ======================
-       The published file is an EXACT 1:1 replica of the Markdown Webbook
-       itself — same markup, same styles, same runtime — built from the
-       pristine boot snapshot (App.bootHTML) so the live DOM is never
-       mutated. Exactly seven authoring exceptions are applied, nothing more:
-
-         1. Doc-menu, always excluded (removed): "Open Markdown file…",
-            "Open from url…", "Paste from clipboard", "Edit HTML metadata",
-            "Export publishable HTML", the "Strip media on import"
-            switch and the "Include document menu in publication" switch.
-         2. Shortcuts removed from the Help panel AND from the key
-            listeners: Open a file (Ctrl+O), Paste from clipboard
-            (Ctrl/Cmd+Shift+V, 1.8.2) and the Document-menu row. The app
-            skips them when it boots with window.MDWB_PUB set.
-         3. Conditional visibility: with "Include document menu in
-            publication" off, #btn-docs and #doc-menu are hidden.
-         4. The current document travels inside the replica as the same
-            contained JSON payload the standalone export uses.
-
-       The document is embedded, metadata is mapped into <head>, and the
-       author's reading prefs (theme/accent attrs on <html>) ship as the
-       static defaults — a reader's own pre-paint script overrides them
-       from their storage, exactly as in the original app. */
+    /* =================== Publication renderer (1.9.3) =====================
+       Publishable HTML remains a 1:1 replica. The unified More toolbar,
+       Search, View, Command and Shortcuts are reader-facing and remain.
+       Edit/metadata and File import/authoring actions are removed. The
+       per-document publication preference governs only the File submenu.
+       The current document and effective metadata are embedded without
+       changing the original Markdown source.
+    */
 
     var Publication = {
         /* Publication preference: keep the reader menu in the export?
            Per-document (DocPref), default on. */
         includeMenu: function (docId) {
+            /* A publication's initial File-menu choice is part of that
+               exported replica. Do not let a reader's local preference
+               rewrite it when the publication is re-exported. */
+            if (window.MDWB_PUB && typeof window.MDWB_PUB.fileMenu === "boolean")
+                return window.MDWB_PUB.fileMenu;
+            if (window.MDWB_PUB && typeof window.MDWB_PUB.menu === "boolean")
+                return window.MDWB_PUB.menu; /* v1 publication compatibility */
             var v = DocPref.get(docId, "pubMenu", null);
             return v == null ? true : !!v;
         },
@@ -52,15 +44,18 @@
            mi-open-url is ALWAYS excluded — a publication must not gain a
            network-fetching entry point. mi-paste is an import action and
            mi-strip the import-media switch: both only make sense while
-           authoring, so neither travels (1.8.1). */
+           authoring, so neither travels (1.8.1). mi-export is the full
+           authoring reader — a publication only re-publishes itself
+           (1.9.3): its File menu's Export group is exactly Copy Markdown,
+           Copy rendered text, Download .md, Export publishable HTML and
+           Print / save as PDF. */
         EXCLUDED_MENU_IDS: [
-            "mi-open", "mi-open-url", "mi-paste", "mi-meta", "mi-publish",
-            "mi-strip", "mi-pubmenu",
+            "mi-open", "mi-open-url", "mi-paste", "mi-meta", "mi-edit",
+            "edit-menu", "mi-export", "mi-strip", "mi-pubmenu",
         ],
         EXCLUDED_HELP_ROWS: [
             "Open a file",
             "Paste from clipboard",
-            "Import, export & strict HTML",
         ],
 
         /* Update or remove one named metadata value. Empty document values
@@ -162,47 +157,53 @@
             else root.body.insertBefore(embed, root.body.firstChild);
         },
 
-        /* Remove the excluded menu items, then prune separators that would
-           dangle at the menu's edges (a hairline with nothing on one side).
-           Pruning repeats until stable: removing one dangling separator can
-           cascade a new one (e.g. two adjacent hrs at the tail, 1.8.1). */
+        /* Remove authoring actions from the publication replica and prune
+           empty File groups. Reader actions retain their original IDs and
+           handlers; the File route itself is controlled separately. */
         stripMenuItems: function (root) {
             Publication.EXCLUDED_MENU_IDS.forEach(function (id) {
-                var n = root.getElementById(id);
-                if (n) n.parentNode.removeChild(n);
+                var node = root.getElementById(id);
+                if (node && node.parentNode) node.parentNode.removeChild(node);
             });
             var menu = root.getElementById("doc-menu");
             if (!menu) return;
-            var pruned = true;
-            while (pruned) {
-                pruned = false;
-                Array.prototype.forEach.call(
-                    menu.querySelectorAll("hr.menu-sep"),
-                    function (hr) {
-                        if (
-                            !hr.previousElementSibling ||
-                            !hr.nextElementSibling
-                        ) {
-                            hr.parentNode.removeChild(hr);
-                            pruned = true;
-                        }
-                    },
-                );
+
+            Array.prototype.forEach.call(menu.querySelectorAll(".section-label"), function (label) {
+                var hasAction = false;
+                var node = label.nextElementSibling;
+                while (node && !node.classList.contains("section-label") && !node.classList.contains("menu-separation-line")) {
+                    if (node.classList.contains("menu-item")) { hasAction = true; break; }
+                    node = node.nextElementSibling;
+                }
+                if (!hasAction && label.parentNode) label.parentNode.removeChild(label);
+            });
+
+            var changed = true;
+            while (changed) {
+                changed = false;
+                Array.prototype.forEach.call(menu.querySelectorAll("hr.menu-separation-line"), function (hr) {
+                    var previous = hr.previousElementSibling;
+                    var next = hr.nextElementSibling;
+                    if (!previous || !next || previous.matches(".menu-separation-line") || next.matches(".menu-separation-line")) {
+                        if (hr.parentNode) hr.parentNode.removeChild(hr);
+                        changed = true;
+                    }
+                });
             }
         },
 
-        /* Shortcut map: the removed Document rows disappear with them. */
-        stripHelpRows: function (root) {
+        /* Import-only shortcut rows disappear, while the File and View
+           navigation hints remain available whenever their route exists. */
+        stripHelpRows: function (root, withMenu) {
             var rows = root.querySelectorAll("#help-panel .help-row");
             Array.prototype.forEach.call(rows, function (row) {
                 var label = row.querySelector("span");
-                if (
-                    label &&
-                    Publication.EXCLUDED_HELP_ROWS.indexOf(
-                        label.textContent.trim(),
-                    ) !== -1
-                )
+                if (!label) return;
+                var text = label.textContent.trim();
+                if (Publication.EXCLUDED_HELP_ROWS.indexOf(text) !== -1 ||
+                    (!withMenu && text === "File actions")) {
                     row.parentNode.removeChild(row);
+                }
             });
         },
 
@@ -275,16 +276,19 @@
 
             /* 3. Authoring exceptions: menu items + shortcut rows, always. */
             Publication.stripMenuItems(root);
-            Publication.stripHelpRows(root);
+            Publication.stripHelpRows(root, withMenu);
 
-            /* 4. Conditional visibility — set explicitly both ways so a
-               re-export from a published copy normalises the state. */
-            var btnDocs = root.getElementById("btn-docs");
-            var docMenu = root.getElementById("doc-menu");
-            if (btnDocs) btnDocs.hidden = !withMenu;
-            if (docMenu) docMenu.hidden = !withMenu;
+            /* 4. The unified More toolbar and View tools are always reader
+               controls. Only the File route follows the document preference;
+               its panel remains initially hidden like every submenu. */
+            var moreButton = root.getElementById("btn-more");
+            var fileRoute = root.getElementById("mi-file");
+            var filePanel = root.getElementById("doc-menu");
+            if (moreButton) moreButton.hidden = false;
+            if (fileRoute) fileRoute.hidden = !withMenu;
+            if (filePanel) filePanel.hidden = true;
 
-            /* 5. The publication flag: the app's key listeners drop the
+            /* 5. The publication flag: authoring keyboard actions are
                removed shortcuts when this is present at boot. A stale flag
                from a previous publication pass is replaced, not stacked. */
             var stale = root.querySelectorAll("script");
@@ -295,7 +299,7 @@
             var flag = root.createElement("script");
             flag.textContent =
                 'window.MDWB_PUB = ' +
-                JSON.stringify({ v: 1, menu: !!withMenu }) +
+                JSON.stringify({ v: 2, menu: true, fileMenu: !!withMenu }) +
                 ";";
             var appScript = Publication.findAppScript(root);
             if (appScript)
