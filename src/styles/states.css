@@ -26,10 +26,11 @@
                 opacity: 1;
                 color: var(--accent-color);
             }
-            @media (hover: none) {
-                .h-anchor {
-                    opacity: 0.55;
-                }
+            /* Touch devices (capability state on the root, not a media
+               query): permalinks stay quietly discoverable — no hover to
+               reveal them. */
+            html[data-hover="none"] .h-anchor {
+                opacity: 0.55;
             }
 
             /* --- Syntax highlighting tokens (R18) --- */

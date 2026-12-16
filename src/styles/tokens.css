@@ -95,6 +95,7 @@
                 --z-lightbox: 2200;
                 --z-drop: 2500;
 
+                --header-height: 48px;
                 --control-size: 44px;
                 /* Menu component (1.9.3): one fixed measure and padding
                    shared by More, File, View and Edit. */

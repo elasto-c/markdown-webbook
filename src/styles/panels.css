@@ -749,10 +749,11 @@
             @keyframes mbtn-spin {
                 to { transform: rotate(360deg); }
             }
-            @media (prefers-reduced-motion: reduce) {
-                .mbtn .mbtn-spinner {
-                    animation: none;
-                }
+            /* Reduced motion is capability state, not a media query (see
+               the shared rule in responsive-print.css): the boot script
+               mirrors the preference onto the root element. */
+            html[data-reduced-motion="true"] .mbtn .mbtn-spinner {
+                animation: none;
             }
             .mbtn:hover {
                 background: var(--btn-hover);

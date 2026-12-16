@@ -1,137 +1,46 @@
-            /* Generated only for the browser print lifecycle. It is absent
-               from the screen/accessibility presentation outside printing. */
-            .print-toc {
-                display: none !important;
+            /* --- Capability state instead of media queries (1.9.3) ---
+               The stylesheet ships zero media-query rules. Device
+               capabilities (hover, pointer precision, reduced motion) are
+               resolved once by the boot script and mirrored onto <html>
+               as data attributes; these attribute selectors carry the
+               same adaptivity. Touch: 44px targets everywhere, no sticky
+               hover (§10). */
+            html[data-pointer="coarse"] .btn {
+                width: var(--control-size);
+                height: var(--control-size);
+            }
+            /* Touch targets grow taller, but the TOC toggle's width stays
+               at its alignment measure (24px) so the expand icons remain
+               centred on the branch guide lines; the whole row link carries
+               the wider target. */
+            html[data-hover="none"] .toc-toggle {
+                min-height: 44px;
+            }
+            html[data-hover="none"] .btn:hover {
+                background-color: transparent;
+                color: var(--icon-color);
+            }
+            html[data-hover="none"] .toc-link {
+                padding: var(--space-2) var(--space-2);
+                min-height: 44px;
+            }
+            html[data-hover="none"] .code-btn {
+                min-height: 44px;
+                min-width: 44px;
+                padding: 0 var(--space-2);
+            }
+            html[data-hover="none"] .code-header {
+                min-height: 44px;
             }
 
-            /* --- Responsive: one compact tier below 720px (§10) --- */
-            @media (max-width: 720px) {
-                .toolbar {
-                    padding-left: max(var(--space-2), env(safe-area-inset-left));
-                    padding-right: max(var(--space-2), env(safe-area-inset-right));
-                    gap: var(--space-2);
-                }
-                .container {
-                    padding: var(--space-4) var(--space-4) var(--space-12);
-                }
-                .empty-secondary-actions {
-                    gap: var(--space-1);
-                }
-                .empty-secondary-action {
-                    padding-left: var(--space-2);
-                    padding-right: var(--space-2);
-                }
-                .toc-sidebar {
-                    width: 100%;
-                    max-width: 100%;
-                    border-right: none;
-                }
-                /* Toast moves above the on-screen keyboard */
-                .toast {
-                    top: calc(
-                        var(--header-height) + var(--space-3) +
-                            env(safe-area-inset-top)
-                    );
-                    bottom: auto;
-                    transform: translateX(-50%) translateY(-8px);
-                }
-                .toast.show {
-                    transform: translateX(-50%) translateY(0);
-                }
-                .toast-dismiss {
-                    width: 44px;
-                    height: 44px;
-                    margin: -8px -12px -8px 0;
-                }
-                /* Toolbar sheds everything non-essential into the menu */
-                .desktop-only {
-                    display: none !important;
-                }
-                .compact-only {
-                    display: flex;
-                }
-                hr.compact-only,
-                .menu-sep.compact-only {
-                    display: block;
-                }
-                /* Compact tables: tighter cells, smaller type */
-                #content th,
-                #content td {
-                    padding: var(--space-2) var(--space-3);
-                }
-                #content table {
-                    font-size: 0.85em;
-                }
-                /* Search layer on narrow screens: the controls read as
-                   one tight bar — no flex gap between them; the field
-                   keeps a usable 140px floor with slim horizontal
-                   padding so #find-input keeps its share of the row;
-                   the match count sizes to its content (no 56px lane,
-                   no cap); the three buttons hold a fixed 30px lane
-                   instead of the 40px square (the ID wins the cascade
-                   over .btn and the touch sizing above). */
-                .search-inner {
-                    gap: 0;
-                }
-                .search-field {
-                    min-width: 140px;
-                    padding: 0 var(--space-2);
-                }
-                .find-count {
-                    width: max-content;
-                    min-width: 0;
-                    max-width: none;
-                    font-size: 0.75rem;
-                    padding: 0 2px;
-                }
-                #find-prev,
-                #find-next,
-                #find-close {
-                    width: 30px;
-                }
-            }
-
-            /* Touch: 44px targets everywhere, no sticky hover (§10) */
-            @media (hover: none), (pointer: coarse) {
-                .btn {
-                    width: var(--control-size);
-                    height: var(--control-size);
-                }
-            }
-            @media (hover: none) {
-                .toc-toggle {
-                    min-width: 44px;
-                    width: 44px;
-                    min-height: 44px;
-                }
-                .btn:hover {
-                    background-color: transparent;
-                    color: var(--icon-color);
-                }
-                .toc-link {
-                    padding: var(--space-2) var(--space-2);
-                    min-height: 44px;
-                }
-                .code-btn {
-                    min-height: 44px;
-                    min-width: 44px;
-                    padding: 0 var(--space-2);
-                }
-                .code-header {
-                    min-height: 44px;
-                }
-            }
-
-            /* --- Reduced motion --- */
-            @media (prefers-reduced-motion: reduce) {
-                *,
-                *::before,
-                *::after {
-                    animation-duration: 0.01ms !important;
-                    animation-iteration-count: 1 !important;
-                    transition-duration: 0.01ms !important;
-                    scroll-behavior: auto !important;
-                }
+            /* --- Reduced motion (capability state on the root) --- */
+            html[data-reduced-motion="true"] *,
+            html[data-reduced-motion="true"] *::before,
+            html[data-reduced-motion="true"] *::after {
+                animation-duration: 0.01ms !important;
+                animation-iteration-count: 1 !important;
+                transition-duration: 0.01ms !important;
+                scroll-behavior: auto !important;
             }
 
             /* --- Print / PDF path (R14, M4) ---
