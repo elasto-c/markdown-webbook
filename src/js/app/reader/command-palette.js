@@ -82,6 +82,7 @@
                     group: "Commands",
                     label: "Import a Markdown file…",
                     hint: "Ctrl O",
+                    authoringOnly: true,
                     run: function () {
                         App.dom.fileInput.click();
                     },
@@ -149,6 +150,7 @@
                     {
                         group: "Commands",
                         label: "Export publishable HTML",
+                        authoringOnly: true,
                         run: function () {
                             Exporter.exportPublication();
                         },
@@ -156,6 +158,7 @@
                     {
                         group: "Commands",
                         label: "Edit HTML metadata",
+                        authoringOnly: true,
                         run: function () {
                             Meta.openEditor();
                         },
@@ -174,6 +177,9 @@
 
         items: function () {
             var items = Palette.commands();
+            if (window.MDWB_PUB) {
+                items = items.filter(function (item) { return !item.authoringOnly; });
+            }
 
             if (App.state === "reading" && Nav.headings.length) {
                 Nav.headings.slice(0, 60).forEach(function (h) {
