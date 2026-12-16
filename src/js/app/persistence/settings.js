@@ -19,6 +19,7 @@
             lh: "m",
             rawHtml: "allow",
             accent: "none",
+            align: "left",
         },
         VALUES: {
             theme: ["auto", "light", "dark"],
@@ -28,6 +29,7 @@
             lh: ["s", "m", "l"],
             rawHtml: ["allow", "strip"],
             accent: ["none", "blue", "orange", "yellow", "green"],
+            align: ["left", "center", "justify"],
         },
 
         data: null,
