@@ -17,6 +17,39 @@
             href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2024%2024'%3E%3Cpath%20fill='%230969da'%20d='M2%203h6a4%204%200%200%201%204%204v14a3%203%200%200%200-3-3H2z'/%3E%3Cpath%20fill='%230969da'%20d='M22%203h-6a4%204%200%200%200-4%204v14a3%203%200%200%201%203-3h7z'/%3E%3C/svg%3E"
         />
         <script>
+            /* Device capabilities as root state, before first paint (1.9.3):
+               the stylesheet carries no media queries — hover, pointer
+               precision and reduced motion are resolved once here and
+               mirrored onto <html>; the app keeps them in sync via
+               matchMedia change listeners (Utilities.watchCapabilities).
+               The attributes default to fine-pointer/hover/full-motion
+               when matchMedia is unavailable, which matches the historical
+               desktop presentation. */
+            (function () {
+                var root = document.documentElement;
+                try {
+                    var motion = window.matchMedia &&
+                        window.matchMedia("(prefers-reduced-motion: reduce)");
+                    root.setAttribute(
+                        "data-reduced-motion",
+                        motion && motion.matches ? "true" : "false",
+                    );
+                    var hover = window.matchMedia &&
+                        window.matchMedia("(hover: none)");
+                    root.setAttribute("data-hover", hover && hover.matches ? "none" : "hover");
+                    var pointer = window.matchMedia &&
+                        window.matchMedia("(hover: none), (pointer: coarse)");
+                    root.setAttribute(
+                        "data-pointer",
+                        pointer && pointer.matches ? "coarse" : "fine",
+                    );
+                } catch (e) {
+                    root.setAttribute("data-reduced-motion", "false");
+                    root.setAttribute("data-hover", "hover");
+                    root.setAttribute("data-pointer", "fine");
+                }
+            })();
+
             /* Apply persisted theme before first paint to avoid a flash.
                Values: "light" | "dark" | "auto" (resolved against the OS). */
             (function () {
@@ -52,11 +85,15 @@
                                 accent: [
                                     "none", "blue", "orange", "yellow", "green",
                                 ],
+                                autoHide: ["off", "on"],
+                                align: ["left", "center", "justify"],
                             };
                             for (var k in okVals) {
                                 if (s[k] && okVals[k].indexOf(s[k]) !== -1)
                                     document.documentElement.setAttribute(
-                                        "data-" + k,
+                                        "data-" + k.replace(/[A-Z]/g, function (letter) {
+                                            return "-" + letter.toLowerCase();
+                                        }),
                                         s[k],
                                     );
                             }
@@ -130,7 +167,7 @@
                 --font-body: var(--font-sans);
                 --base-size: 17.5px;
                 --base-lh: 1.65;
-                --measure: 68ch;
+                --measure: 48rem;
 
                 /* Spacing scale (4px base, §12) */
                 --space-1: 4px;
@@ -162,8 +199,24 @@
                 --z-lightbox: 2200;
                 --z-drop: 2500;
 
-                --header-height: 52px;
+                --header-height: 48px;
                 --control-size: 44px;
+                /* Menu component (1.9.3): one fixed measure and padding
+                   shared by More, File, View and Edit. */
+                --menu-width: 264px;
+                --menu-pad: 10px;
+                /* Contents drawer (desktop): adjustable by dragging the
+                 * right edge; the default matches the historical sheet. */
+                --toc-width: 300px;
+                /* Menu headings (menu-title, section-label): a muted
+                   accent — the theme accent softened toward the muted text
+                   tone, resolved per theme from the tokens above. */
+                --menu-heading: color-mix(in srgb, var(--accent-color) 52%, var(--secondary-text));
+                /* Reading gutters: fluid instead of a compact breakpoint —
+                   16px on small viewports ramping smoothly to 24px by
+                   720px. Kept as one token so the container's max-width
+                   and padding can never drift apart. */
+                --gutter: clamp(16px, calc(2.222vw + 8px), var(--space-6));
             }
 
             /* Reader presets: applied via data-attributes, never re-rendered.
@@ -187,14 +240,19 @@
             html[data-lh="l"] {
                 --base-lh: 1.85;
             }
+            /* Width presets describe the inner reading column in fixed
+               layout units, independent of the selected typeface. The
+               .container adds one fluid --gutter on each side (16–24px),
+               so its outer max-width remains --measure + those two
+               gutters. */
             html[data-width="s"] {
-                --measure: 60ch;
+                --measure: 40rem;
             }
             html[data-width="m"] {
-                --measure: 68ch;
+                --measure: 48rem;
             }
             html[data-width="l"] {
-                --measure: 86ch;
+                --measure: 60rem;
             }
             html[data-family="serif"] {
                 --font-body: var(--font-serif);
@@ -338,13 +396,24 @@
                 border-bottom: 1px solid var(--border-soft);
                 box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
                 z-index: var(--z-header);
+                box-sizing: border-box;
                 height: var(--header-height);
-                padding: 0 max(var(--space-4), env(safe-area-inset-left))
-                    0 max(var(--space-4), env(safe-area-inset-right));
+                min-height: var(--header-height);
+                /* Fluid gutters instead of a compact breakpoint: the inline
+                   padding ramps smoothly from 8px on small viewports to the
+                   full 16px by 720px — one layout at every width. */
+                padding: 0 max(clamp(8px, 2.222vw, 16px), env(safe-area-inset-right))
+                    0 max(clamp(8px, 2.222vw, 16px), env(safe-area-inset-left));
                 display: flex;
                 align-items: center;
                 justify-content: space-between;
                 gap: var(--space-3);
+                transition:
+                    height 0.18s ease,
+                    min-height 0.18s ease,
+                    padding 0.18s ease,
+                    border-color 0.18s ease,
+                    transform 0.18s ease;
             }
 
             .toolbar-left {
@@ -361,6 +430,7 @@
                 font-size: 0.95rem;
                 letter-spacing: -0.01em;
                 color: var(--text-color);
+                margin-right: auto;
                 white-space: nowrap;
                 overflow: hidden;
                 text-overflow: ellipsis;
@@ -389,7 +459,7 @@
                 display: inline-flex;
                 align-items: center;
                 justify-content: center;
-                border-radius: 10px;
+                border-radius: 14px;
                 transition:
                     color 0.18s ease,
                     background-color 0.15s ease,
@@ -428,12 +498,50 @@
             .toolbar .btn {
                 background: var(--btn-plate);
             }
+            .toolbar .toolbar-icon-btn {
+                width: 40px;
+                height: 40px;
+                border-radius: 14px;
+            }
+            .toolbar .toolbar-icon-btn:focus-visible {
+                outline: 2px solid var(--accent-color);
+                outline-offset: 2px;
+            }
+            /* Touch affordances are capability state, not a media query
+               (1.9.3): the boot script resolves hover/pointer capability
+               once and mirrors it as root attributes; coarse pointers get
+               the full 44px control size everywhere. */
+            html[data-pointer="coarse"] .btn {
+                width: var(--control-size);
+                height: var(--control-size);
+            }
+            /* Auto-hide slides the toolbar out instead of collapsing its
+               box (1.9.3). The toolbar is in the document flow, so a height
+               collapse used to shift the whole page mid-scroll — scroll
+               anchoring then corrected scrollY in the opposite direction,
+               which the direction state machine read as a reverse gesture:
+               the toolbar flickered hidden → visible → hidden during one
+               continuous downward scroll. Keeping the layout box and
+               translating the header out changes nothing geometrically, so
+               the only scroll deltas the state machine ever sees are the
+               user's own. The empty box above the viewport is unreachable:
+               upward movement reveals the toolbar long before the top. */
+            html[data-toolbar-hidden="true"] .toolbar {
+                transform: translateY(-100%);
+                border-bottom-color: transparent;
+                box-shadow: none;
+            }
             .toolbar .btn:disabled {
                 background: var(--btn-plate);
             }
 
-            /* --- Progress bars: thin lines on the toolbar's bottom edge,
-               tagged directly above the document --- */
+            /* --- Progress bars ---
+               Loading: a thin sweeping line on the toolbar's bottom edge.
+               Reading progress: its own fixed element at the top of the
+               viewport — it rides the toolbar's bottom edge while the
+               toolbar is visible and docks to the viewport top when the
+               auto-hiding toolbar collapses, so the reading position stays
+               visible at all times. */
             .progress {
                 position: absolute;
                 bottom: 0;
@@ -458,14 +566,20 @@
                 }
             }
             .read-progress {
-                position: absolute;
-                bottom: 0;
+                position: fixed;
+                top: var(--header-height);
                 left: 0;
                 right: 0;
                 height: 2px;
-                z-index: 2;
+                z-index: var(--z-progress);
                 pointer-events: none;
                 background: transparent;
+                /* Tracks the toolbar's own height transition so the line
+                   glides with the collapsing header instead of detaching. */
+                transition: top 0.18s ease;
+            }
+            html[data-toolbar-hidden="true"] .read-progress {
+                top: 0;
             }
             .read-progress-fill {
                 height: 100%;
@@ -658,20 +772,30 @@
                 border: none;
             }
 
-            /* --- Popovers: reader settings (Aa) + overflow menu (§8) --- */
-            .popover {
+            /* --- The menu component (1.9.3 refinement) ---
+               One shared surface serves More, File, View and Edit: a fixed
+               .menu whose .menu-panel views switch in place (never
+               competing popovers). Content types compose one vocabulary:
+               .menu-title, .section-label, .menu-item, .menu-menu-item,
+               .menu-separation-line, .pop-row and .pop-row-stacked. Width
+               is a fixed 264px measure with 10px padding; only the active
+               panel's .menu-body scrolls. */
+            .menu {
                 position: fixed;
                 top: calc(var(--header-height) + var(--space-2));
                 right: max(var(--space-2), env(safe-area-inset-right));
+                width: var(--menu-width);
+                max-width: calc(100vw - var(--space-4));
+                padding: var(--menu-pad);
                 background: var(--bg-color);
                 border: 1px solid var(--border-color);
                 border-radius: var(--radius-lg);
                 box-shadow: var(--shadow-2);
                 z-index: var(--z-popover);
-                min-width: 264px;
-                max-width: calc(100vw - var(--space-4));
+                display: flex;
                 max-height: calc(100vh - var(--header-height) - var(--space-4));
-                overflow-y: auto;
+                max-height: calc(100dvh - var(--header-height) - var(--space-4));
+                overflow: hidden;
                 overscroll-behavior: contain;
                 animation: pop-in 0.12s ease;
             }
@@ -681,37 +805,251 @@
                     transform: translateY(-4px) scale(0.985);
                 }
             }
-            /* The document menu hangs from the document icon: left-anchored
-               (JS positions it exactly beneath the trigger on open). */
-            .popover[data-anchor="trigger-left"] {
-                right: auto;
-                left: max(var(--space-2), env(safe-area-inset-left));
+            .menu-panel {
+                flex: 1 1 auto;
+                width: 100%;
+                min-width: 0;
+                min-height: 0;
+                display: flex;
+                flex-direction: column;
             }
-            .pop-body {
-                padding: var(--space-4);
+            /* Panel header: one collapsed row — the subview's back control
+               sits left as a chevron (taking over the former menu-back
+               row) while the ALL CAPS .menu-title-text centres above the
+               panel body. The More home view renders the same centred
+               title without a back control. */
+            .menu-title {
+                position: relative;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                min-height: 30px;
+                margin: -2px 0 6px;
             }
-            .pop-title {
-                font-size: 0.75rem;
-                font-weight: 600;
+            .menu-title-text {
+                color: var(--menu-heading);
+                font-size: 0.68rem;
+                font-weight: 700;
+                letter-spacing: 0.1em;
                 text-transform: uppercase;
-                letter-spacing: 0.08em;
-                color: var(--secondary-text);
-                margin-bottom: var(--space-3);
+                line-height: 1.2;
+                text-align: center;
             }
+            /* Absolutely positioned so the title stays optically centred
+               in the full menu width; the icon column aligns with the
+               rows below. */
+            .menu-title-back {
+                position: absolute;
+                left: -6px;
+                top: 50%;
+                transform: translateY(-50%);
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                width: 28px;
+                height: 28px;
+                padding: 0;
+                border: 0;
+                border-radius: var(--radius-md);
+                color: var(--secondary-text);
+                background: transparent;
+                cursor: pointer;
+                transition: color 0.15s ease, background-color 0.15s ease;
+            }
+            .menu-title-back:hover {
+                color: var(--text-color);
+                background: var(--btn-hover);
+            }
+            .menu-title-back-chevron {
+                width: 15px;
+                height: 15px;
+                flex-shrink: 0;
+                fill: none;
+                stroke: currentColor;
+                stroke-width: 2;
+                stroke-linecap: round;
+                stroke-linejoin: round;
+            }
+            .menu-body {
+                flex: 1 1 auto;
+                min-height: 0;
+                overflow-y: auto;
+                overscroll-behavior: contain;
+                scrollbar-width: thin;
+                padding: 0 0 2px;
+            }
+            /* Actions: icon + label, with a shortcut hint (or state
+               switch) on the right; menu-menu-items route to a subview
+               and close with a right chevron instead. */
+            .menu-item,
+            .menu-menu-item {
+                display: flex;
+                align-items: center;
+                gap: 10px;
+                width: 100%;
+                text-align: left;
+                padding: 0 10px;
+                min-height: 36px;
+                border: none;
+                background: transparent;
+                border-radius: var(--radius-md);
+                font: inherit;
+                font-size: 0.875rem;
+                color: var(--text-color);
+                cursor: pointer;
+            }
+            html[data-pointer="coarse"] .menu-item,
+            html[data-pointer="coarse"] .menu-menu-item {
+                min-height: 44px;
+            }
+            .menu-item:hover,
+            .menu-menu-item:hover {
+                background: var(--code-bg);
+            }
+            .menu-item:disabled,
+            .menu-menu-item:disabled {
+                opacity: 0.4;
+                cursor: default;
+            }
+            .menu-item:disabled:hover,
+            .menu-menu-item:disabled:hover {
+                background: transparent;
+            }
+            .menu-item[aria-checked="true"] {
+                color: var(--accent-color);
+            }
+            .menu-item-icon {
+                width: 16px;
+                height: 16px;
+                flex-shrink: 0;
+                fill: none;
+                stroke: currentColor;
+                stroke-width: 2;
+                stroke-linecap: round;
+                stroke-linejoin: round;
+                color: var(--icon-color);
+            }
+            .menu-item-text {
+                flex: 1 1 auto;
+                min-width: 0;
+                line-height: 1.3;
+                overflow-wrap: break-word;
+            }
+            .menu-item-hint {
+                flex-shrink: 0;
+                font-size: 0.72rem;
+                color: var(--secondary-text);
+                font-variant-numeric: tabular-nums;
+            }
+            .menu-item-chevron {
+                width: 14px;
+                height: 14px;
+                flex-shrink: 0;
+                fill: none;
+                stroke: var(--secondary-text);
+                stroke-width: 2;
+                stroke-linecap: round;
+                stroke-linejoin: round;
+            }
+            /* Stacked label + subtext (toggle rows): the long labels wrap
+               within the fixed menu measure; the switch carries the state */
+            .menu-item-copy {
+                min-width: 0;
+                flex: 1 1 auto;
+                display: flex;
+                flex-direction: column;
+                align-items: flex-start;
+                gap: 1px;
+                padding: 5px 0;
+            }
+            .menu-item-copy .menu-item-text {
+                flex: 0 1 auto;
+            }
+            .menu-item-subtext {
+                font-size: 0.68rem;
+                line-height: 1.25;
+                color: var(--secondary-text);
+            }
+            .menu-switch {
+                margin-left: auto;
+                flex-shrink: 0;
+                width: 30px;
+                height: 18px;
+                border-radius: 999px;
+                background: var(--btn-hover);
+                border: 1px solid var(--border-color);
+                position: relative;
+                transition: background 0.15s ease, border-color 0.15s ease;
+            }
+            .menu-switch-knob {
+                position: absolute;
+                top: 2px;
+                left: 2px;
+                width: 12px;
+                height: 12px;
+                border-radius: 50%;
+                background: var(--secondary-text);
+                transition: left 0.15s ease, background 0.15s ease;
+            }
+            .menu-item[aria-checked="true"] .menu-switch {
+                background: var(--accent-color);
+                border-color: var(--accent-color);
+            }
+            .menu-item[aria-checked="true"] .menu-switch-knob {
+                left: 14px;
+                background: #ffffff;
+            }
+            /* Section label: Capitalised, muted accent, tucked against the
+               left edge with a small inset. */
+            .section-label {
+                margin: 4px 0 4px 8px;
+                color: var(--menu-heading);
+                font-size: 0.72rem;
+                font-weight: 600;
+                letter-spacing: 0.02em;
+            }
+            .menu-separation-line {
+                border: none;
+                border-top: 1px solid var(--border-soft);
+                margin: 8px 2px;
+            }
+            /* Settings rows: label left, segmented control right; the
+               stacked variant puts a full-width swatch strip below. */
             .pop-row {
                 display: flex;
                 align-items: center;
                 justify-content: space-between;
-                gap: var(--space-4);
-                margin-bottom: var(--space-3);
+                gap: var(--space-3);
+                min-height: 38px;
+                margin: 6px 9px;
             }
-            .pop-row:last-child {
-                margin-bottom: 0;
-            }
-            .pop-label {
+            .pop-row .menu-item-text {
                 font-size: 0.85rem;
-                color: var(--secondary-text);
-                flex-shrink: 0;
+            }
+            .pop-row-stacked {
+                display: flex;
+                flex-direction: column;
+                align-items: stretch;
+                gap: var(--space-2);
+                min-height: 0;
+                margin: 6px 9px;
+            }
+            .pop-row-stacked .menu-item-text {
+                font-size: 0.85rem;
+                flex: 0 0 auto;
+            }
+            .icon-seg button {
+                min-width: 44px;
+                padding-left: var(--space-2);
+                padding-right: var(--space-2);
+            }
+            .icon-seg svg {
+                width: 18px;
+                height: 18px;
+                fill: none;
+                stroke: currentColor;
+                stroke-width: 1.8;
+                stroke-linecap: round;
             }
             .seg {
                 display: flex;
@@ -720,19 +1058,23 @@
                 border: 1px solid var(--border-color);
                 padding: 2px;
                 border-radius: var(--radius-md);
+                flex-shrink: 0;
             }
             .seg button {
                 flex: 1;
                 border: none;
                 background: transparent;
-                padding: var(--space-1) var(--space-3);
-                min-height: 36px;
-                border-radius: var(--radius-sm);
+                padding: 0 10px;
+                min-height: 30px;
+                border-radius: calc(var(--radius-md) - 2px);
                 font: inherit;
-                font-size: 0.8rem;
+                font-size: 0.75rem;
                 color: var(--secondary-text);
                 cursor: pointer;
                 white-space: nowrap;
+            }
+            html[data-pointer="coarse"] .menu .seg button {
+                min-height: 36px;
             }
             .seg button[aria-pressed="true"] {
                 background: var(--bg-color);
@@ -743,18 +1085,13 @@
             .seg button:hover {
                 color: var(--icon-hover);
             }
-            /* Stacked settings row: label above a full-width control —
-               used by Header accent, whose five options need room to breathe */
-            .pop-row.stacked {
-                flex-direction: column;
-                align-items: stretch;
-                gap: var(--space-2);
-            }
-            /* Five-way swatch strip: a colour dot over a short label, in the
-               same container language as every other segmented control */
+            /* Five-way swatch strip: a colour dot over a short label, in
+               the same container language as every other segmented
+               control */
             .seg.swatches {
                 display: grid;
                 grid-template-columns: repeat(5, 1fr);
+                flex: 1 1 auto;
             }
             .seg.swatches button {
                 display: flex;
@@ -789,158 +1126,16 @@
             .dot-green {
                 background: var(--h-green);
             }
-            .pop-foot {
-                display: flex;
-                align-items: center;
-                justify-content: space-between;
-                gap: var(--space-3);
-                border-top: 1px solid var(--border-soft);
-                margin-top: var(--space-4);
-                padding-top: var(--space-3);
-            }
-            .pop-hint {
-                font-size: 0.75rem;
-                color: var(--secondary-text);
-            }
 
-            /* --- Overflow menu --- */
-            .menu {
-                padding: var(--space-2);
-                /* Fixed measure: long labels (the publication toggle) wrap
-                   to a second line instead of stretching the menu. */
-                width: 264px;
-                min-width: 0;
-                max-width: calc(100vw - var(--space-4));
-            }
-            .menu-item {
-                display: flex;
-                align-items: center;
-                gap: var(--space-3);
-                width: 100%;
-                text-align: left;
-                padding: var(--space-2) var(--space-3);
-                min-height: 44px;
-                border: none;
-                background: transparent;
-                border-radius: var(--radius-sm);
-                font: inherit;
-                font-size: 0.9rem;
-                color: var(--text-color);
-                cursor: pointer;
-            }
-            .menu-item:hover {
-                background: var(--code-bg);
-            }
-            .menu-item:disabled {
-                opacity: 0.4;
-                cursor: default;
-            }
-            .menu-item:disabled:hover {
-                background: transparent;
-            }
-            .menu-item[aria-checked="true"] {
-                color: var(--accent-color);
-            }
-            .menu-item .mi-note {
-                margin-left: auto;
-                font-size: 0.72rem;
-                color: var(--secondary-text);
-            }
-            .menu-item svg {
-                width: 16px;
-                height: 16px;
-                flex-shrink: 0;
-                fill: none;
-                stroke: currentColor;
-                stroke-width: 2;
-                stroke-linecap: round;
-                stroke-linejoin: round;
-                color: var(--icon-color);
-            }
-            .menu-sep {
-                border: none;
-                border-top: 1px solid var(--border-color);
-                margin: var(--space-2) var(--space-1);
-            }
-            .menu-label {
-                font-size: 0.7rem;
-                font-weight: 600;
-                text-transform: uppercase;
-                letter-spacing: 0.08em;
-                color: var(--secondary-text);
-                padding: var(--space-2) var(--space-3) var(--space-1);
-            }
-            /* Toggle rows (publication menu, embed media): label left,
-               inline switch right. The long labels wrap within the fixed
-               menu measure and read as plain body text whether the toggle
-               is on or off — the switch itself carries the state. */
-            .menu-item .mi-copy {
-                min-width: 0;
-                flex: 1 1 auto;
-                display: flex;
-                flex-direction: column;
-                align-items: flex-start;
-                gap: 2px;
-            }
-            .menu-item .mi-label {
-                min-width: 0;
-                flex: 0 1 auto;
-            }
-            .menu-item .mi-copy .mi-note {
-                margin: 0;
-                font-size: 0.68rem;
-                line-height: 1.25;
-                color: var(--secondary-text);
-            }
-            #mi-strip .mi-label,
-            #mi-pubmenu .mi-label {
-                color: var(--text-color);
-                white-space: normal;
-                overflow-wrap: break-word;
-                line-height: 1.3;
-                padding: var(--space-2) 0;
-            }
-            .pub-switch {
-                margin-left: auto;
-                flex-shrink: 0;
-                width: 30px;
-                height: 18px;
-                border-radius: 999px;
-                background: var(--btn-hover);
-                border: 1px solid var(--border-color);
-                position: relative;
-                transition: background 0.15s ease, border-color 0.15s ease;
-            }
-            .pub-knob {
-                position: absolute;
-                top: 2px;
-                left: 2px;
-                width: 12px;
-                height: 12px;
-                border-radius: 50%;
-                background: var(--secondary-text);
-                transition: left 0.15s ease, background 0.15s ease;
-            }
-            .menu-item[aria-checked="true"] .pub-switch {
-                background: var(--accent-color);
-                border-color: var(--accent-color);
-            }
-            .menu-item[aria-checked="true"] .pub-knob {
-                left: 14px;
-                background: #ffffff;
-            }
-
-            /* Compact-only menu entries (find/settings live on the toolbar
-               above 720px; absorbed into the menu below it, §8) */
-            .compact-only {
-                display: none;
-            }
 
             /* --- Content --- */
             .container {
-                max-width: calc(var(--measure) + 2 * var(--space-6));
+                /* Outer cap = inner measure + the two fluid gutters, so the
+                   reading column is exactly --measure wide at every size
+                   (see --gutter in tokens.css). */
+                max-width: calc(var(--measure) + 2 * var(--gutter));
                 margin: 0 auto;
-                padding: var(--space-6) var(--space-6) var(--space-12);
+                padding: var(--space-6) var(--gutter) var(--space-12);
                 width: 100%;
                 flex: 1;
             }
@@ -1440,59 +1635,108 @@
                 }
             }
 
-            /* --- Search layer (R13 v2): a focused sheet directly beneath
-               the toolbar, reading as one system with it --- */
+
+
+            /* Reading alignment applies to prose, not code, table layout or UI chrome. */
+            html[data-align="center"] #content :is(h1, h2, h3, h4, h5, h6, p, li, blockquote, figcaption, dd) {
+                text-align: center;
+            }
+            html[data-align="justify"] #content :is(p, li, blockquote, figcaption, dd) {
+                text-align: justify;
+                text-justify: inter-word;
+                hyphens: auto;
+            }
+            /* Reader alignment is for prose, not table layout or embedded
+               code examples. Table and code wrappers remain left-aligned. */
+            html[data-align="center"] #content table,
+            html[data-align="center"] #content .code-wrapper,
+            html[data-align="justify"] #content table,
+            html[data-align="justify"] #content .code-wrapper {
+                text-align: left;
+            }
+            html[data-align="center"] #content table :is(p, li, blockquote, dd),
+            html[data-align="justify"] #content table :is(p, li, blockquote, dd),
+            html[data-align="center"] #content .code-wrapper :is(p, li, blockquote, dd),
+            html[data-align="justify"] #content .code-wrapper :is(p, li, blockquote, dd) {
+                text-align: left;
+                hyphens: manual;
+            }
+            /* --- Search layer (R13 v2, 1.9.3 refinement): a focused sheet
+               directly beneath the toolbar, reading as one system with it.
+               One 48px chrome row — the same height token as the toolbar —
+               with a 32px field and 32px icon buttons, sized intrinsically
+               so it works at every width with no compact breakpoint: the
+               field flexes, the match count sizes to its content. --- */
             .search-layer {
                 position: fixed;
                 top: var(--header-height);
                 left: 0;
                 right: 0;
+                height: var(--header-height);
                 z-index: var(--z-search);
                 background: var(--header-bg);
                 -webkit-backdrop-filter: blur(16px) saturate(1.6);
                 backdrop-filter: blur(16px) saturate(1.6);
                 border-bottom: 1px solid var(--border-soft);
                 box-shadow: 0 10px 28px rgba(0, 0, 0, 0.09);
-                padding: var(--space-3) max(var(--space-4), env(safe-area-inset-right))
-                    var(--space-3) max(var(--space-4), env(safe-area-inset-left));
+                display: flex;
+                align-items: center;
+                padding-inline: max(clamp(8px, 2.222vw, 16px), env(safe-area-inset-left))
+                    max(clamp(8px, 2.222vw, 16px), env(safe-area-inset-right));
                 transform: translateY(-10px);
                 opacity: 0;
                 visibility: hidden;
+                /* Make visibility switch on immediately when opening so
+                   Find.show() can focus the input in the same interaction.
+                   Delay only the closing visibility change until the fade
+                   has completed. `top` rides along so the row follows the
+                   auto-hiding toolbar (0.18s, matching its slide). */
                 transition:
+                    top 0.18s ease,
                     transform 0.18s cubic-bezier(0.4, 0, 0.2, 1),
                     opacity 0.18s ease,
-                    visibility 0.18s;
+                    visibility 0s linear 0.18s;
             }
             .search-layer[data-open="on"] {
                 transform: translateY(0);
                 opacity: 1;
                 visibility: visible;
+                transition-delay: 0s;
+            }
+            /* While the auto-hiding toolbar slides out, an open Find bar
+               docks to the top of the viewport, staying visually appended
+               to the reading-progress line exactly as it sits appended to
+               the toolbar's bottom edge while the header is visible. */
+            html[data-toolbar-hidden="true"] .search-layer {
+                top: 0;
             }
             .search-inner {
+                flex: 1;
                 max-width: 760px;
                 margin: 0 auto;
                 display: flex;
                 align-items: center;
                 gap: var(--space-2);
+                min-width: 0;
             }
             .search-field {
-                flex: 1;
+                flex: 1 1 auto;
                 display: flex;
                 align-items: center;
                 gap: var(--space-2);
                 min-width: 0;
+                height: 32px;
                 background: var(--btn-hover);
                 border: 1px solid transparent;
                 border-radius: var(--radius-md);
                 padding: 0 var(--space-3);
-                min-height: 42px;
                 transition:
                     border-color 0.15s ease,
                     background-color 0.15s ease;
             }
             .search-field:focus-within {
                 border-color: var(--accent-color);
-                background: var(--bg-color);
+                box-shadow: 0 0 0 3px var(--btn-active);
             }
             .search-field svg {
                 width: 16px;
@@ -1506,12 +1750,13 @@
             #find-input {
                 flex: 1;
                 min-width: 0;
+                height: 100%;
                 font: inherit;
-                font-size: 1rem;
+                font-size: 0.95rem;
                 color: var(--text-color);
                 background: transparent;
                 border: none;
-                padding: var(--space-2) 0;
+                padding: 0;
             }
             #find-input:focus {
                 outline: none;
@@ -1519,11 +1764,29 @@
             #find-input::placeholder {
                 color: var(--icon-color);
             }
+            /* The row's icon buttons share the field's 32px measure */
+            .search-layer .btn {
+                width: 32px;
+                height: 32px;
+                border-radius: var(--radius-md);
+            }
+            /* ...including on coarse pointers: the find row stays a
+               compact utility strip at every size, so the global 44px
+               touch bump does not apply here. */
+            html[data-pointer="coarse"] .search-layer .btn {
+                width: 32px;
+                height: 32px;
+            }
+            .search-layer .btn svg {
+                width: 16px;
+                height: 16px;
+            }
             .find-count {
-                font-size: 0.8rem;
+                font-size: 0.78rem;
                 color: var(--secondary-text);
                 white-space: nowrap;
-                min-width: 56px;
+                width: max-content;
+                min-width: 0;
                 text-align: center;
                 font-variant-numeric: tabular-nums;
             }
@@ -1547,6 +1810,17 @@
             html[data-find="on"] #content h6,
             html[data-find="on"] #content pre {
                 scroll-margin-top: 128px;
+            }
+            /* When the toolbar auto-hides and the Find bar docks to the
+               top, only the docked row overlays the target. */
+            html[data-find="on"][data-toolbar-hidden="true"] #content h1,
+            html[data-find="on"][data-toolbar-hidden="true"] #content h2,
+            html[data-find="on"][data-toolbar-hidden="true"] #content h3,
+            html[data-find="on"][data-toolbar-hidden="true"] #content h4,
+            html[data-find="on"][data-toolbar-hidden="true"] #content h5,
+            html[data-find="on"][data-toolbar-hidden="true"] #content h6,
+            html[data-find="on"][data-toolbar-hidden="true"] #content pre {
+                scroll-margin-top: 80px;
             }
 
             /* --- Command palette (R17) + shortcut overlay (R19) --- */
@@ -1638,8 +1912,13 @@
                 font: inherit;
                 font-size: 1.05rem;
                 color: var(--text-color);
-                min-height: 36px;
+                min-height: 32px;
             }
+            /* Deliberate exception to the shared form-input focus
+               treatment (1.9.3): the palette input sits in its own
+               header row above the results, framed by the palette shell —
+               an extra border/ring inside that frame reads as noise, so
+               the input keeps its bare, ringless focus. */
             #palette-input:focus {
                 outline: none;
             }
@@ -1845,8 +2124,6 @@
                 display: block;
                 width: 100%;
                 min-width: 0;
-                min-height: 40px;
-                padding: 8px 10px;
                 border: 1px solid var(--border-color);
                 border-radius: var(--radius-md);
                 background: var(--bg-color);
@@ -1857,14 +2134,27 @@
                 caret-color: var(--accent-color);
                 transition: border-color 0.14s ease, background-color 0.14s ease;
             }
+            /* Every single-line form control is one 32px measure (1.9.3):
+               text, url and date inputs share the height so every dialog
+               reads as one system. Textareas keep their own roomy measure
+               and are excluded via their --multiline variant. */
+            .form-control:not(.form-control--multiline) {
+                height: 32px;
+                padding: 0 10px;
+            }
             .form-control::placeholder {
                 color: var(--secondary-text);
                 opacity: 0.7;
             }
+            /* One subtle focus treatment for every form input (1.9.3):
+               accent border + a soft 3px accent ring, no outline — the
+               same declarations the recessed URL row, the Find field and
+               the command-palette input use, so all inputs read as one
+               system. */
             .form-control:focus-visible {
-                outline: 2px solid var(--accent-color);
-                outline-offset: 1px;
                 border-color: var(--accent-color);
+                box-shadow: 0 0 0 3px var(--btn-active);
+                outline: none;
             }
             .form-control:disabled {
                 opacity: 0.58;
@@ -1888,12 +2178,13 @@
                 background-color: transparent;
             }
             .form-control--multiline {
+                height: auto;
                 min-height: 76px;
+                padding: 8px 10px;
                 resize: vertical;
             }
             /* Bare input: the surrounding row supplies the surface and spacing. */
             .form-control--bare {
-                min-height: 44px;
                 padding: 0;
                 border: 0;
                 border-radius: 0;
@@ -2044,8 +2335,10 @@
                 gap: var(--space-2);
                 flex-wrap: wrap;
             }
-            /* The URL field is intentionally bare: the modal body supplies
-               layout spacing, while the control itself carries no inset or box. */
+            /* The URL field is a recessed surface: the row carries the
+               border and fill, and the input inside keeps real breathing
+               room (12px) between that border and its text (1.9.3). The
+               whole field is the shared 32px input measure. */
             .openurl-row {
                 min-width: 0;
                 padding: 0;
@@ -2053,6 +2346,7 @@
                 border-radius: var(--radius-md);
                 background: var(--form-surface);
                 overflow: hidden;
+                height: 32px;
                 box-shadow: inset 0 1px 2px rgba(31, 35, 40, 0.045);
                 transition: border-color 0.14s ease, box-shadow 0.14s ease, background-color 0.14s ease;
             }
@@ -2067,8 +2361,8 @@
                 box-shadow: 0 0 0 3px var(--btn-active);
             }
             .openurl-row .form-control--bare {
-                min-height: 44px;
-                padding: 0;
+                height: 100%;
+                padding: 0 var(--space-3);
                 border: 0;
                 border-radius: 0;
                 background: transparent;
@@ -2118,10 +2412,11 @@
             @keyframes mbtn-spin {
                 to { transform: rotate(360deg); }
             }
-            @media (prefers-reduced-motion: reduce) {
-                .mbtn .mbtn-spinner {
-                    animation: none;
-                }
+            /* Reduced motion is capability state, not a media query (see
+               the shared rule in responsive-print.css): the boot script
+               mirrors the preference onto the root element. */
+            html[data-reduced-motion="true"] .mbtn .mbtn-spinner {
+                animation: none;
             }
             .mbtn:hover {
                 background: var(--btn-hover);
@@ -2139,25 +2434,28 @@
                 background: var(--text-color);
                 filter: brightness(0.94);
             }
-            @media (max-width: 480px) {
-                .app-modal__head {
-                    padding: var(--space-4) var(--space-4) var(--space-3);
-                }
-                .app-modal__body {
-                    padding: var(--space-3) var(--space-4);
-                }
-                .app-modal__foot {
-                    gap: var(--space-2);
-                    padding: var(--space-3) var(--space-4);
-                }
-                .meta-edit-field > label {
-                    align-items: flex-start;
-                    flex-direction: column;
-                    gap: 2px;
-                }
-                .meta-edit-field > label span {
-                    text-align: left;
-                }
+            /* Modal chrome is fluid instead of breakpoint-stepped: the
+               head/body/foot padding eases in from 12px on narrow viewports
+               to the full 20px, and the label/hint rows wrap intrinsically
+               (hint below its label) whenever the row runs out of room. */
+            .app-modal__head {
+                padding: clamp(12px, 2.5vw, var(--space-5)) clamp(16px, 3.5vw, var(--space-5))
+                    clamp(12px, 2vw, var(--space-4));
+            }
+            .app-modal__body {
+                padding: clamp(12px, 2vw, var(--space-4)) clamp(16px, 3.5vw, var(--space-5));
+            }
+            .app-modal__foot {
+                gap: var(--space-2);
+                padding: clamp(12px, 2vw, var(--space-4)) clamp(16px, 3.5vw, var(--space-5));
+            }
+            .meta-edit-field > label {
+                flex-wrap: wrap;
+                row-gap: 2px;
+            }
+            .meta-edit-field > label span {
+                margin-left: auto;
+                text-align: right;
             }
 
             /* Shared panel treatment for the shortcuts/help overlay and
@@ -2231,10 +2529,11 @@
                 opacity: 1;
                 color: var(--accent-color);
             }
-            @media (hover: none) {
-                .h-anchor {
-                    opacity: 0.55;
-                }
+            /* Touch devices (capability state on the root, not a media
+               query): permalinks stay quietly discoverable — no hover to
+               reveal them. */
+            html[data-hover="none"] .h-anchor {
+                opacity: 0.55;
             }
 
             /* --- Syntax highlighting tokens (R18) --- */
@@ -2650,289 +2949,170 @@
                 overflow: hidden;
             }
 
-            /* Generated only for the browser print lifecycle. It is absent
-               from the screen/accessibility presentation outside printing. */
-            .print-toc {
-                display: none !important;
+            /* --- Capability state instead of media queries (1.9.3) ---
+               The stylesheet ships zero media-query rules. Device
+               capabilities (hover, pointer precision, reduced motion) are
+               resolved once by the boot script and mirrored onto <html>
+               as data attributes; these attribute selectors carry the
+               same adaptivity. Touch: 44px targets everywhere, no sticky
+               hover (§10). */
+            html[data-pointer="coarse"] .btn {
+                width: var(--control-size);
+                height: var(--control-size);
+            }
+            /* Touch targets grow taller, but the TOC toggle's width stays
+               at its alignment measure (24px) so the expand icons remain
+               centred on the branch guide lines; the whole row link carries
+               the wider target. */
+            html[data-hover="none"] .toc-toggle {
+                min-height: 44px;
+            }
+            html[data-hover="none"] .btn:hover {
+                background-color: transparent;
+                color: var(--icon-color);
+            }
+            html[data-hover="none"] .toc-link {
+                padding: var(--space-2) var(--space-2);
+                min-height: 44px;
+            }
+            html[data-hover="none"] .code-btn {
+                min-height: 44px;
+                min-width: 44px;
+                padding: 0 var(--space-2);
+            }
+            html[data-hover="none"] .code-header {
+                min-height: 44px;
             }
 
-            /* --- Responsive: one compact tier below 720px (§10) --- */
-            @media (max-width: 720px) {
-                .toolbar {
-                    padding-left: max(var(--space-2), env(safe-area-inset-left));
-                    padding-right: max(var(--space-2), env(safe-area-inset-right));
-                    gap: var(--space-2);
-                }
-                .container {
-                    padding: var(--space-4) var(--space-4) var(--space-12);
-                }
-                .empty-secondary-actions {
-                    gap: var(--space-1);
-                }
-                .empty-secondary-action {
-                    padding-left: var(--space-2);
-                    padding-right: var(--space-2);
-                }
-                .toc-sidebar {
-                    width: 100%;
-                    max-width: 100%;
-                    border-right: none;
-                }
-                /* Toast moves above the on-screen keyboard */
-                .toast {
-                    top: calc(
-                        var(--header-height) + var(--space-3) +
-                            env(safe-area-inset-top)
-                    );
-                    bottom: auto;
-                    transform: translateX(-50%) translateY(-8px);
-                }
-                .toast.show {
-                    transform: translateX(-50%) translateY(0);
-                }
-                .toast-dismiss {
-                    width: 44px;
-                    height: 44px;
-                    margin: -8px -12px -8px 0;
-                }
-                /* Toolbar sheds everything non-essential into the menu */
-                .desktop-only {
-                    display: none !important;
-                }
-                .compact-only {
-                    display: flex;
-                }
-                hr.compact-only,
-                .menu-sep.compact-only {
-                    display: block;
-                }
-                /* Compact tables: tighter cells, smaller type */
-                #content th,
-                #content td {
-                    padding: var(--space-2) var(--space-3);
-                }
-                #content table {
-                    font-size: 0.85em;
-                }
-                /* Search layer on narrow screens: the controls read as
-                   one tight bar — no flex gap between them; the field
-                   keeps a usable 140px floor with slim horizontal
-                   padding so #find-input keeps its share of the row;
-                   the match count sizes to its content (no 56px lane,
-                   no cap); the three buttons hold a fixed 30px lane
-                   instead of the 40px square (the ID wins the cascade
-                   over .btn and the touch sizing above). */
-                .search-inner {
-                    gap: 0;
-                }
-                .search-field {
-                    min-width: 140px;
-                    padding: 0 var(--space-2);
-                }
-                .find-count {
-                    width: max-content;
-                    min-width: 0;
-                    max-width: none;
-                    font-size: 0.75rem;
-                    padding: 0 2px;
-                }
-                #find-prev,
-                #find-next,
-                #find-close {
-                    width: 30px;
-                }
+            /* --- Reduced motion (capability state on the root) --- */
+            html[data-reduced-motion="true"] *,
+            html[data-reduced-motion="true"] *::before,
+            html[data-reduced-motion="true"] *::after {
+                animation-duration: 0.01ms !important;
+                animation-iteration-count: 1 !important;
+                transition-duration: 0.01ms !important;
+                scroll-behavior: auto !important;
             }
 
-            /* Touch: 44px targets everywhere, no sticky hover (§10) */
-            @media (hover: none), (pointer: coarse) {
-                .btn {
-                    width: var(--control-size);
-                    height: var(--control-size);
-                }
-            }
-            @media (hover: none) {
-                .toc-toggle {
-                    min-width: 44px;
-                    width: 44px;
-                    min-height: 44px;
-                }
-                .btn:hover {
-                    background-color: transparent;
-                    color: var(--icon-color);
-                }
-                .toc-link {
-                    padding: var(--space-2) var(--space-2);
-                    min-height: 44px;
-                }
-                .code-btn {
-                    min-height: 44px;
-                    min-width: 44px;
-                    padding: 0 var(--space-2);
-                }
-                .code-header {
-                    min-height: 44px;
-                }
-            }
+            /* --- Print / PDF path (R14, M4; reworked 1.9.3) ---
+               Printing is an application state, not a stylesheet branch:
+               the app toggles data-printing on <html> from its existing
+               beforeprint/afterprint hooks (every print path — the menu
+               item, Ctrl/Cmd+P, the browser's own command — fires them),
+               so the paged presentation is plain attribute-driven CSS
+               with zero media queries. @page itself is a paged-media rule
+               and never applies to the screen.
 
-            /* --- Reduced motion --- */
-            @media (prefers-reduced-motion: reduce) {
-                *,
-                *::before,
-                *::after {
-                    animation-duration: 0.01ms !important;
-                    animation-iteration-count: 1 !important;
-                    transition-duration: 0.01ms !important;
-                    scroll-behavior: auto !important;
-                }
-            }
-
-            /* --- Print / PDF path (R14, M4) ---
                Paper follows the reader: theme, text size, line height,
                measure, typeface and header accent all flow through
-               untouched. Only the chrome is removed, and print-color-adjust
-               keeps dark themes and token backgrounds faithful on paper.
-               Margins are part of the page too: the @page box is full-bleed,
-               the canvas paints the theme background edge to edge, and real
-               margins are simulated with padding that is CLONED onto every
-               fragmented sheet (box-decoration-break), so no printed page
-               ever shows a white margin frame again. */
-            @media print {
-                html,
-                body {
-                    background: var(--bg-color);
-                    -webkit-print-color-adjust: exact;
-                    print-color-adjust: exact;
-                }
-                .toolbar,
-                .search-layer,
-                .palette-backdrop,
-                .help-backdrop,
-                .toc-sidebar,
-                .scrim,
-                .toast,
-                .drop-overlay,
-                .btn-top,
-                .progress,
-                .read-progress,
-                .skip-link,
-                .popover,
-                .lightbox,
-                .h-anchor {
-                    display: none !important;
-                }
-                body {
-                    display: block;
-                    padding: 18mm 16mm;
-                    box-decoration-break: clone;
-                    -webkit-box-decoration-break: clone;
-                }
-                .container {
-                    padding: 0;
-                }
-                .print-toc:not([hidden]) {
-                    display: block !important;
-                    margin: 0 0 14mm;
-                    padding: 0;
-                    break-after: page;
-                    page-break-after: always;
-                }
-                .print-toc h1 {
-                    margin: 0 0 8mm;
-                    font-size: 1.5rem;
-                    line-height: 1.2;
-                    break-after: avoid;
-                }
-                .print-toc-list {
-                    list-style: none;
-                    margin: 0;
-                    padding: 0;
-                }
-                .print-toc-list li {
-                    margin: 2.5mm 0;
-                    break-inside: avoid;
-                }
-                .print-toc-list .print-toc-list {
-                    margin: 1.5mm 0 1.5mm 7mm;
-                    padding-left: 4mm;
-                    border-left: 0.25mm solid #bbb;
-                }
-                .print-toc-link {
-                    color: inherit;
-                    text-decoration: none;
-                    overflow-wrap: anywhere;
-                }
-                .print-toc[hidden] {
-                    display: none !important;
-                }
-                /* The code toolbar is editing chrome, not content */
-                .code-header {
-                    display: none !important;
-                }
-                #content h1,
-                #content h2,
-                #content h3 {
-                    break-after: avoid;
-                }
-                .code-wrapper,
-                .table-wrapper,
-                blockquote,
-                figure,
-                tr {
-                    break-inside: avoid;
-                }
-                #content pre {
-                    white-space: pre-wrap;
-                    overflow-x: visible;
-                }
-                /* Paper cannot scroll: relax the screen-only column cap
-                   and table pins, hide the scroll shadows and unfold
-                   collapsed code so nothing clips on paper. */
-                .table-scroll {
-                    overflow: visible;
-                }
-                #content table {
-                    width: auto;
-                    min-width: 0 !important;
-                }
-                .table-wrapper .td-cap {
-                    max-width: none;
-                    overflow-wrap: anywhere;
-                }
-                .table-wrapper::before,
-                .table-wrapper::after {
-                    display: none;
-                }
-                #content th,
-                #content td {
-                    max-width: none;
-                }
-                #content .code-wrapper.is-collapsed pre {
-                    height: auto;
-                    overflow: visible;
-                }
-                #content .code-wrapper.is-collapsed pre::after {
-                    display: none;
-                }
-                #content a[href^="http"]::after {
-                    content: " (" attr(href) ")";
-                    font-size: 0.8em;
-                    color: #555;
-                    word-break: break-all;
-                }
-                @page {
-                    margin: 0;
-                }
+               untouched. Only the chrome is removed, and
+               print-color-adjust keeps dark themes and token backgrounds
+               faithful on paper. Margins are part of the page too: the
+               @page box is full-bleed, the canvas paints the theme
+               background edge to edge, and real margins are simulated with
+               padding that is CLONED onto every fragmented sheet
+               (box-decoration-break), so no printed page ever shows a
+               white margin frame again. */
+            @page {
+                margin: 0;
             }
-        </style>
+            html[data-printing="true"],
+            html[data-printing="true"] body {
+                background: var(--bg-color);
+                -webkit-print-color-adjust: exact;
+                print-color-adjust: exact;
+            }
+            html[data-printing="true"] .toolbar,
+            html[data-printing="true"] .search-layer,
+            html[data-printing="true"] .palette-backdrop,
+            html[data-printing="true"] .help-backdrop,
+            html[data-printing="true"] .toc-sidebar,
+            html[data-printing="true"] .scrim,
+            html[data-printing="true"] .toast,
+            html[data-printing="true"] .drop-overlay,
+            html[data-printing="true"] .btn-top,
+            html[data-printing="true"] .progress,
+            html[data-printing="true"] .read-progress,
+            html[data-printing="true"] .skip-link,
+            html[data-printing="true"] .menu,
+            html[data-printing="true"] .lightbox,
+            html[data-printing="true"] .h-anchor {
+                display: none !important;
+            }
+            html[data-printing="true"] body {
+                display: block;
+                padding: 18mm 16mm;
+                box-decoration-break: clone;
+                -webkit-box-decoration-break: clone;
+            }
+            html[data-printing="true"] .container {
+                padding: 0;
+            }
+            /* The code toolbar is editing chrome, not content */
+            html[data-printing="true"] .code-header {
+                display: none !important;
+            }
+            html[data-printing="true"] #content h1,
+            html[data-printing="true"] #content h2,
+            html[data-printing="true"] #content h3 {
+                break-after: avoid;
+            }
+            html[data-printing="true"] .code-wrapper,
+            html[data-printing="true"] .table-wrapper,
+            html[data-printing="true"] blockquote,
+            html[data-printing="true"] figure,
+            html[data-printing="true"] tr {
+                break-inside: avoid;
+            }
+            html[data-printing="true"] #content pre {
+                white-space: pre-wrap;
+                overflow-x: visible;
+            }
+            /* Paper cannot scroll: relax the screen-only column cap
+               and table pins, hide the scroll shadows and unfold
+               collapsed code so nothing clips on paper. */
+            html[data-printing="true"] .table-scroll {
+                overflow: visible;
+            }
+            html[data-printing="true"] #content table {
+                width: auto;
+                min-width: 0 !important;
+            }
+            html[data-printing="true"] .table-wrapper .td-cap {
+                max-width: none;
+                overflow-wrap: anywhere;
+            }
+            html[data-printing="true"] .table-wrapper::before,
+            html[data-printing="true"] .table-wrapper::after {
+                display: none;
+            }
+            html[data-printing="true"] #content th,
+            html[data-printing="true"] #content td {
+                max-width: none;
+            }
+            html[data-printing="true"] #content .code-wrapper.is-collapsed pre {
+                height: auto;
+                overflow: visible;
+            }
+            html[data-printing="true"] #content .code-wrapper.is-collapsed pre::after {
+                display: none;
+            }
+            html[data-printing="true"] #content a[href^="http"]::after {
+                content: " (" attr(href) ")";
+                font-size: 0.8em;
+                color: #555;
+                word-break: break-all;
+            }
+</style>
     </head>
     <body>
         <a class="skip-link" href="#content">Skip to content</a>
 
-        <header class="toolbar">
+        <header class="toolbar" id="app-toolbar">
             <div class="toolbar-left">
                 <button
                     id="btn-toc"
-                    class="btn"
+                    class="btn toolbar-icon-btn"
                     aria-label="Table of contents"
                     aria-expanded="false"
                     aria-controls="toc-sidebar"
@@ -2947,37 +3127,19 @@
                         <line x1="3" y1="18" x2="3.01" y2="18"></line>
                     </svg>
                 </button>
-                <button
-                    id="btn-docs"
-                    class="btn"
-                    aria-label="Document actions: import, export"
-                    aria-controls="doc-menu"
-                    aria-expanded="false"
-                    aria-haspopup="menu"
-                    title="Document — import, export"
-                >
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                        <path
-                            d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"
-                        ></path>
-                        <polyline points="14 2 14 8 20 8"></polyline>
-                        <line x1="8" y1="13" x2="16" y2="13"></line>
-                        <line x1="8" y1="17" x2="13" y2="17"></line>
-                    </svg>
-                </button>
+                <span id="header-title" class="doc-title">Markdown Webbook</span>
                 <input
                     type="file"
                     id="file-input"
                     accept=".md,.markdown,.mdown,.mdx,.txt,text/markdown,text/plain"
                     hidden
                 />
-                <span id="header-title" class="doc-title">Markdown Webbook</span>
             </div>
 
             <div class="toolbar-actions">
                 <button
                     id="btn-search"
-                    class="btn desktop-only"
+                    class="btn toolbar-icon-btn"
                     aria-label="Search document"
                     aria-keyshortcuts="Control+F Meta+F /"
                     title="Search ( / )"
@@ -2989,41 +3151,13 @@
                     </svg>
                 </button>
                 <button
-                    id="btn-aa"
-                    class="btn desktop-only"
-                    aria-label="Reading settings"
-                    aria-controls="aa-popover"
-                    aria-expanded="false"
-                    aria-haspopup="dialog"
-                    title="Reading settings"
-                >
-                    <svg
-                        viewBox="0 0 24 24"
-                        aria-hidden="true"
-                        style="font-size: 0"
-                    >
-                        <text
-                            x="12"
-                            y="17"
-                            text-anchor="middle"
-                            style="
-                                font: 600 13px -apple-system, sans-serif;
-                                fill: currentColor;
-                                stroke: none;
-                            "
-                        >
-                            Aa
-                        </text>
-                    </svg>
-                </button>
-                <button
                     id="btn-more"
-                    class="btn compact-only"
-                    aria-label="More actions"
+                    class="btn toolbar-icon-btn"
+                    aria-label="More"
                     aria-controls="more-menu"
                     aria-expanded="false"
-                    aria-haspopup="menu"
-                    title="More actions"
+                    aria-haspopup="dialog"
+                    title="More"
                 >
                     <svg viewBox="0 0 24 24" aria-hidden="true">
                         <circle cx="12" cy="5" r="1.6"></circle>
@@ -3036,10 +3170,14 @@
             <div id="progress" class="progress" hidden>
                 <div class="progress-bar"></div>
             </div>
-            <div id="read-progress" class="read-progress" aria-hidden="true">
-                <div id="read-progress-fill" class="read-progress-fill"></div>
-            </div>
         </header>
+
+        <!-- Reading progress lives outside the toolbar: it is a fixed
+             viewport-top line that stays visible while the auto-hiding
+             toolbar is collapsed. -->
+        <div id="read-progress" class="read-progress" aria-hidden="true">
+            <div id="read-progress-fill" class="read-progress-fill"></div>
+        </div>
 
         <div
             id="findbar"
@@ -3083,154 +3221,107 @@
             </div>
         </div>
 
-        <div
-            id="aa-popover"
-            class="popover"
-            role="dialog"
-            aria-label="Reading settings"
-            hidden
-        >
-            <div class="pop-body">
-                <div class="pop-title">Reading settings</div>
-                <div class="pop-row">
-                    <span class="pop-label" id="lbl-theme">Theme</span>
-                    <div class="seg" role="group" aria-labelledby="lbl-theme" data-setting="theme">
-                        <button type="button" data-value="auto" aria-pressed="false">Auto</button>
-                        <button type="button" data-value="light" aria-pressed="false">Light</button>
-                        <button type="button" data-value="dark" aria-pressed="false">Dark</button>
-                    </div>
+        <!-- One menu component serves More, File, View and Edit: a fixed
+             .menu surface whose .menu-panel views switch in place. Content
+             types: .menu-title (back chevron left + .menu-title-text
+             centred), .section-label, .menu-item, .menu-menu-item,
+             .menu-separation-line, .pop-row, .pop-row-stacked. -->
+        <div id="more-menu" class="menu" role="dialog" aria-modal="false" aria-labelledby="more-home-title" hidden>
+            <section class="menu-panel" id="more-home" data-menu-panel="home" aria-label="More options">
+                <h2 class="menu-title" id="more-home-title"><span class="menu-title-text">More</span></h2>
+                <div class="menu-body">
+                    <button class="menu-menu-item" id="mi-file" type="button" data-menu-view="file" aria-controls="doc-menu" aria-expanded="false">
+                        <svg class="menu-item-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
+                        <span class="menu-item-text">File...</span>
+                        <svg class="menu-item-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
+                    </button>
+                    <button class="menu-menu-item" id="mi-view" type="button" data-menu-view="view" aria-controls="aa-popover" aria-expanded="false">
+                        <svg class="menu-item-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-1.7 2.94-.08-.02a1.7 1.7 0 0 0-1.82.62l-.05.07h-3.4l-.05-.07a1.7 1.7 0 0 0-1.82-.62l-.08.02-1.7-2.94.06-.06A1.7 1.7 0 0 0 9.5 15l-.09-.04v-3.4l.09-.04a1.7 1.7 0 0 0-.34-1.88l-.06-.06 1.7-2.94.08.02a1.7 1.7 0 0 0 1.82-.62l.05-.07h3.4l.05.07a1.7 1.7 0 0 0 1.82.62l.08-.02 1.7 2.94-.06.06A1.7 1.7 0 0 0 19.4 11.5l.09.04v3.4z"></path></svg>
+                        <span class="menu-item-text">View...</span>
+                        <svg class="menu-item-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
+                    </button>
+                    <button class="menu-menu-item" id="mi-edit" type="button" data-menu-view="edit" aria-controls="edit-menu" aria-expanded="false">
+                        <svg class="menu-item-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"></path><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"></path></svg>
+                        <span class="menu-item-text">Edit...</span>
+                        <svg class="menu-item-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
+                    </button>
+                    <button class="menu-item" id="mi-palette" type="button" aria-keyshortcuts="Control+K Meta+K">
+                        <svg class="menu-item-icon" viewBox="0 0 24 24" aria-hidden="true"><polyline points="9 18 15 12 9 6"></polyline><polyline points="15 18 21 12 15 6"></polyline></svg>
+                        <span class="menu-item-text">Command</span>
+                        <span class="menu-item-hint">Ctrl K</span>
+                    </button>
+                    <button class="menu-item" id="mi-shortcuts-menu" type="button">
+                        <svg class="menu-item-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"></rect><line x1="6" y1="10" x2="6" y2="10"></line><line x1="10" y1="10" x2="10" y2="10"></line><line x1="14" y1="10" x2="14" y2="10"></line><line x1="18" y1="10" x2="18" y2="10"></line><line x1="7" y1="14" x2="17" y2="14"></line></svg>
+                        <span class="menu-item-text">Shortcuts</span>
+                        <span class="menu-item-hint">?</span>
+                    </button>
                 </div>
-                <div class="pop-row">
-                    <span class="pop-label" id="lbl-size">Size</span>
-                    <div class="seg" role="group" aria-labelledby="lbl-size" data-setting="size">
-                        <button type="button" data-value="s" aria-pressed="false" title="Small">S</button>
-                        <button type="button" data-value="m" aria-pressed="false" title="Medium">M</button>
-                        <button type="button" data-value="l" aria-pressed="false" title="Large">L</button>
-                    </div>
-                </div>
-                <div class="pop-row">
-                    <span class="pop-label" id="lbl-lh">Line height</span>
-                    <div class="seg" role="group" aria-labelledby="lbl-lh" data-setting="lh">
-                        <button type="button" data-value="s" aria-pressed="false" title="Small (1.5)">S</button>
-                        <button type="button" data-value="m" aria-pressed="false" title="Medium (1.65)">M</button>
-                        <button type="button" data-value="l" aria-pressed="false" title="Large (1.85)">L</button>
-                    </div>
-                </div>
-                <div class="pop-row">
-                    <span class="pop-label" id="lbl-width">Width</span>
-                    <div class="seg" role="group" aria-labelledby="lbl-width" data-setting="width">
-                        <button type="button" data-value="s" aria-pressed="false" title="Narrow (60 characters)">S</button>
-                        <button type="button" data-value="m" aria-pressed="false" title="Default (68 characters)">M</button>
-                        <button type="button" data-value="l" aria-pressed="false" title="Wide (86 characters)">L</button>
-                    </div>
-                </div>
-                <div class="pop-row">
-                    <span class="pop-label" id="lbl-family">Typeface</span>
-                    <div class="seg" role="group" aria-labelledby="lbl-family" data-setting="family">
-                        <button type="button" data-value="sans" aria-pressed="false">Sans</button>
-                        <button type="button" data-value="serif" aria-pressed="false">Serif</button>
-                    </div>
-                </div>
-                <div class="pop-row">
-                    <span class="pop-label" id="lbl-raw">Raw HTML</span>
-                    <div class="seg" role="group" aria-labelledby="lbl-raw" data-setting="rawHtml">
-                        <button type="button" data-value="allow" aria-pressed="false" title="Render sanitised HTML (default)">Sanitise</button>
-                        <button type="button" data-value="strip" aria-pressed="false" title="Strict: remove all raw HTML">Strip</button>
-                    </div>
-                </div>
-                <div class="pop-row stacked">
-                    <span class="pop-label" id="lbl-accent">Header accent</span>
-                    <div class="seg swatches" role="group" aria-labelledby="lbl-accent" data-setting="accent">
-                        <button type="button" data-value="none" aria-pressed="false" title="No header accent (default)"><span class="dot dot-none" aria-hidden="true"></span>None</button>
-                        <button type="button" data-value="blue" aria-pressed="false" title="Blue header accent"><span class="dot dot-blue" aria-hidden="true"></span>Blue</button>
-                        <button type="button" data-value="orange" aria-pressed="false" title="Orange header accent"><span class="dot dot-orange" aria-hidden="true"></span>Orange</button>
-                        <button type="button" data-value="yellow" aria-pressed="false" title="Yellow header accent"><span class="dot dot-yellow" aria-hidden="true"></span>Yellow</button>
-                        <button type="button" data-value="green" aria-pressed="false" title="Green header accent"><span class="dot dot-green" aria-hidden="true"></span>Green</button>
-                    </div>
-                </div>
-                <div class="pop-foot">
-                    <button type="button" class="link-btn" id="mi-shortcuts-aa">Keyboard shortcuts</button>
-                    <span class="pop-hint">Press <span class="kbd">?</span></span>
-                </div>
-            </div>
-        </div>
+            </section>
 
-        <div id="doc-menu" class="popover menu" role="menu" aria-label="Document actions" data-anchor="trigger-left" hidden>
-            <button class="menu-item" id="mi-open" role="menuitem" type="button" aria-keyshortcuts="Control+O Meta+O">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
-                Open Markdown file…
-            </button>
-            <button class="menu-item" id="mi-open-url" role="menuitem" type="button">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>
-                Open from url…
-            </button>
-            <button class="menu-item" id="mi-paste" role="menuitem" type="button" aria-keyshortcuts="Control+Shift+V Meta+Shift+V">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1" ry="1"></rect><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path></svg>
-                Paste from clipboard
-            </button>
-            <hr class="menu-sep" />
-            <div class="menu-label">Export</div>
-            <button class="menu-item" id="mi-copy-md" role="menuitem" type="button">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
-                Copy Markdown
-            </button>
-            <button class="menu-item" id="mi-copy-text" role="menuitem" type="button">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"></line><line x1="4" y1="12" x2="16" y2="12"></line><line x1="4" y1="17" x2="18" y2="17"></line></svg>
-                Copy rendered text
-            </button>
-            <button class="menu-item" id="mi-download" role="menuitem" type="button">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
-                Download .md
-            </button>
-            <button class="menu-item" id="mi-export" role="menuitem" type="button">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"></path><polyline points="16 6 12 2 8 6"></polyline><line x1="12" y1="2" x2="12" y2="15"></line></svg>
-                Export standalone HTML
-            </button>
-            <button class="menu-item" id="mi-publish" role="menuitem" type="button">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>
-                Export publishable HTML
-            </button>
-            <button class="menu-item" id="mi-print" role="menuitem" type="button">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
-                Print / save as PDF
-            </button>
-            <hr class="menu-sep" />
-            <button class="menu-item" id="mi-meta" role="menuitem" type="button">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="8" y1="13" x2="16" y2="13"></line><line x1="8" y1="17" x2="13" y2="17"></line></svg>
-                Edit HTML metadata
-            </button>
-            <hr class="menu-sep" />
-            <button class="menu-item" id="mi-strip" role="menuitemcheckbox" aria-checked="false" type="button" title="Removes supported image, audio and video constructs on import, including relative media paths.">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>
-                <span class="mi-copy"><span class="mi-label">Strip media on import</span><span class="mi-note">Includes relative paths</span></span>
-                <span class="pub-switch" aria-hidden="true"><span class="pub-knob"></span></span>
-            </button>
-            <button class="menu-item" id="mi-pubmenu" role="menuitemcheckbox" aria-checked="true" type="button">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="15" y2="12"></line><line x1="3" y1="18" x2="18" y2="18"></line></svg>
-                <span class="mi-label">Include document menu in publication</span>
-                <span class="pub-switch" aria-hidden="true"><span class="pub-knob"></span></span>
-            </button>
-        </div>
+            <section id="doc-menu" class="menu-panel" data-menu-panel="file" aria-label="File" hidden>
+                <h2 class="menu-title" id="file-menu-title">
+                    <button class="menu-title-back" type="button" data-menu-back aria-label="Back to More">
+                        <svg class="menu-title-back-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg>
+                    </button>
+                    <span class="menu-title-text">File</span>
+                </h2>
+                <div class="menu-body">
+                    <div class="section-label">Import</div>
+                    <button class="menu-item" id="mi-open" type="button" aria-keyshortcuts="Control+O Meta+O"><svg class="menu-item-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg><span class="menu-item-text">Open Markdown file…</span></button>
+                    <button class="menu-item" id="mi-open-url" type="button"><svg class="menu-item-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg><span class="menu-item-text">Open from url…</span></button>
+                    <button class="menu-item" id="mi-paste" type="button" aria-keyshortcuts="Control+Shift+V Meta+Shift+V"><svg class="menu-item-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1" ry="1"></rect><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path></svg><span class="menu-item-text">Paste from clipboard</span></button>
+                    <div class="section-label">Export</div>
+                    <button class="menu-item" id="mi-copy-md" type="button"><svg class="menu-item-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg><span class="menu-item-text">Copy Markdown</span></button>
+                    <button class="menu-item" id="mi-copy-text" type="button"><svg class="menu-item-icon" viewBox="0 0 24 24" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"></line><line x1="4" y1="12" x2="16" y2="12"></line><line x1="4" y1="17" x2="18" y2="17"></line></svg><span class="menu-item-text">Copy rendered text</span></button>
+                    <button class="menu-item" id="mi-download" type="button"><svg class="menu-item-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg><span class="menu-item-text">Download .md</span></button>
+                    <button class="menu-item" id="mi-export" type="button"><svg class="menu-item-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"></path><polyline points="16 6 12 2 8 6"></polyline><line x1="12" y1="2" x2="12" y2="15"></line></svg><span class="menu-item-text">Export standalone HTML</span></button>
+                    <button class="menu-item" id="mi-publish" type="button"><svg class="menu-item-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg><span class="menu-item-text">Export publishable HTML</span></button>
+                    <button class="menu-item" id="mi-print" type="button"><svg class="menu-item-icon" viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg><span class="menu-item-text">Print / save as PDF</span></button>
+                    <hr class="menu-separation-line" />
+                    <button class="menu-item" id="mi-strip" type="button" aria-checked="false" role="checkbox" title="Removes supported image, audio and video constructs on import, including relative media paths."><svg class="menu-item-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg><span class="menu-item-copy"><span class="menu-item-text">Strip media on import</span><span class="menu-item-subtext">Includes relative paths</span></span><span class="menu-switch" aria-hidden="true"><span class="menu-switch-knob"></span></span></button>
+                    <button class="menu-item" id="mi-pubmenu" type="button" role="checkbox" aria-checked="true"><svg class="menu-item-icon" viewBox="0 0 24 24" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="15" y2="12"></line><line x1="3" y1="18" x2="18" y2="18"></line></svg><span class="menu-item-text">Include document menu in publication</span><span class="menu-switch" aria-hidden="true"><span class="menu-switch-knob"></span></span></button>
+                </div>
+            </section>
 
-        <div id="more-menu" class="popover menu" role="menu" aria-label="More actions" hidden>
-            <button class="menu-item" id="mi-find" role="menuitem" type="button">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-                Search document…
-            </button>
-            <button class="menu-item" id="mi-settings" role="menuitem" type="button">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><text x="12" y="17" text-anchor="middle" style="font: 600 13px -apple-system, sans-serif; fill: currentColor; stroke: none;">Aa</text></svg>
-                Reading settings…
-            </button>
-            <button class="menu-item" id="mi-palette" role="menuitem" type="button" aria-keyshortcuts="Control+K Meta+K">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="9 18 15 12 9 6"></polyline><polyline points="15 18 21 12 15 6"></polyline></svg>
-                Command palette…
-                <span class="mi-note">Ctrl K</span>
-            </button>
-            <button class="menu-item" id="mi-shortcuts-menu" role="menuitem" type="button">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"></rect><line x1="6" y1="10" x2="6" y2="10"></line><line x1="10" y1="10" x2="10" y2="10"></line><line x1="14" y1="10" x2="14" y2="10"></line><line x1="18" y1="10" x2="18" y2="10"></line><line x1="7" y1="14" x2="17" y2="14"></line></svg>
-                Keyboard shortcuts
-                <span class="mi-note">?</span>
-            </button>
+            <section id="aa-popover" class="menu-panel" data-menu-panel="view" aria-label="View" hidden>
+                <h2 class="menu-title" id="view-menu-title">
+                    <button class="menu-title-back" type="button" data-menu-back aria-label="Back to More">
+                        <svg class="menu-title-back-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg>
+                    </button>
+                    <span class="menu-title-text">View</span>
+                </h2>
+                <div class="menu-body">
+                    <div class="pop-row">
+                        <span class="menu-item-text" id="lbl-theme">Theme</span>
+                        <div class="seg" role="group" aria-labelledby="lbl-theme" data-setting="theme"><button type="button" data-value="auto" aria-pressed="false">Auto</button><button type="button" data-value="light" aria-pressed="false">Light</button><button type="button" data-value="dark" aria-pressed="false">Dark</button></div>
+                    </div>
+                    <div class="pop-row">
+                        <span class="menu-item-text" id="lbl-autohide">Auto-hide Toolbar</span>
+                        <div class="seg" role="group" aria-labelledby="lbl-autohide" data-setting="autoHide"><button type="button" data-value="on" aria-pressed="false">On</button><button type="button" data-value="off" aria-pressed="false">Off</button></div>
+                    </div>
+                    <hr class="menu-separation-line" />
+                    <div class="pop-row"><span class="menu-item-text" id="lbl-size">Size</span><div class="seg" role="group" aria-labelledby="lbl-size" data-setting="size"><button type="button" data-value="s" aria-pressed="false" title="Small">S</button><button type="button" data-value="m" aria-pressed="false" title="Medium">M</button><button type="button" data-value="l" aria-pressed="false" title="Large">L</button></div></div>
+                    <div class="pop-row"><span class="menu-item-text" id="lbl-lh">Line height</span><div class="seg" role="group" aria-labelledby="lbl-lh" data-setting="lh"><button type="button" data-value="s" aria-pressed="false" title="Small (1.5)">S</button><button type="button" data-value="m" aria-pressed="false" title="Medium (1.65)">M</button><button type="button" data-value="l" aria-pressed="false" title="Large (1.85)">L</button></div></div>
+                    <div class="pop-row"><span class="menu-item-text" id="lbl-width">Width</span><div class="seg" role="group" aria-labelledby="lbl-width" data-setting="width"><button type="button" data-value="s" aria-pressed="false" title="Compact">S</button><button type="button" data-value="m" aria-pressed="false" title="Comfortable">M</button><button type="button" data-value="l" aria-pressed="false" title="Wide">L</button></div></div>
+                    <div class="pop-row"><span class="menu-item-text" id="lbl-align">Text align</span><div class="seg icon-seg" role="group" aria-labelledby="lbl-align" data-setting="align"><button type="button" data-value="left" aria-label="Align left" title="Align left" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 10h11M4 14h16M4 18h11"></path></svg></button><button type="button" data-value="center" aria-label="Align centre" title="Align centre" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 10h10M4 14h16M7 18h10"></path></svg></button><button type="button" data-value="justify" aria-label="Justify text" title="Justify text" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 10h16M4 14h16M4 18h16"></path></svg></button></div></div>
+                    <div class="pop-row"><span class="menu-item-text" id="lbl-family">Typeface</span><div class="seg" role="group" aria-labelledby="lbl-family" data-setting="family"><button type="button" data-value="sans" aria-pressed="false">Sans</button><button type="button" data-value="serif" aria-pressed="false">Serif</button></div></div>
+                    <div class="pop-row"><span class="menu-item-text" id="lbl-raw">Raw HTML</span><div class="seg" role="group" aria-labelledby="lbl-raw" data-setting="rawHtml"><button type="button" data-value="allow" aria-pressed="false" title="Render sanitised HTML (default)">Sanitise</button><button type="button" data-value="strip" aria-pressed="false" title="Strict: remove all raw HTML">Strip</button></div></div>
+                    <hr class="menu-separation-line" />
+                    <div class="pop-row-stacked"><span class="menu-item-text" id="lbl-accent">Header accent</span><div class="seg swatches" role="group" aria-labelledby="lbl-accent" data-setting="accent"><button type="button" data-value="none" aria-pressed="false" title="No header accent (default)"><span class="dot dot-none" aria-hidden="true"></span>None</button><button type="button" data-value="blue" aria-pressed="false" title="Blue header accent"><span class="dot dot-blue" aria-hidden="true"></span>Blue</button><button type="button" data-value="orange" aria-pressed="false" title="Orange header accent"><span class="dot dot-orange" aria-hidden="true"></span>Orange</button><button type="button" data-value="yellow" aria-pressed="false" title="Yellow header accent"><span class="dot dot-yellow" aria-hidden="true"></span>Yellow</button><button type="button" data-value="green" aria-pressed="false" title="Green header accent"><span class="dot dot-green" aria-hidden="true"></span>Green</button></div></div>
+                </div>
+            </section>
+
+            <section id="edit-menu" class="menu-panel" data-menu-panel="edit" aria-label="Edit" hidden>
+                <h2 class="menu-title" id="edit-menu-title">
+                    <button class="menu-title-back" type="button" data-menu-back aria-label="Back to More">
+                        <svg class="menu-title-back-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg>
+                    </button>
+                    <span class="menu-title-text">Edit</span>
+                </h2>
+                <div class="menu-body">
+                    <button class="menu-item" id="mi-meta" type="button"><svg class="menu-item-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="8" y1="13" x2="16" y2="13"></line><line x1="8" y1="17" x2="13" y2="17"></line></svg><span class="menu-item-text">Edit HTML metadata</span></button>
+                </div>
+            </section>
         </div>
 
         <button id="btn-top" class="btn-top" aria-label="Back to top" hidden>
@@ -3288,8 +3379,8 @@
                 <div class="help-group">Document</div>
                 <div class="help-row"><span>Open a file</span><span class="keys"><span class="kbd">Ctrl</span><span class="kbd">O</span></span></div>
                 <div class="help-row"><span>Paste from clipboard</span><span class="keys"><span class="kbd">Ctrl</span><span class="kbd">Shift</span><span class="kbd">V</span></span></div>
-                <div class="help-row"><span>Import, export &amp; strict HTML</span><span class="keys"><span class="kbd">Document menu</span></span></div>
-                <div class="help-row"><span>Reading settings</span><span class="keys"><span class="kbd">Aa</span></span></div>
+                <div class="help-row"><span>File actions</span><span class="keys"><span class="kbd">More</span><span class="kbd">›</span><span class="kbd">File</span></span></div>
+                <div class="help-row"><span>View settings</span><span class="keys"><span class="kbd">More</span><span class="kbd">›</span><span class="kbd">View</span></span></div>
             </div>
         </div>
 
@@ -3910,6 +4001,45 @@ if(__exports != exports)module.exports = exports;return module.exports}));
     function isMobileWidth() {
         var m = safeMatchMedia(MOBILE_QUERY);
         return !!(m && m.matches);
+    }
+
+    /* The stylesheet ships no media queries: hover, pointer precision and
+       reduced motion live on the root element as data attributes (written
+       pre-paint by the boot script). This keeps those attributes in sync
+       for the lifetime of the page. One shared listener applier; safe to
+       call once from App.boot. */
+    function watchCapabilityQueries() {
+        var root = document.documentElement;
+        [
+            {
+                query: "(prefers-reduced-motion: reduce)",
+                apply: function (matches) {
+                    root.setAttribute("data-reduced-motion", matches ? "true" : "false");
+                },
+            },
+            {
+                query: "(hover: none)",
+                apply: function (matches) {
+                    root.setAttribute("data-hover", matches ? "none" : "hover");
+                },
+            },
+            {
+                query: "(hover: none), (pointer: coarse)",
+                apply: function (matches) {
+                    root.setAttribute("data-pointer", matches ? "coarse" : "fine");
+                },
+            },
+        ].forEach(function (entry) {
+            var m = safeMatchMedia(entry.query);
+            if (!m) return;
+            var onChange = function () {
+                entry.apply(!!m.matches);
+            };
+            if (typeof m.addEventListener === "function")
+                m.addEventListener("change", onChange);
+            else if (typeof m.addListener === "function") m.addListener(onChange);
+            onChange();
+        });
     }
 
     function djb2(str) {
@@ -5155,6 +5285,8 @@ if(__exports != exports)module.exports = exports;return module.exports}));
             lh: "m",
             rawHtml: "allow",
             accent: "none",
+            autoHide: "off",
+            align: "left",
         },
         VALUES: {
             theme: ["auto", "light", "dark"],
@@ -5164,6 +5296,8 @@ if(__exports != exports)module.exports = exports;return module.exports}));
             lh: ["s", "m", "l"],
             rawHtml: ["allow", "strip"],
             accent: ["none", "blue", "orange", "yellow", "green"],
+            autoHide: ["off", "on"],
+            align: ["left", "center", "justify"],
         },
 
         data: null,
@@ -5224,7 +5358,13 @@ if(__exports != exports)module.exports = exports;return module.exports}));
                 root.setAttribute("data-theme", Settings.resolvedTheme());
                 root.setAttribute("data-theme-pref", Settings.data.theme);
             } else {
-                root.setAttribute("data-" + key, Settings.data[key]);
+                /* HTML data attributes are kebab-case. Keep camel-case
+                   preference names (autoHide) aligned with dataset access
+                   and the early-boot attribute written in boot.js. */
+                var attribute = "data-" + key.replace(/[A-Z]/g, function (letter) {
+                    return "-" + letter.toLowerCase();
+                });
+                root.setAttribute(attribute, Settings.data[key]);
             }
         },
 
@@ -6573,6 +6713,7 @@ if(__exports != exports)module.exports = exports;return module.exports}));
 
         openEditor: function () {
             if (!App.current || Meta.open) return;
+            App.setToolbarHidden(false);
             App.closePopovers();
             Meta.docId = App.current.id;
             Meta.open = true;
@@ -6854,6 +6995,7 @@ if(__exports != exports)module.exports = exports;return module.exports}));
 
         openEditor: function () {
             if (OpenUrl.open || OpenUrl.busy) return;
+            App.setToolbarHidden(false);
             App.closePopovers();
             OpenUrl.open = true;
             OpenUrl.input.value = OpenUrl.draft || "";
@@ -7696,6 +7838,8 @@ if(__exports != exports)module.exports = exports;return module.exports}));
         show: function () {
             if (App.state !== "reading") return;
             Lightbox.close();
+            App.setToolbarHidden(false);
+            App.resetToolbarScroll(window.scrollY || 0);
             App.closePopovers();
             Palette.close();
             /* The search layer and the contents drawer are mutually
@@ -7717,6 +7861,7 @@ if(__exports != exports)module.exports = exports;return module.exports}));
             clearTimeout(Find.debounceTimer);
             Find.debounceTimer = null;
             Find.isOpen = false;
+            App.resetToolbarScroll(window.scrollY || 0);
             /* Remove only Find-owned marks; the document DOM stays live. */
             Find.reset();
             Find.bar.setAttribute("data-open", "off");
@@ -7980,15 +8125,16 @@ if(__exports != exports)module.exports = exports;return module.exports}));
                 },
                 {
                     group: "Commands",
-                    label: "Reading settings",
+                    label: "View settings",
                     run: function () {
-                        App.toggleAa();
+                        App.openMoreView("view");
                     },
                 },
                 {
                     group: "Commands",
                     label: "Import a Markdown file…",
                     hint: "Ctrl O",
+                    authoringOnly: true,
                     run: function () {
                         App.dom.fileInput.click();
                     },
@@ -8056,6 +8202,7 @@ if(__exports != exports)module.exports = exports;return module.exports}));
                     {
                         group: "Commands",
                         label: "Export publishable HTML",
+                        authoringOnly: true,
                         run: function () {
                             Exporter.exportPublication();
                         },
@@ -8063,6 +8210,7 @@ if(__exports != exports)module.exports = exports;return module.exports}));
                     {
                         group: "Commands",
                         label: "Edit HTML metadata",
+                        authoringOnly: true,
                         run: function () {
                             Meta.openEditor();
                         },
@@ -8081,6 +8229,9 @@ if(__exports != exports)module.exports = exports;return module.exports}));
 
         items: function () {
             var items = Palette.commands();
+            if (window.MDWB_PUB) {
+                items = items.filter(function (item) { return !item.authoringOnly; });
+            }
 
             if (App.state === "reading" && Nav.headings.length) {
                 Nav.headings.slice(0, 60).forEach(function (h) {
@@ -8216,6 +8367,7 @@ if(__exports != exports)module.exports = exports;return module.exports}));
         openPalette: function () {
             if (Palette.open) return;
             Lightbox.close();
+            App.setToolbarHidden(false);
             App.closePopovers();
             Find.close();
             Palette.opener = document.activeElement;
@@ -8277,6 +8429,7 @@ if(__exports != exports)module.exports = exports;return module.exports}));
 
         openHelp: function () {
             if (Help.open) return;
+            App.setToolbarHidden(false);
             App.closePopovers();
             Help.opener = document.activeElement;
             Help.open = true;
@@ -8875,6 +9028,11 @@ if(__exports != exports)module.exports = exports;return module.exports}));
            makes that warning obsolete; preference-write warnings remain
            independent and must not be dismissed by this path. */
         _documentPersistenceWarningMessage: null,
+        activePopover: null,
+        menuView: "home",
+        menuReturnFocus: null,
+        toolbarHidden: false,
+        _toolbarScroll: { lastY: null, direction: 0, distance: 0 },
 
         createImportContext: function (origin, fileMeta) {
             var meta = fileMeta || {};
@@ -8994,18 +9152,19 @@ if(__exports != exports)module.exports = exports;return module.exports}));
                 headerTitle: $("header-title"),
                 footerTitle: $("footer-title"),
                 footerSep: $("footer-sep"),
+                toolbar: $("app-toolbar"),
                 btnToc: $("btn-toc"),
-                btnDocs: $("btn-docs"),
                 btnOpenEmpty: $("btn-open-empty"),
                 btnPasteEmpty: $("btn-paste-empty"),
                 btnUrlEmpty: $("btn-url-empty"),
                 fileInput: $("file-input"),
                 btnSearch: $("btn-search"),
-                btnAa: $("btn-aa"),
                 btnMore: $("btn-more"),
+                moreMenu: $("more-menu"),
+                moreHome: $("more-home"),
                 aaPopover: $("aa-popover"),
                 docMenu: $("doc-menu"),
-                moreMenu: $("more-menu"),
+                editMenu: $("edit-menu"),
                 scrim: $("scrim"),
                 tocSidebar: $("toc-sidebar"),
             };
@@ -9021,7 +9180,10 @@ if(__exports != exports)module.exports = exports;return module.exports}));
                 Nav.bind();
                 Settings.load();
                 Settings.applyAll();
+                App.setToolbarHidden(false);
+                App.resetToolbarScroll(window.scrollY || 0);
                 Settings.watchSystem();
+                watchCapabilityQueries();
                 App.syncSettingsUi();
                 App.syncStripUi();
                 Find.init();
@@ -9351,34 +9513,29 @@ if(__exports != exports)module.exports = exports;return module.exports}));
                 "mi-print",
                 "mi-meta",
                 "mi-pubmenu",
-                "mi-find",
+                "mi-edit",
             ].forEach(function (id) {
                 var el = $(id);
                 if (el) el.disabled = disabled;
             });
+            var meta = $("mi-meta");
+            if (meta) meta.disabled = disabled;
         },
 
         /* Extension-aware doc-menu label (1.8.0): "Download .mdx" for an
-           imported .mdx file, "Download .md" otherwise. Only the item's
-           text node is rewritten — the icon must survive. */
+           imported .mdx file, "Download .md" otherwise. The label lives in
+           the row's .menu-item-text span — only that text is rewritten, so
+           the icon and layout survive untouched. */
         syncDownloadLabel: function () {
             var item = $("mi-download");
             if (!item) return;
-            var label = Exporter.downloadLabel();
-            for (var i = 0; i < item.childNodes.length; i++) {
-                var n = item.childNodes[i];
-                if (
-                    n.nodeType === 3 &&
-                    n.nodeValue &&
-                    n.nodeValue.indexOf("Download") !== -1
-                ) {
-                    n.nodeValue = n.nodeValue.replace(
-                        /Download\s+\.[a-z0-9]+/i,
-                        label,
-                    );
-                    break;
-                }
-            }
+            var label = item.querySelector(".menu-item-text");
+            if (!label) return;
+            var next = Exporter.downloadLabel();
+            label.textContent = String(label.textContent).replace(
+                /Download\s+\.[a-z0-9]+/i,
+                next,
+            );
         },
 
         /* ------------------- popovers (Aa settings, menu) ------------------ */
@@ -9549,26 +9706,105 @@ if(__exports != exports)module.exports = exports;return module.exports}));
             });
         },
 
+        /* One popover owner manages the unified More surface. File, View and
+           Edit are internal views; they never become competing popovers.
+           A menu and the findbar are mutually exclusive (1.9.3): opening
+           one dismisses the other, mirroring the contents-drawer rule. */
         openPopover: function (pop, trigger) {
             Lightbox.close();
+            if (Find.isOpen) Find.close();
             App.closePopovers();
             pop.hidden = false;
-            /* Popovers marked data-anchor="trigger-left" hang directly
-               beneath their trigger — the document menu opens under the
-               document icon on every viewport size. */
-            if (pop.getAttribute("data-anchor") === "trigger-left") {
-                var left = trigger.getBoundingClientRect().left;
-                var maxLeft = (window.innerWidth || 0) - pop.offsetWidth - 8;
-                pop.style.right = "auto";
-                pop.style.left = Math.max(8, Math.min(left, maxLeft)) + "px";
-            }
             trigger.classList.add("active");
             trigger.setAttribute("aria-expanded", "true");
             App.activePopover = { pop: pop, trigger: trigger };
-            var first = pop.querySelector(
-                "button:not([disabled]), [aria-pressed]",
-            );
+            var candidates = pop.querySelectorAll("button:not([disabled])");
+            var first = null;
+            for (var i = 0; i < candidates.length; i++) {
+                var node = candidates[i];
+                var hiddenParent = false;
+                while (node && node !== pop) {
+                    if (node.hidden) { hiddenParent = true; break; }
+                    node = node.parentElement;
+                }
+                if (!hiddenParent) { first = candidates[i]; break; }
+            }
             if (first) first.focus();
+        },
+
+        resetMoreMenuView: function () {
+            if (!App.dom || !App.dom.moreMenu) return;
+            App.menuView = "home";
+            App.menuReturnFocus = null;
+            Array.prototype.forEach.call(
+                App.dom.moreMenu.querySelectorAll("[data-menu-panel]"),
+                function (panel) { panel.hidden = true; },
+            );
+            if (App.dom.moreHome) App.dom.moreHome.hidden = false;
+            Array.prototype.forEach.call(
+                App.dom.moreMenu.querySelectorAll("[data-menu-view]"),
+                function (button) { button.setAttribute("aria-expanded", "false"); },
+            );
+        },
+
+        showMoreView: function (view, focusTarget) {
+            var valid = ["home", "file", "view", "edit"];
+            if (valid.indexOf(view) === -1) return false;
+            if (!App.dom || !App.dom.moreMenu) return false;
+            var previousView = App.menuView;
+            if (view === "home" && previousView !== "home") {
+                focusTarget = focusTarget || App.menuReturnFocus;
+                App.menuReturnFocus = null;
+            } else if (view !== "home" && previousView === "home") {
+                App.menuReturnFocus = focusTarget || App.dom.moreHome.querySelector('[data-menu-view="' + view + '"]');
+            }
+            App.menuView = view;
+            if (App.dom.moreMenu) {
+                var titleIds = {
+                    home: "more-home-title",
+                    file: "file-menu-title",
+                    view: "view-menu-title",
+                    edit: "edit-menu-title",
+                };
+                App.dom.moreMenu.setAttribute("aria-labelledby", titleIds[view]);
+            }
+            if (App.dom.moreHome) App.dom.moreHome.hidden = view !== "home";
+            Array.prototype.forEach.call(
+                App.dom.moreMenu.querySelectorAll("[data-menu-panel]"),
+                function (panel) {
+                    panel.hidden = panel.getAttribute("data-menu-panel") !== view;
+                },
+            );
+            Array.prototype.forEach.call(
+                App.dom.moreMenu.querySelectorAll("[data-menu-view]"),
+                function (button) {
+                    button.setAttribute(
+                        "aria-expanded",
+                        button.getAttribute("data-menu-view") === view ? "true" : "false",
+                    );
+                },
+            );
+            if (view === "file") {
+                App.syncToolbar();
+                App.syncPubMenuUi();
+                App.syncStripUi();
+            } else if (view === "view") {
+                App.syncSettingsUi();
+            }
+            var target = focusTarget || (view === "home"
+                ? App.dom.moreHome.querySelector("button:not([hidden]):not([disabled])")
+                : App.dom.moreMenu.querySelector('[data-menu-panel="' + view + '"] button:not([disabled])'));
+            if (target && target.focus) target.focus();
+            return true;
+        },
+
+        openMoreView: function (view) {
+            if (!App.activePopover || App.activePopover.pop !== App.dom.moreMenu) {
+                App.resetMoreMenuView();
+                App.syncToolbar();
+                App.openPopover(App.dom.moreMenu, App.dom.btnMore);
+            }
+            return App.showMoreView(view || "home");
         },
 
         closePopovers: function (refocus) {
@@ -9576,44 +9812,86 @@ if(__exports != exports)module.exports = exports;return module.exports}));
             if (!active) return;
             App.activePopover = null;
             active.pop.hidden = true;
+            App.resetMoreMenuView();
             active.trigger.classList.remove("active");
             active.trigger.setAttribute("aria-expanded", "false");
             if (refocus && !active.trigger.disabled) active.trigger.focus();
         },
 
-        toggleAa: function () {
-            if (
-                App.activePopover &&
-                App.activePopover.pop === App.dom.aaPopover
-            )
-                App.closePopovers(true);
-            else App.openPopover(App.dom.aaPopover, App.dom.btnAa);
-        },
-
-        toggleDocs: function () {
-            if (
-                App.activePopover &&
-                App.activePopover.pop === App.dom.docMenu
-            )
-                App.closePopovers(true);
-            else {
-                App.syncToolbar();
-                App.syncPubMenuUi();
-                App.syncStripUi();
-                App.openPopover(App.dom.docMenu, App.dom.btnDocs);
-            }
-        },
-
         toggleMore: function () {
-            if (
-                App.activePopover &&
-                App.activePopover.pop === App.dom.moreMenu
-            )
+            if (App.activePopover && App.activePopover.pop === App.dom.moreMenu)
                 App.closePopovers(true);
             else {
+                App.resetMoreMenuView();
                 App.syncToolbar();
                 App.openPopover(App.dom.moreMenu, App.dom.btnMore);
             }
+        },
+
+        setToolbarHidden: function (hidden) {
+            var next = !!hidden;
+            if (!App.dom || !App.dom.toolbar) return;
+            if (next && App.dom.toolbar.contains(document.activeElement)) return;
+            App.toolbarHidden = next;
+            document.documentElement.setAttribute(
+                "data-toolbar-hidden",
+                next ? "true" : "false",
+            );
+        },
+
+        toolbarMustStayVisible: function () {
+            if (Settings.get("autoHide") !== "on") return true;
+            /* An open Find bar no longer pins the toolbar (1.9.3
+               refinement): with auto-hide on, the toolbar hides even while
+               Find is active and the find bar docks to the reading-progress
+               line (see the search-layer rules). Menus, dialogs, overlays,
+               the drawer and focused toolbar controls still pin it. */
+            if (App.activePopover || Palette.open || Meta.open ||
+                OpenUrl.open || Help.open || Lightbox.open) return true;
+            if (App.dom && App.dom.tocSidebar && App.dom.tocSidebar.classList.contains("open")) return true;
+            if (App.dom && App.dom.toolbar && App.dom.toolbar.contains(document.activeElement)) return true;
+            return false;
+        },
+
+        resetToolbarScroll: function (y) {
+            App._toolbarScroll = {
+                lastY: typeof y === "number" ? y : (window.scrollY || 0),
+                direction: 0,
+                distance: 0,
+            };
+        },
+
+        updateToolbarAutoHide: function (scrollY) {
+            if (Settings.get("autoHide") !== "on") {
+                App.setToolbarHidden(false);
+                App.resetToolbarScroll(scrollY);
+                return;
+            }
+            var state = App._toolbarScroll;
+            var y = Math.max(0, Number(scrollY) || 0);
+            if (state.lastY == null || y < 24) {
+                App.resetToolbarScroll(y);
+                App.setToolbarHidden(false);
+                return;
+            }
+            if (App.toolbarMustStayVisible()) {
+                App.resetToolbarScroll(y);
+                App.setToolbarHidden(false);
+                return;
+            }
+            var delta = y - state.lastY;
+            state.lastY = y;
+            if (Math.abs(delta) < 2) return;
+            var direction = delta > 0 ? 1 : -1;
+            if (direction !== state.direction) {
+                state.direction = direction;
+                state.distance = 0;
+            }
+            state.distance += Math.abs(delta);
+            if (direction > 0 && y > 96 && state.distance >= 42)
+                App.setToolbarHidden(true);
+            else if (direction < 0 && state.distance >= 20)
+                App.setToolbarHidden(false);
         },
 
         syncSettingsUi: function () {
@@ -9829,9 +10107,16 @@ if(__exports != exports)module.exports = exports;return module.exports}));
     App.bindChrome = function () {
             App.dom.btnToc.addEventListener("click", App.toggleToc);
             App.dom.scrim.addEventListener("click", App.closeToc);
-            App.dom.btnAa.addEventListener("click", App.toggleAa);
             App.dom.btnMore.addEventListener("click", App.toggleMore);
-            App.dom.btnDocs.addEventListener("click", App.toggleDocs);
+            App.dom.moreMenu.addEventListener("click", function (e) {
+                var back = e.target.closest("[data-menu-back]");
+                if (back) {
+                    App.showMoreView("home");
+                    return;
+                }
+                var route = e.target.closest("[data-menu-view]");
+                if (route) App.showMoreView(route.getAttribute("data-menu-view"), route);
+            });
             App.dom.btnOpenEmpty.addEventListener("click", function () {
                 App.dom.fileInput.click();
             });
@@ -9855,7 +10140,7 @@ if(__exports != exports)module.exports = exports;return module.exports}));
             /* Document menu: import, url import, metadata, export suite
                (R14, 1.8.0) and the publication preference. Published
                replicas strip the authoring items (mi-open / mi-open-url /
-               mi-meta / mi-publish / mi-pubmenu), so those bindings must
+               mi-meta / mi-export / mi-pubmenu), so those bindings must
                tolerate absence — removed, not hidden. */
             var bindMenuItem = function (id, fn) {
                 var el = $(id);
@@ -9866,7 +10151,7 @@ if(__exports != exports)module.exports = exports;return module.exports}));
                 App.dom.fileInput.click();
             });
             bindMenuItem("mi-open-url", function () {
-                App.closePopovers();
+                App.closePopovers(true);
                 OpenUrl.openEditor();
             });
             bindMenuItem("mi-paste", function () {
@@ -9874,7 +10159,7 @@ if(__exports != exports)module.exports = exports;return module.exports}));
                 App.pasteFromClipboard();
             });
             bindMenuItem("mi-meta", function () {
-                App.closePopovers();
+                App.closePopovers(true);
                 Meta.openEditor();
             });
             $("mi-copy-md").addEventListener("click", function () {
@@ -9913,26 +10198,13 @@ if(__exports != exports)module.exports = exports;return module.exports}));
                 App.toggleStripMedia();
             });
 
-            /* Compact more-menu (search + customisation collapse here) and
-               palette/shortcuts entries (R17/R19). */
-            $("mi-find").addEventListener("click", function () {
-                App.closePopovers();
-                Find.show();
-            });
-            $("mi-settings").addEventListener("click", function () {
-                App.closePopovers();
-                App.toggleAa();
-            });
+            /* Command and Shortcuts retain their existing implementations. */
             $("mi-palette").addEventListener("click", function () {
-                App.closePopovers();
+                App.closePopovers(true);
                 Palette.openPalette();
             });
             $("mi-shortcuts-menu").addEventListener("click", function () {
-                App.closePopovers();
-                Help.openHelp();
-            });
-            $("mi-shortcuts-aa").addEventListener("click", function () {
-                App.closePopovers();
+                App.closePopovers(true);
                 Help.openHelp();
             });
 
@@ -9949,6 +10221,10 @@ if(__exports != exports)module.exports = exports;return module.exports}));
                 if (!Settings.set(key, btn.getAttribute("data-value"))) return;
                 App.syncSettingsUi();
                 if (!Settings.lastPersisted) App.notifyPersistenceFailure();
+                if (key === "autoHide") {
+                    App.resetToolbarScroll(window.scrollY || 0);
+                    if (Settings.get("autoHide") === "off") App.setToolbarHidden(false);
+                }
                 if (
                     key === "rawHtml" &&
                     App.current &&
@@ -9977,6 +10253,21 @@ if(__exports != exports)module.exports = exports;return module.exports}));
                 if (t && (e.target === t || t.contains(e.target))) return;
                 App.closePopovers(false);
             });
+
+            /* Intentional top-edge reveal supports pointer and touch. The
+               scroll direction/threshold logic remains in Nav's rAF path. */
+            document.addEventListener("pointermove", function (e) {
+                if (App.toolbarHidden && e.clientY <= 18) {
+                    App.setToolbarHidden(false);
+                    App.resetToolbarScroll(window.scrollY || 0);
+                }
+            }, { passive: true });
+            document.addEventListener("pointerdown", function (e) {
+                if (App.toolbarHidden && e.clientY <= 24) {
+                    App.setToolbarHidden(false);
+                    App.resetToolbarScroll(window.scrollY || 0);
+                }
+            }, { passive: true });
 
             /* Task-list checkboxes (M0 0.3): instant toggle, persisted per
                document + item index. No re-render, so reading position is
@@ -10421,6 +10712,32 @@ if(__exports != exports)module.exports = exports;return module.exports}));
         openMarkdown: function (md) {
             App.loadDocument(String(md == null ? "" : md), "imported");
         },
+        toolbar: {
+            state: function () {
+                return {
+                    hidden: !!App.toolbarHidden,
+                    autoHide: Settings.get("autoHide"),
+                    height: getComputedStyle(document.documentElement).getPropertyValue("--header-height").trim(),
+                };
+            },
+            setHidden: function (hidden) { App.setToolbarHidden(!!hidden); },
+            updateScroll: function (y) { App.updateToolbarAutoHide(y); },
+        },
+        more: {
+            open: function (view) {
+                if (!App.activePopover || App.activePopover.pop !== App.dom.moreMenu)
+                    App.toggleMore();
+                return App.showMoreView(view || "home");
+            },
+            back: function () { return App.showMoreView("home"); },
+            close: function () { App.closePopovers(true); },
+            state: function () {
+                return {
+                    open: !!(App.activePopover && App.activePopover.pop === App.dom.moreMenu),
+                    view: App.menuView,
+                };
+            },
+        },
         settings: {
             get: function (k) {
                 return Settings.get(k);
@@ -10429,6 +10746,10 @@ if(__exports != exports)module.exports = exports;return module.exports}));
                 var ok = Settings.set(k, v);
                 if (ok) {
                     App.syncSettingsUi();
+                    if (k === "autoHide") {
+                        App.resetToolbarScroll(window.scrollY || 0);
+                        if (Settings.get("autoHide") === "off") App.setToolbarHidden(false);
+                    }
                     if (!Settings.lastPersisted) App.notifyPersistenceFailure();
                 }
                 return ok;

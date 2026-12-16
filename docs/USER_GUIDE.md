@@ -6,7 +6,7 @@ Markdown Webbook is a standalone Markdown reader and publisher. Its HTML file co
 
 1. Download the standalone HTML from the [project's Releases page](https://github.com/elasto-c/markdown-webbook/releases), or use the repository's committed [`dist/markdown_webbook.html`](https://github.com/elasto-c/markdown-webbook/blob/main/dist/markdown_webbook.html) build when a tagged release is not yet available.
 2. Open the file in a modern browser. A web server is not required; direct `file://` use is supported, although browser storage and clipboard permissions vary by engine and origin.
-3. Use the document menu to open a file, paste Markdown or open a Markdown URL. The welcome screen also exposes the same three entry actions.
+3. Open **More → File** to open a file, paste Markdown or import a Markdown URL. The welcome screen also exposes the same three entry actions.
 
 ## Importing documents
 
@@ -24,29 +24,34 @@ Markdown Webbook uses `marked` with GitHub Flavoured Markdown enabled, followed 
 
 | Action | How |
 |---|---|
-| Open a local file | Document menu → **Open Markdown file…**, <kbd>Ctrl</kbd>+<kbd>O</kbd>, or drag a supported text/Markdown file onto the page |
-| Open from a URL | Document menu → **Open from url…** — HTTP(S); `.md`, `.markdown` and `.mdx` suffixes are accepted, and extensionless paths are allowed |
-| Paste from clipboard | Document menu → **Paste from clipboard** or <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> |
-| Table of contents | Contents button or <kbd>T</kbd> — nested headings with scroll tracking |
-| Command palette | <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>K</kbd> — jump to headings and run actions |
-| Search | <kbd>/</kbd> or <kbd>Ctrl</kbd>+<kbd>F</kbd> — next/previous match navigation; a `+` after 2,000 means additional results exist beyond the display limit |
-| Shortcut map | <kbd>?</kbd> — keyboard reference |
-| Reading settings | **Aa** — theme, typeface, text size, reading width, line height and header accent |
+| Open a local file | **More → File → Open Markdown file…**, <kbd>Ctrl</kbd>+<kbd>O</kbd>, or drag a supported text/Markdown file onto the page |
+| Open from a URL | **More → File → Open from url…** — HTTP(S); `.md`, `.markdown` and `.mdx` suffixes are accepted, and extensionless paths are allowed |
+| Paste from clipboard | **More → File → Paste from clipboard** or <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> |
+| Table of contents | Toolbar contents button or <kbd>T</kbd> — nested headings with expandable branches and scroll tracking. On phones and tablets the outline spans the whole viewport; on larger screens its width can be dragged from the 5px rail on its right edge — anywhere up to half the screen — (or nudged with ←/→ once focused) and the preferred width is remembered. The current section's row is highlighted in place; the outline does not scroll itself to follow it |
+| Search | Toolbar Search button, <kbd>/</kbd> or <kbd>Ctrl</kbd>+<kbd>F</kbd> — next/previous match navigation; a `+` after 2,000 means additional results exist beyond the display limit |
+| Command palette | **More → Command** or <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>K</kbd> — jump to headings and run actions |
+| Shortcut map | **More → Shortcuts** or <kbd>?</kbd> — keyboard reference |
+| Reader settings | **More → View** — theme, auto-hide toolbar, then text size, line height, reading width, text alignment, typeface, Raw HTML policy and header accent, grouped behind one separation line |
+| Document metadata | **More → Edit → Edit HTML metadata** — opens the existing Document properties dialog |
 | Code blocks | Per-block **COLLAPSE** and **WRAP** controls, line numbers and copy |
 | Tables | Wide tables expose a named keyboard-scroll region and a subtle overflow cue. Touch swipe, keyboard scrolling and mouse drag are supported. Tables that fit do not add an extra keyboard stop. |
 | Task lists | Checkboxes are interactive; their state is stored per document when browser storage permits |
-| Panels | The contents drawer and Find layer are mutually exclusive |
+| Panels | The contents drawer, the Find layer and the More menu are mutually exclusive: opening one dismisses the other. Find remains a 48px row directly below the toolbar; when the toolbar auto-hides, the Find row docks to the top of the viewport, staying visually appended to the reading-progress line. The reading-progress line stays pinned to the top of the viewport even while the toolbar is auto-hidden. |
 | Images | Click to open the lightbox; wheel/trackpad zoom and supported pointer/touch pinch and pan are available. Press <kbd>Esc</kbd>, the close button or the backdrop to dismiss. |
 
-**Raw HTML policy.** The reading settings provide `Raw HTML: Sanitise / Strip`. Sanitise passes rendered HTML through DOMPurify and the application's URL restrictions. Strip removes raw HTML from Markdown source while protecting supported code contexts. This does not replace the sanitisation boundary for rendered output.
+**Toolbar auto-hide.** The **More → View → Auto-hide Toolbar** setting is off by default. When enabled, sustained downward reading scroll hides the toolbar; upward movement reveals it after a smaller threshold. A pointer movement or touch press at the top edge also reveals it. The toolbar remains visible while More, the command palette, a dialog, the shortcut panel or the contents drawer is active, and while a toolbar control has focus. An open Find bar does not pin the toolbar: when auto-hide kicks in, the toolbar slides away and the Find row docks to the reading-progress line at the top of the viewport, staying usable; it returns below the toolbar once the toolbar is revealed again.
+
+**Text alignment and width.** **More → View → Text align** has three states: Left, Centre and Justify. Alignment applies to document prose and does not change code-block or table layout. Width S/M/L presets use fixed layout measures rather than font-dependent `ch` units, so a preset keeps the same physical reading measure when switching between Sans and Serif. The default width remains Medium.
+
+**Raw HTML policy.** **More → View** provides `Raw HTML: Sanitise / Strip`. Sanitise passes rendered HTML through DOMPurify and the application's URL restrictions. Strip removes raw HTML from Markdown source while protecting supported code contexts. This does not replace the sanitisation boundary for rendered output.
 
 **Contents navigation.** Open the Contents drawer to see the document outline. Entries with nested headings have their own independently collapsible disclosure control: use the heading text to navigate, or the chevron button to expand/collapse that branch. The current heading's ancestor path is opened automatically so the active section remains visible. Branches that contain the current heading cannot be collapsed until navigation moves outside them.
 
-**Printing.** Use Document menu → **Print / save as PDF**, or <kbd>Ctrl</kbd>+<kbd>P</kbd>. For documents with headings, the print output begins with a generated hierarchical **Contents** section. Its links reuse the document's heading IDs. Documents without headings do not receive an empty contents section. Browser pagination and PDF link behaviour depend on the browser's print implementation; page numbers and native PDF outline bookmarks are not generated. Print styling carries the reader's supported typography and theme settings into the browser's print flow.
+**Printing.** Use **More → File → Print / save as PDF**, or <kbd>Ctrl</kbd>+<kbd>P</kbd>. The print output is the document itself — no contents page is rendered. Instead, the document's semantic headings (h1–h6) become the PDF outline/bookmarks that PDF readers show in their navigation panel; the browser's print pipeline derives it from the heading structure, so documents without headings produce a PDF without bookmarks. The PDF's Title metadata carries the document's title from **Edit HTML metadata**. Browser pagination depends on the browser's print implementation. Print styling carries the reader's supported typography and theme settings into the browser's print flow.
 
 ## Media on import
 
-The document menu setting is named **Strip media on import** and is off by default.
+The **More → File** setting is named **Strip media on import** and is off by default.
 
 - **Off:** supported Markdown and HTML media constructs remain in the source. When the document renders, the browser may load referenced images, audio or video from their original URLs or relative paths. These are normal browser resource loads; Markdown Webbook does not fetch or probe them itself.
 - **On:** supported embedded media constructs are removed from the source before it is rendered and stored. This includes supported Markdown images (including reference forms and linked badges) and supported raw HTML image/audio/video/picture/source/track constructs. The rule is structural, not host-based: supported relative/local-path media constructs are removed as well as remote destinations. Ordinary links, prose and protected code examples remain.

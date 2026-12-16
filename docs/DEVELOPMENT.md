@@ -76,15 +76,24 @@ The two outputs must be byte-identical. The committed `dist/markdown_webbook.htm
 
 ## Automated verification
 
-Run the root verification script:
+Run the root verification script after building the canonical artifact:
 
 ```bash
+node build.js
 npm run verify
 ```
 
-The harness is `tools/verify_refactor.js`. It executes the built standalone HTML under jsdom using the real vendored `marked`, real DOMPurify and the assembled application. It exercises Markdown parsing, sanitisation, application integration, preferences, persistence, navigation, search, command palette, imports, clipboard handling, media stripping, exports, publication, lightbox interaction and security/containment guarantees. v1.8.8 adds focused assertions for CommonMark code-context protection, reference and balanced image destinations, operation commit ownership, session-only preference fallback, and non-destructive Find cleanup.
+`tools/verify_all.js` runs every required stage in an isolated Node process and aggregates the results without hiding downstream failures:
 
-The supplied v1.8.7 baseline recorded 182 jsdom checks. The refactored result should be reported using the actual output of `npm run verify`; do not remove or weaken assertions to preserve a historical count.
+1. `verify_v188_source.js` — 27 CommonMark-aware source-preprocessing fixtures, including code protection and exact source preservation.
+2. `verify_refactor.js` — broad integration/refactor corpus covering parsing, sanitisation, application lifecycle, preferences, imports, clipboard, media policy, exports, publication, lightbox and retained security checks, plus legacy UI assertions updated for v1.9.2/v1.9.3.
+3. `verify_v189_ui.js` — retained empty-state, URL cancellation, table overflow, Find result and toast-lifetime regressions.
+4. `verify_v191_navigation.js` — hierarchical TOC disclosure, active ancestor, focus and print-outline checks (no contents page; semantic heading DOM, print-state lifecycle, no-heading behaviour).
+5. `verify_v192_metadata.js` — readable/editable document properties, compatible metadata persistence, preview-image validation and publishable-head checks.
+6. `verify_v193_toolbar.js` — unified toolbar, More routes, File/View/Edit grouping, persisted auto-hide, Find visibility/focus, three-state alignment, physical width presets and publication menu policy.
+7. `verify_docs.js` — package/runtime/docs version agreement, product claims, verification orchestration and internal documentation links.
+
+Each jsdom verifier retains the repository's supported Node engine check. The aggregate runner continues through all seven stages even if one fails and returns a non-zero exit status if any required stage failed. Do not remove or weaken assertions to preserve an historical count; report the actual stage totals from the complete run.
 
 ## Optional browser compatibility diagnostics
 
@@ -111,7 +120,7 @@ python tools/browser_compat.py --engine all --mode both --require-file
 
 The runner serves the exact `dist/markdown_webbook.html` bytes from a local HTTP server and separately navigates to the actual artifact file URL. It does not substitute `page.set_content()` for either mode. `--require-file` makes a blocked file-origin launch a failure; omit it in a constrained local environment only when recording a direct-file skip while still running HTTP mode. A skip is not a file-origin pass. The optional `--mode memory` diagnostic exercises the exact artifact in memory, but it does not validate `file://`, HTTP origin behaviour, durable localStorage or clipboard permissions.
 
-The smoke suite covers startup, Markdown/GFM rendering, hierarchical TOC disclosures, print contents, Find, tasks, table overflow accessibility, reader settings, import/media behaviour, persistence, export/publication and lightbox interactions. Browser permission limitations are reported for the affected capability. Playwright WebKit is an engine-level test, not proof of branded Safari; real Safari and Edge require separate manual validation.
+The smoke suite covers startup, Markdown/GFM rendering, hierarchical TOC disclosures, the print path (heading-derived PDF bookmarks via Playwright's `page.pdf(outline: true)`), front-matter export and round-trip, Find (including the toolbar auto-hiding with Find open and the docked Find row), tasks, table overflow accessibility, reader settings, import/media behaviour, persistence, export/publication and lightbox interactions. Browser permission limitations are reported for the affected capability. Playwright WebKit is an engine-level test, not proof of branded Safari; real Safari and Edge require separate manual validation.
 
 The historical `tools/smoke_v187.py`, `tools/smoke_v188.py` and `tools/smoke_v189.py` scripts remain available as version-specific regressions. The current optional cross-engine diagnostic is `tools/browser_compat.py`.
 
@@ -122,15 +131,15 @@ The historical `tools/smoke_v187.py`, `tools/smoke_v188.py` and `tools/smoke_v18
 1. Check out the repository and set up Node.js 24.
 2. Install the exact npm graph using `npm ci`.
 3. Build the standalone artifact and verify committed `dist/` parity.
-4. Run `npm run verify`, including the retained source/application suites, v1.9.1 navigation/print and v1.9.2 metadata regressions, plus documentation checks.
+4. Run `npm run verify`, including the retained source/application suites, v1.9.1 navigation/print, v1.9.2 metadata, v1.9.3 toolbar/reading-control regressions and documentation checks.
 5. Upload the canonical HTML build as a workflow artifact.
 
 The Playwright Chromium/Firefox/WebKit workflow remains available through manual `workflow_dispatch`, but it is not called by ordinary CI or the tagged-release workflow. This keeps browser tooling available without making browser installation or origin policy a mandatory build/release dependency.
 
 ## Package and version conventions
 
-- `package.json` is version `1.9.2`.
-- `src/js/app/index.js` defines runtime `APP_VERSION` as `1.9.2`.
+- `package.json` is version `1.9.3`.
+- `src/js/app/index.js` defines runtime `APP_VERSION` as `1.9.3`.
 - `build.js` checks package/runtime/README version agreement.
 - The root package owns `build` and `verify` scripts; there is no `npm test` script.
 - `package-lock.json` is the root npm lockfile.
@@ -146,7 +155,7 @@ Run the focused CommonMark source-transformation fixtures:
 node tools/verify_v188_source.js
 ```
 
-The fixture file is `tools/fixtures/v188-source-processing.json`; 27 assertions compare exact transformed input/output, including preservation of code examples and reference definitions across LF, CRLF and standalone CR line endings. The script and fixture retain their v1.8.8 names because that is when this regression corpus was introduced; its current output label explicitly identifies it as v1.9.2 regression coverage while retaining the original v1.8.8 corpus name.
+The fixture file is `tools/fixtures/v188-source-processing.json`; 27 assertions compare exact transformed input/output, including preservation of code examples and reference definitions across LF, CRLF and standalone CR line endings. The script and fixture retain their v1.8.8 names because that is when this regression corpus was introduced; its current output label explicitly identifies it as v1.9.3 regression coverage while retaining the original v1.8.8 corpus name.
 
 A small repeatable CPU benchmark is also included:
 
@@ -233,7 +242,7 @@ It loads the exact `dist/markdown_webbook.html` bytes through Playwright with an
 
 The root verification command includes `tools/verify_v192_metadata.js`. It exercises the shared modal structure used by URL import and document properties, the generic form-field primitives and bare URL-input variant, semantic URL and native date controls, toast-only feedback, the initial readable metadata state, edit entry, saved field values, one-name-per-line author handling, date and canonical URL validation, compatibility with existing three-key metadata records, explicit-empty title/description semantics, session-only persistence warnings and publication head metadata. Save and Cancel must return to the readable state while leaving the properties modal open; validation failures keep the edit state open. Publication checks parse the generated standalone replica and confirm that absent article descriptions do not inherit the generic shell description, optional values are emitted only when meaningful, data-URL preview images are included only in supported raster formats, and original Markdown remains unchanged.
 
-`src/js/app/ui/modal.js` is the shared modal lifecycle component. It owns the backdrop, close-button and focus-restoration mechanics; metadata and URL import retain their own dialog state and domain-specific close/cancel operations. `.app-modal__head` and `.app-modal__foot` remain visible while `.app-modal__body` is the single scrollable region. Footer actions use equal, full-width columns (or one full-width action when only one is present). Shared `.form-field`, `.form-label` and `.form-control` classes are the default building blocks; the metadata editor adds its own field layout and control variant without owning a separate base input skin. The URL importer uses `.form-control--bare` with zero padding, no border and no fill. Its `.openurl-row` wrapper has no padding but supplies a distinct, theme-aware surface and border, so the field remains visibly separate from the modal while the input itself stays bare. Interactive form feedback is emitted through the global toast only. The URL import button enters its disabled/`aria-busy` state during a request and contains spinner markup; however, the current stylesheet does not yet paint/animate that spinner or hide the resting label. The U09 regression intentionally keeps this visible application defect failing until a separately scoped UI correction is made.
+`src/js/app/ui/modal.js` is the shared modal lifecycle component. It owns the backdrop, close-button and focus-restoration mechanics; metadata and URL import retain their own dialog state and domain-specific close/cancel operations. `.app-modal__head` and `.app-modal__foot` remain visible while `.app-modal__body` is the single scrollable region. Footer actions use equal, full-width columns (or one full-width action when only one is present). Shared `.form-field`, `.form-label` and `.form-control` classes are the default building blocks; the metadata editor adds its own field layout and control variant without owning a separate base input skin. The URL importer uses `.form-control--bare` with zero padding, no border and no fill. Its `.openurl-row` wrapper has no padding but supplies a distinct, theme-aware surface and border, so the field remains visibly separate from the modal while the input itself stays bare. Interactive form feedback is emitted through the global toast only. The URL import button enters its disabled/`aria-busy` state during a request and uses the `.is-loading` state to hide its resting label and reveal the spinner. The spinner rotates unless reduced motion is requested; in that case it remains visible without animation. U09 and U07 verify the static styling and live busy-state transitions.
 
 Preview images are limited to 256 KiB of original JPEG, PNG or WebP data. The file signature is checked independently of its filename extension, and the browser must decode the image within the configured pixel ceiling. The stored base64 representation adds roughly one third to the original file size; a storage quota failure retains the value for the current session and displays the existing persistent storage warning. The metadata editor does not introduce another storage system.
 
@@ -241,7 +250,7 @@ Preview images are limited to 256 KiB of original JPEG, PNG or WebP data. The fi
 
 `tools/verify_refactor.js` remains the broad integration suite for the assembled application. Its v1.8/v1.9.0-era checks must exercise the current UI contracts rather than writing into hidden metadata controls or asserting old modal markup. Metadata tests now follow the visible sequence: open the properties dialog in read mode, activate **Edit properties**, change associated form controls, submit, and verify that the dialog remains open in read mode with the saved values. Re-entry and Cancel are also checked so the form is not treated as a one-way editor. The field-structure regression verifies the seven ordered metadata controls, label associations, native `date` and `url` types, the preview-image file contract, and the separation between read and edit presentations.
 
-The URL importer regression verifies its shared `.app-modal` head/body/foot structure, labelled `type=url` control, bare input styling inside the bordered theme-aware row, loading-spinner markup/CSS contract and menu placement. Successful URL imports are expected to produce the reader's normal `Opened \"…\"` success toast; failed imports remain open and report errors through the toast. At the 16 December follow-up run, U09 correctly remained failing because the spinner styling contract is absent from `panels.css`; do not weaken that assertion to conceal the product defect.
+The URL importer regression verifies its shared `.app-modal` head/body/foot structure, labelled `type=url` control, bare input styling inside the bordered theme-aware row, loading-spinner markup/CSS contract and its current More → File entry point. Successful URL imports are expected to produce the reader's normal `Opened \"…\"` success toast; failed imports remain open and report errors through the toast. The URL loading indicator is now styled: `.is-loading` hides the resting label, reveals the animated spinner, and updates the accessible name; reduced-motion users retain a static visible indicator. U09 and U07 continue to assert both the static CSS contract and actual busy-state transitions.
 
 The legacy media-engine purge check is source-aware. It still rejects the retired remote-image capture, canvas and rewrite machinery and confirms that the former `embedMedia` preference is deleted. It permits only the new, bounded metadata preview-image helpers (`Meta.sniffImage` and `Meta.bytesToBase64`) in `documents/metadata.js`; the import-time `MediaTools` module must remain free of those helpers and image data URLs, and the Markdown URL-scheme sanitizer must continue to reject `data:`. This avoids treating the article preview property as a reintroduction of general-purpose remote media embedding.
 
@@ -249,23 +258,74 @@ The canonical-URL validation regression first clears a deliberately malformed le
 
 `V188-U3` storage-failure regression uses the same Edit → Save flow as a reader. It forces `localStorage.setItem` to fail, confirms that the warning is a failure toast rather than a success claim, verifies the changed metadata through the in-memory `DocPref` fallback, closes and reopens the dialog within the same page session, and confirms that the failed write did not create or alter a durable preference record. The test restores a known durable source in `finally` so later tests do not inherit an unsaved fixture.
 
-The npm verification command runs `tools/verify_all.js`, which executes the source-processing, broad refactor, v1.8.9 UI, v1.9.1 navigation, v1.9.2 metadata and documentation verifiers in that order. Each verifier runs in its own Node process and retains its own engine check. The runner continues after a failed stage so the same invocation exposes downstream results, then returns a non-zero exit status if any required stage failed. This preserves the gate while avoiding the diagnostic blind spot of a chain that stops at the first failure. Run an individual script directly when narrowing a failure; use `npm run verify` for the complete aggregate result.
+The npm verification command runs `tools/verify_all.js`, which executes the source-processing, broad refactor, v1.8.9 UI, v1.9.1 navigation, v1.9.2 metadata, v1.9.3 toolbar/reading-controls and documentation verifiers in that order. Each verifier runs in its own Node process and retains its own engine check. The runner continues after a failed stage so the same invocation exposes downstream results, then returns a non-zero exit status if any required stage failed. This preserves the gate while avoiding the diagnostic blind spot of a chain that stops at the first failure. Run an individual script directly when narrowing a failure; use `npm run verify` for the complete aggregate result.
+
+## v1.9.3 unified toolbar and reader controls
+
+The current toolbar has one responsive structure: Contents and the truncating document title on the left, Search and More on the right. More owns one popover and switches between File, View and Edit subviews; Command and Shortcuts delegate to their pre-existing implementations. No separate mobile toolbar or new menu framework is introduced.
+
+View uses the existing `Settings` store. `autoHide` defaults to `off`; when enabled it hides after a sustained downward-scroll threshold, reveals after a smaller upward threshold, and also supports intentional top-edge pointer/touch reveal. Menus, Find, dialogs, palette, shortcut help, lightbox, TOC and focused toolbar controls suspend hiding. Find remains fixed below the toolbar and all entry points use `Find.show()` so focus and selection are consistent.
+
+Text alignment is one persisted Left/Centre/Justify preference, applied to document prose without changing code or table layout. Width S/M/L are 40/48/60rem inner reading measures; the container's outer `max-width` and its horizontal padding both derive from the single fluid `--gutter` token (`clamp(16px, calc(2.222vw + 8px), 24px)`), so the two declarations cannot drift apart and no family-specific override is used. Publishable replicas retain More, Search, View, Command and Shortcuts. The existing per-document publication-menu preference now controls only the File route; Edit and authoring/import actions are removed from publications.
+
+The v1.9.3 width regression reads each `--measure` preset from `tokens.css`, the `.container` outer `max-width` expression from `content.css`, and the global `border-box` rule from `base.css`. These declarations intentionally live in separate style fragments: checking the container expression in `tokens.css` would be a verifier false negative even though the built layout is correct. The browser smoke measures the actual inner content box for S/M/L under both Sans and Serif (640/768/960 CSS pixels at a 16px root size), then checks that the values are distinct and font-independent.
+
+Publication Help rows contain a direct label span followed by a `.keys` span. The publication transformation reads the first span as the row's action label and removes only import-only labels, plus **File actions** when the File route is excluded. Verification must compare the first child label independently from its shortcut chips; comparing the complete `row.textContent` concatenates both spans and creates a false failure. The publication regression asserts both the visible labels and their route/key hints for File-enabled and File-disabled replicas.
+
+Run the focused jsdom suite with:
+
+```bash
+node tools/verify_v193_toolbar.js
+```
+
+The optional browser-level interaction/viewport diagnostic uses the same canonical distribution:
+
+```bash
+python -m pip install -r requirements-browser.txt
+python -m playwright install chromium
+python tools/smoke_v193.py
+```
+
+The smoke script is an optional browser diagnostic, not a substitute for the required `npm run verify` suite and not a `file://` compatibility claim. It validates the built application in an in-memory Chromium page.
+
+### v1.9.3 menu component and state-driven stylesheets
+
+More, File, View and Edit are one shared menu component, not a popover family: a single fixed `.menu` surface (`--menu-width: 264px`, `--menu-pad: 10px`) whose `.menu-panel` views switch in place. The component vocabulary is closed and shared by every panel: `.menu-title` (one collapsed header row — a `.menu-title-back` left chevron that returns to More, with the ALL CAPS `.menu-title-text` centred above the body; the More home view renders the same centred title with no back control), `.section-label` (Capitalised, muted accent, `margin: 4px 0 4px 8px`), `.menu-item` (icon + text left, shortcut hint or state switch right), `.menu-menu-item` (icon + text left, right chevron), `.menu-separation-line`, `.pop-row` (`margin: 6px 9px`, label left, segmented control right) and `.pop-row-stacked` (same margins, label above a full-width swatch strip). Keep new menu content in this vocabulary; the legacy verifiers assert panel structure (`menu-title`/`menu-title-text`/`menu-title-back`/`menu-body`), File group labels (`Import|Export`) with exactly one separation line, the View setting order (theme, auto-hide, size, line height, width, text align, typeface, Raw HTML, header accent) with its two separation lines, and the geometry tokens.
+
+The menus and the Find layer are mutually exclusive with each other and with the contents drawer: every opening path dismisses the other surfaces. `Find.show()` closes popovers (as before), and `App.openPopover()` now closes an open Find bar. The reading-progress line is its own element outside the toolbar: fixed at the viewport top, it rides the toolbar's bottom edge while the header is shown and docks to `top: 0` when auto-hide collapses it, so it never disappears with the toolbar.
+
+**Auto-hide no longer suspends for an open Find bar.** `toolbarMustStayVisible()` drops the `Find.isOpen` guard, so with auto-hide on the toolbar hides even while Find is active: the Find row slides up with it (`html[data-toolbar-hidden="true"] .search-layer { top: 0 }`, a 0.18s `top` transition matching the toolbar slide), staying visually appended to the reading-progress line exactly as it sits below the toolbar otherwise. Find's match scroll-margin shrinks accordingly (`128px` → `80px`) while the toolbar is hidden. `T5-FIND-AUTOHIDE` and the Chromium smoke cover the hide, the docked geometry and the reveal.
+
+**Toolbar auto-hide slides; it never collapses.** The hidden state is `transform: translateY(-100%)` over the kept 48px layout box. The previous `height: 0` collapse changed the document's layout mid-scroll, and scroll anchoring corrected `scrollY` in the opposite direction — the direction state machine read those corrections as a reverse gesture and the toolbar flickered hidden → visible → hidden during one continuous downward scroll. With no layout change there is nothing to correct, so the state machine only ever sees the user's own deltas. `T1-TOOLBAR-SLIDE` guards this in the jsdom suite; the Chromium smoke drives real wheel events over a long document and requires zero reveal transitions after the hide.
+
+**Contents drawer.** Width and horizontal overflow are the one deliberate device-class branch — a single `@media (max-width: 1024px)` rule (kept last in the TOC section so it overrides the base rules): phones and tablets get a full-width sheet that pans sideways with the scrollbar hidden, while larger screens get the resizable drawer with `overflow-x: hidden`. The resize affordance is the drawer's outside right edge itself: `.toc-resize`, a 5px, radius-free, subtle-grey bar spanning the drawer's full height, attached flush to it (a fixed *sibling* of the drawer, so the drawer's scrolling content and `overflow` clipping never affect it; it slides in and out with the drawer and keeps an invisible ±4px grab area via `::before`). It drags the width between 240px and half the viewport (`Nav.tocMaxWidth()` — a measured, not fixed, ceiling; a shrinking window re-clamps the live width without overwriting the stored preference), supports ←/→ from the keyboard, and persists the result as `mdwb:tocWidth`; `Nav` applies it as `--toc-width` on the root so CSS stays the single layout source. `MOBILE_QUERY` (scrim, drawer auto-close, scrollspy suppression) shares the same 1024px line. Rows: expand icon left, label appended after it; leaf rows reserve the same 24px icon column (`.toc-toggle-spacer`) so sibling labels align; rows round at the shared medium radius (`.toc-row { border-radius: var(--radius-md) }`). Branches are a guide rail: `margin: 2px 0 3px 10px`, `padding: 2px 0 2px 8px` (one 19px visual step per level — 10px margin + 1px border + 8px padding), with child rows sitting fully right of their branch's rail (`margin-left: 0`; no compensating pull-back). The active row is highlighted in place — the drawer never auto-scrolls to it (`setActive` only expands ancestors and toggles the row state). Links never wrap — CSS ellipsizes them, and `Nav.buildHeadingList` hard-clamps labels at 600 characters (full title kept in the `title` attribute).
+
+**One focus treatment for every form input:** the accent border plus a soft 3px accent ring (`border-color: var(--accent-color); box-shadow: 0 0 0 3px var(--btn-active)`), no outline — shared by `.form-control`, the recessed URL row (via `:focus-within`) and the Find field. The command-palette input is the deliberate exception: it sits framed inside the palette shell, so it keeps its bare, ringless focus.
+
+Outside the drawer's device-class branch the stylesheets still contain **no media queries** — the `T1-MEDIA-QUERY-SCOPE` regression fails the build if any `@media` other than the drawer's `max-width: 1024px` appears. Adaptivity flows through three mechanisms, all of them plain attribute-driven CSS:
+
+1. **Capability state.** `boot.js` resolves hover, pointer precision and reduced motion before first paint and writes `data-hover`, `data-pointer` and `data-reduced-motion` on the root; `watchCapabilityQueries()` (in `core/utilities.js`, called from `App.boot`) keeps them in sync through `matchMedia` change listeners. The 44px touch targets, no-sticky-hover rules and reduced-motion global rule select these attributes.
+2. **Print state.** `event-bindings.js` toggles `data-printing` on the root from the existing `beforeprint`/`afterprint` hooks, so every print path (menu item, Ctrl/Cmd+P, the browser's own command) switches in the paged rules. `@page` stays a top-level paged-media rule.
+3. **Fluid values.** Where a compact breakpoint used to step (toolbar inline padding, reading gutters, modal padding, label wrapping), single `clamp()`/`min()` expressions now interpolate continuously; the Find row is one intrinsic 48px layout at every width (32px field and buttons, content-sized match count).
+
+Chrome heights are shared: the toolbar and the Find row are both `var(--header-height)` (48px), and every single-line form input is a 32px measure (`.form-control:not(.form-control--multiline)`); textareas keep their own multiline measure. The URL field's recessed surface row is 32px with 12px of inner padding on the input.
+
 
 ## Versioned standalone release (G2)
 
 The canonical distribution remains `dist/markdown_webbook.html`. The release package helper copies those exact bytes to a versioned asset and writes a standard SHA-256 sidecar; it does not rebuild or modify the HTML:
 
 ```bash
-node tools/package_release.js --out ./release-assets --tag v1.9.2
+node tools/package_release.js --out ./release-assets --tag v1.9.3
 cd release-assets
-sha256sum --check markdown-webbook-v1.9.2.html.sha256
+sha256sum --check markdown-webbook-v1.9.3.html.sha256
 ```
 
-The resulting files are `markdown-webbook-v1.9.2.html` and `markdown-webbook-v1.9.2.html.sha256`. Checksum verification should be performed from the directory containing both files. The helper validates `package.json`, `package-lock.json`, runtime `APP_VERSION`, the canonical `dist/` artifact and the supplied tag before writing assets.
+The resulting files are `markdown-webbook-v1.9.3.html` and `markdown-webbook-v1.9.3.html.sha256`. Checksum verification should be performed from the directory containing both files. The helper validates `package.json`, `package-lock.json`, runtime `APP_VERSION`, the canonical `dist/` artifact and the supplied tag before writing assets.
 
 `.github/workflows/release.yml` runs when the repository owner pushes a version tag. It rebuilds and verifies the source, checks the public Pages demo's embedded runtime version, packages and checksums the exact canonical HTML, publishes the two verified assets to the already-pushed tag after source verification and packaging. Cross-engine browser checks remain available separately as an optional manual diagnostic. The workflow does not create or push a tag. Only its final publishing job has `contents: write`; validation jobs use read-only permissions.
 
-The repository archive does not configure GitHub Pages deployment. Before pushing a release tag, merge the release source to the configured Pages branch, allow the public demo to update, and confirm its runtime version. `tools/check_live_demo.py --expect 1.9.2` performs that check. The release workflow fails rather than claiming demo parity if the deployed demo is stale or unavailable. No remote release is created as part of local development or ZIP packaging.
+The repository archive does not configure GitHub Pages deployment. Before pushing a release tag, merge the release source to the configured Pages branch, allow the public demo to update, and confirm its runtime version. `tools/check_live_demo.py --expect 1.9.3` performs that check. The release workflow fails rather than claiming demo parity if the deployed demo is stale or unavailable. No remote release is created as part of local development or ZIP packaging.
 
 ## Product-claims verification checklist (G4)
 
@@ -281,8 +341,8 @@ Before a release, compare public descriptions with the current source and observ
 
 `npm run verify` invokes `tools/verify_docs.js` for mechanical checks: internal Markdown links, version consistency and selected claims that have drifted before. It does not prove semantic accuracy; a contributor must still compare the claims above to the implementation and run the relevant browser checks.
 
-#### v1.9.2 URL import loading feedback
+#### URL import loading feedback retained in v1.9.3
 
-The URL import submit action uses the `.is-loading` state to replace its visible label with a compact spinner. The action remains disabled and `aria-busy="true"` while the request is active; its accessible name changes from “Open Markdown file” to “Opening Markdown file”. The spinner remains visible when reduced motion is enabled, but does not rotate. The U09/U07 integration checks cover both the static styling contract and the active busy state.
+The URL import submit action uses the `.is-loading` state to replace its visible label with a compact spinner. The action remains disabled and `aria-busy="true"` while the request is active; its accessible name changes from “Open Markdown file” to “Opening Markdown file”. The spinner remains visible when reduced motion is enabled, but does not rotate. The U09/U07 integration checks cover both the static styling contract and the active busy state. This loading treatment was corrected in the v1.9.2 verification-fix baseline and is preserved by v1.9.3.
 
 The canonical URL rejection check snapshots the entire stored metadata record before submission. This is intentional: explicit empty values are meaningful saved metadata and must not be confused with absent keys. A rejected canonical value must leave the complete record unchanged.
