@@ -659,7 +659,7 @@ with sync_playwright() as playwright:
     page.wait_for_timeout(150)
     page.evaluate("window.scrollTo(0, document.querySelector('.table-scroll').getBoundingClientRect().top + window.scrollY - 0 + 100)")
     page.wait_for_timeout(400)
-    sticky_state = page.evaluate("""(() => {
+    sticky_state = page.evaluate(r"""(() => {
       const o = document.querySelector('.table-sticky');
       if (!o) return { present: false };
       const or_ = o.getBoundingClientRect();
