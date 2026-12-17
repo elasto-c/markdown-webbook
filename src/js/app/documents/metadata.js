@@ -355,6 +355,7 @@
                    and restores the snapshot from when the dialog was opened. */
                 var restored = DocPref.set(Meta.docId, "meta", Meta.originalMeta || {});
                 App.applyTitle(Meta.effectiveMeta().title);
+                App.syncShareItem();
                 if (!restored) App.notifyPersistenceFailure();
             }
             Meta.hasSessionOnlySave = false;
@@ -433,6 +434,7 @@
             });
             var saved = DocPref.set(Meta.docId, "meta", out);
             App.applyTitle(Meta.effectiveMeta().title);
+            App.syncShareItem();
             if (!saved) {
                 Meta.hasSessionOnlySave = true;
                 Meta.renderReadView(Meta.effectiveMeta());

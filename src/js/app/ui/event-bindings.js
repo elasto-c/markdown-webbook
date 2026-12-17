@@ -61,6 +61,10 @@
                 App.closePopovers(true);
                 Meta.openEditor();
             });
+            $("mi-share").addEventListener("click", function () {
+                App.closePopovers();
+                App.shareDocument();
+            });
             $("mi-copy-md").addEventListener("click", function () {
                 App.closePopovers();
                 if (App.current)

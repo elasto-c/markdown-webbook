@@ -145,6 +145,7 @@
                 footerSep: $("footer-sep"),
                 toolbar: $("app-toolbar"),
                 btnToc: $("btn-toc"),
+                shareItem: $("mi-share"),
                 btnOpenEmpty: $("btn-open-empty"),
                 btnPasteEmpty: $("btn-paste-empty"),
                 btnUrlEmpty: $("btn-url-empty"),
@@ -449,6 +450,71 @@
             return meta;
         },
 
+        /* --- Share (1.9.4) ------------------------------------------------
+           The More menu grows a Share action — placed before Command —
+           exactly while the document carries a reasonably valid canonical
+           URL (Edit HTML metadata). It opens the OS share sheet via
+           navigator.share; where no sheet exists (or it fails) the link
+           still travels through the clipboard. The item is reader-facing
+           and therefore travels with both HTML exports. */
+
+        /* "Reasonably valid": an absolute http(s) URL the URL parser
+           accepts. Anything else (relative paths, other schemes, blank)
+           keeps the item out of the menu. */
+        shareUrl: function () {
+            var canonical = "";
+            try {
+                canonical = String(Meta.effectiveMeta().canonical || "").trim();
+            } catch (e) {
+                return "";
+            }
+            if (!canonical) return "";
+            try {
+                var parsed = new URL(canonical);
+                if (parsed.protocol !== "http:" && parsed.protocol !== "https:")
+                    return "";
+                return parsed.href;
+            } catch (e) {
+                return "";
+            }
+        },
+
+        syncShareItem: function () {
+            var item = App.dom.shareItem;
+            if (item) item.hidden = !App.shareUrl();
+        },
+
+        shareDocument: function () {
+            var url = App.shareUrl();
+            if (!url) {
+                /* The item is hidden without a canonical URL; this is the
+                   guard for a race (metadata changed while the menu was
+                   open). */
+                App.syncShareItem();
+                UI.toast("Sharing needs a canonical URL in document metadata", true);
+                return;
+            }
+            if (navigator.share) {
+                navigator
+                    .share({ title: Meta.effectiveMeta().title, url: url })
+                    .catch(function (err) {
+                        /* Dismissing the sheet is a user choice, not a
+                       failure to share. */
+                        if (err && err.name === "AbortError") return;
+                        App.fallbackShare(url);
+                    });
+                return;
+            }
+            App.fallbackShare(url);
+        },
+
+        fallbackShare: function (url) {
+            Exporter.copyText(
+                url,
+                "Sharing is unavailable here — link copied instead",
+            );
+        },
+
         applyTitle: function (t) {
             /* Every chrome surface that names the document in one place:
                browser tab, toolbar and footer (1.8.2). */
@@ -461,6 +527,7 @@
             /* A document with saved metadata shows its captured title from
                the moment it loads — restored docs included (1.8.2). */
             App.applyTitle(Meta.effectiveMeta().title);
+            App.syncShareItem();
             App.dom.footerTitle.hidden = false;
             App.dom.footerSep.hidden = false;
             if (doc.meta.lang)

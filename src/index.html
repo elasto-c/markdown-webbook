@@ -159,6 +159,14 @@
                         <span class="menu-item-text">Edit...</span>
                         <svg class="menu-item-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
                     </button>
+                    <!-- Share (1.9.4): only present while the document has a
+                         reasonably valid canonical URL (Edit HTML metadata);
+                         opens the OS share sheet, with a clipboard fallback.
+                         Hidden here, shown by App.syncShareItem(). -->
+                    <button class="menu-item" id="mi-share" type="button" hidden>
+                        <svg class="menu-item-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3"></circle><circle cx="6" cy="12" r="3"></circle><circle cx="18" cy="19" r="3"></circle><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line></svg>
+                        <span class="menu-item-text">Share</span>
+                    </button>
                     <button class="menu-item" id="mi-palette" type="button" aria-keyshortcuts="Control+K Meta+K">
                         <svg class="menu-item-icon" viewBox="0 0 24 24" aria-hidden="true"><polyline points="9 18 15 12 9 6"></polyline><polyline points="15 18 21 12 15 6"></polyline></svg>
                         <span class="menu-item-text">Command</span>
