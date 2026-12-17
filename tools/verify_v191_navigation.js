@@ -69,7 +69,7 @@ const wait = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms));
 const all = (selector, root = document) => Array.from(root.querySelectorAll(selector));
 const links = () => all("#toc-content a.toc-link");
 const toggles = () => all("#toc-content button.toc-toggle");
-const childBranch = (li) => li && li.querySelector(":scope > ul.toc-branch");
+const childBranch = (li) => li && li.querySelector(":scope > .toc-children-wrap .toc-children");
 const linkFor = (text) => links().find((link) => link.textContent === text);
 const toggleFor = (text) => {
     const link = linkFor(text);
@@ -188,31 +188,49 @@ function report() {
         const heading = document.getElementById("mdwb-toc-branch-1");
         const branch = document.getElementById("mdwb-toc-branch-2");
         return !!heading && !!branch && heading.tagName.match(/^H[1-6]$/) &&
-            branch.classList.contains("toc-branch") && heading !== branch;
+            branch.classList.contains("toc-children") && heading !== branch;
     });
 
-    check("N1-DEFAULT", "initial outline shows roots and only expands the active path", () => {
-        const active = links().find((link) => link.classList.contains("active"));
+    /* 1.9.4 refinement (clean-room outline): branches start EXPANDED —
+       the whole outline is visible; the reader folds what they want and
+       the header control folds everything at once. No auto-expansion by
+       the scroll position any more: collapsed parents that hide the
+       active heading are flagged instead (N1-ACTIVE-PATH). */
+    check("N1-DEFAULT", "initial outline is fully expanded", () => {
+        const active = document.querySelector("#toc-content .toc-row.is-active");
         const root = document.querySelector("#toc-content > ul.toc-list");
         const roots = root ? all(":scope > li", root) : [];
-        const correct = toggles().every((button) => {
-            const branch = document.getElementById(button.getAttribute("aria-controls"));
-            const containsActive = !!(active && branch && branch.contains(active));
-            return branch.hidden === !containsActive;
-        });
-        return !!root && roots.length === 3 && correct;
+        const collapseAll = document.getElementById("toc-collapse-all");
+        const expanded = toggles().every((button) => button.getAttribute("aria-expanded") === "true");
+        const unfoldered = all("#toc-content li.toc-item").every((li) =>
+            !li.classList.contains("is-collapsed"));
+        return !!active && !!root && roots.length === 3 && expanded && unfoldered &&
+            collapseAll.getAttribute("aria-label") === "Collapse all headings";
     });
 
     check("N1-TOGGLE", "disclosure expands and collapses only its own branch without navigation", () => {
         const beforeHash = window.location.hash;
         const button = toggleFor("Beta");
-        const branch = childBranch(linkFor("Beta").closest("li"));
-        if (!button || !branch || branch.contains(links().find((link) => link.classList.contains("active")))) return false;
+        const item = linkFor("Beta").closest("li");
+        const branch = childBranch(item);
+        const wrap = item.querySelector(":scope > .toc-children-wrap");
+        const others = all("#toc-content li.toc-item.has-children")
+            .filter((li) => li !== item);
+        if (!button || !branch) return false;
         button.click();
-        const expanded = !branch.hidden && button.getAttribute("aria-expanded") === "true";
+        const collapsed = item.classList.contains("is-collapsed") &&
+            button.getAttribute("aria-expanded") === "false" &&
+            wrap.hasAttribute("inert") &&
+            wrap.getAttribute("aria-hidden") === "true" &&
+            branch.isConnected;
+        const othersUntouched = others.every((li) =>
+            !li.classList.contains("is-collapsed"));
         const hashUnchanged = window.location.hash === beforeHash;
         button.click();
-        return expanded && hashUnchanged && branch.hidden && button.getAttribute("aria-expanded") === "false";
+        return collapsed && othersUntouched && hashUnchanged &&
+            !item.classList.contains("is-collapsed") &&
+            button.getAttribute("aria-expanded") === "true" &&
+            !wrap.hasAttribute("inert");
     });
 
     check("N1-NAVIGATE", "clicking heading text navigates independently and updates active state", () => {
@@ -223,59 +241,94 @@ function report() {
         if (firstBranch && firstBranch.getAttribute("aria-expanded") !== "true") firstBranch.click();
         if (secondBranch && secondBranch.getAttribute("aria-expanded") !== "true") secondBranch.click();
         link.click();
+        const row = link.closest(".toc-row");
         return window.location.hash === "#" + encodeURIComponent(link.dataset.target) &&
-            link.classList.contains("active") && link.getAttribute("aria-current") === "true";
+            row.classList.contains("is-active") &&
+            link.getAttribute("aria-current") === "location";
     });
 
-    check("N1-ACTIVE-PATH", "navigating to a deep heading expands every required ancestor", () => {
+    /* 1.9.4 refinement: the scroll position never re-opens a branch the
+       reader closed. Navigating to a deep heading inside a folded
+       subtree leaves it folded and flags every hiding ancestor. */
+    check("N1-ACTIVE-PATH", "navigating to a deep heading never re-expands folded ancestors", () => {
         const active = linkFor("Deep target");
-        if (!active || !active.classList.contains("active")) return false;
+        if (!active || !active.closest(".toc-row").classList.contains("is-active")) return false;
+        const rootToggle = toggleFor("mdwb-toc-branch-1");
+        if (rootToggle.getAttribute("aria-expanded") !== "true") rootToggle.click();
+        const midToggle = toggleFor("Alpha child");
+        if (midToggle.getAttribute("aria-expanded") !== "true") midToggle.click();
+        rootToggle.click();
+        midToggle.click();
+        const ancestors = [];
         let item = active.closest("li");
-        let depth = 0;
         while (item && item.parentElement) {
-            const branch = item.parentElement;
-            if (!branch.classList || !branch.classList.contains("toc-branch")) break;
-            if (branch.hidden) return false;
-            depth++;
-            item = branch.parentElement;
+            if (item.parentElement.classList.contains("toc-children")) {
+                const parent = item.parentElement.closest("li.toc-item");
+                if (parent && ancestors.indexOf(parent) === -1) ancestors.push(parent);
+            }
+            item = item.parentElement;
         }
-        return depth === 2;
+        const folded = ancestors.filter((li) => li.classList.contains("is-collapsed"));
+        const flagged = ancestors.filter((li) => li.classList.contains("has-active-descendant"));
+        return ancestors.length === 2 && folded.length === 2 &&
+            folded.length === flagged.length;
     });
 
+    /* Fold everything, then hash-navigate: the deepest chain must
+       stay folded and flagged — no ancestor re-opens. */
+    document.getElementById("toc-collapse-all").click();
     window.location.hash = "#alpha-level-six";
     await wait(10);
-    check("N1-H6-ACTIVE-PATH", "direct navigation reveals the complete H1-H6 ancestor chain", () => {
+    check("N1-H6-ACTIVE-PATH", "direct navigation keeps the H1-H6 chain collapsed and flagged", () => {
         const active = linkFor("Alpha level six");
-        if (!active || !active.classList.contains("active")) return false;
+        if (!active || !active.closest(".toc-row").classList.contains("is-active")) return false;
+        const ancestors = [];
         let item = active.closest("li");
-        let depth = 0;
-        while (item && item.parentElement && item.parentElement.classList.contains("toc-branch")) {
-            if (item.parentElement.hidden) return false;
-            depth++;
-            item = item.parentElement.parentElement;
+        while (item && item.parentElement) {
+            if (item.parentElement.classList.contains("toc-children")) {
+                const parent = item.parentElement.closest("li.toc-item");
+                if (parent && ancestors.indexOf(parent) === -1) ancestors.push(parent);
+            }
+            item = item.parentElement;
         }
-        return depth === 5;
+        const folded = ancestors.filter((li) => li.classList.contains("is-collapsed"));
+        const flagged = ancestors.filter((li) => li.classList.contains("has-active-descendant"));
+        return ancestors.length === 5 && folded.length === 5 &&
+            folded.length === flagged.length;
     });
 
-    check("N1-ACTIVE-PROTECTED", "active ancestor disclosure cannot hide the current heading", () => {
+    /* 1.9.4 refinement: folding a subtree that contains the active
+       heading is allowed — the active row keeps its state, and the
+       hiding parent is flagged with the trailing accent dot. */
+    check("N1-ACTIVE-PROTECTED", "folding over the active heading flags it and keeps its state", () => {
+        const item = linkFor("mdwb-toc-branch-1").closest("li");
         const button = toggleFor("mdwb-toc-branch-1");
-        const branch = childBranch(linkFor("mdwb-toc-branch-1").closest("li"));
-        const before = !branch.hidden;
-        const disabled = button.getAttribute("aria-disabled") === "true";
+        const active = linkFor("Alpha level six");
+        const beforeCollapsed = item.classList.contains("is-collapsed");
+        if (beforeCollapsed) button.click();
         button.click();
-        return before && disabled && !branch.hidden && button.getAttribute("aria-expanded") === "true";
+        const nowCollapsed = item.classList.contains("is-collapsed");
+        const flagged = item.classList.contains("has-active-descendant");
+        const activeKept = active.closest(".toc-row").classList.contains("is-active") &&
+            active.getAttribute("aria-current") === "location";
+        const dot = item.querySelector(":scope > .toc-row .toc-active-dot");
+        return nowCollapsed && flagged && activeKept &&
+            dot && dot.getAttribute("aria-hidden") === "true";
     });
 
     check("N1-FOCUS", "collapsing a branch moves focus out of its hidden descendants", () => {
         const parentLink = linkFor("Beta");
         const button = toggleFor("Beta");
-        const branch = childBranch(parentLink.closest("li"));
+        const item = parentLink.closest("li");
+        const branch = childBranch(item);
         const descendant = linkFor("Beta child");
         if (!button || !branch || !descendant) return false;
-        if (branch.hidden) button.click();
+        if (item.classList.contains("is-collapsed")) button.click();
         descendant.focus();
         button.dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true }));
-        return branch.hidden && document.activeElement === button && button.getAttribute("aria-expanded") === "false";
+        return item.classList.contains("is-collapsed") &&
+            document.activeElement === button &&
+            button.getAttribute("aria-expanded") === "false";
     });
 
     check("N1-DUPLICATES", "duplicate heading labels retain distinct stable destinations", () => {

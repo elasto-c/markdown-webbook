@@ -427,9 +427,9 @@ function setSetting(key, value) {
             );
         return scoped &&
             /@media \(max-width: 1024px\)\s*\{[^@]*\.toc-sidebar\s*\{[^}]*width:\s*100%/s.test(chrome) &&
-            /@media \(max-width: 1024px\)\s*\{[^@]*\.toc-sidebar\s*\{[^}]*overflow-x:\s*auto/s.test(chrome) &&
+            /@media \(max-width: 1024px\)\s*\{[^@]*\.toc-body\s*\{[^}]*overflow-x:\s*auto/s.test(chrome) &&
             /@media \(max-width: 1024px\)\s*\{[^@]*\.toc-resize\s*\{[^}]*display:\s*none/s.test(chrome) &&
-            /\.toc-sidebar\s*\{[^}]*overflow-x:\s*hidden/s.test(chrome) &&
+            /\.toc-body\s*\{[^}]*overflow-x:\s*hidden/s.test(chrome) &&
             artifact.includes('html[data-pointer="coarse"]') &&
             artifact.includes('html[data-hover="none"]') &&
             artifact.includes('html[data-reduced-motion="true"]') &&

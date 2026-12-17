@@ -274,12 +274,8 @@ with sync_playwright() as playwright:
     page.wait_for_timeout(120)
     page.click("#btn-toc")
     page.wait_for_timeout(300)
-    # Branches start collapsed — expand the first two so the nested
-    # geometry (guide line vs expand icon, deep link) is measurable.
-    page.evaluate(
-        "document.querySelectorAll('.toc-toggle[aria-controls]').forEach((b, i) => { if (i < 2) b.click(); })"
-    )
-    page.wait_for_timeout(150)
+    # 1.9.4 refinement: branches start expanded — the nested geometry is
+    # measurable without preparation.
     toc_desktop = page.evaluate("""(() => {
       const sidebar = document.getElementById('toc-sidebar');
       const rail = document.getElementById('toc-resize');
@@ -289,13 +285,14 @@ with sync_playwright() as playwright:
       const sr = sidebar.getBoundingClientRect();
       const link = document.querySelector('.toc-link');
       const ls = getComputedStyle(link);
-      /* The rail is the drawer's outside right edge: fixed, full height,
-         exactly 5px wide, flush against the drawer's border, no radius. */
+      /* 1.9.4 refinement: the grip is the drawer's own right edge — an
+         absolute 4px strip spanning the sheet's full height, flush to
+         the drawer's border, no radius, and it never changes appearance
+         on hover (no visual feedback while hovering or dragging). */
       const railFullHeight = Math.abs(rr.top - sr.top) < 1 && Math.abs(rr.bottom - sr.bottom) < 1;
       /* Branch rail geometry: nested rows sit right of their branch's
-         guide line, one 19px step per level (10px margin + 1px border +
-         8px padding). */
-      const branch = document.querySelector('.toc-branch:not([hidden])');
+         guide line; one --toc-indent step (16px) per level. */
+      const branch = document.querySelector('.toc-children');
       const br = branch && branch.getBoundingClientRect();
       const nestedRow = branch && branch.querySelector(':scope > li .toc-row');
       const nr = nestedRow && nestedRow.getBoundingClientRect();
@@ -310,14 +307,22 @@ with sync_playwright() as playwright:
         width: sr.width,
         defaultWidth: Math.abs(sr.width - 300) < 1,
         overflowX: cs.overflowX,
-        railVisible: rs.display !== 'none' && rs.position === 'fixed',
-        railFlush: Math.abs(rr.left - sr.right) < 1,
-        railFivePx: Math.abs(rr.width - 5) < 0.5,
+        railVisible: rs.display !== 'none' && rs.position === 'absolute',
+        railFlush: Math.abs(rr.right - sr.right) <= 1,
+        railTwoPx: Math.abs(rr.width - 2) < 0.5,
+        scrollbarGutter: Math.round(sr.right -
+          document.getElementById('toc-content').getBoundingClientRect().right) >= 3,
         railFullHeight: railFullHeight,
         railNoRadius: rs.borderRadius === '0px',
+        railNoHoverFeedback: (() => {
+          rail.matches(':hover') || void 0;
+          return getComputedStyle(rail).transitionDuration === '0s' ||
+            getComputedStyle(rail).transitionProperty === 'none' ||
+            !/background/.test(getComputedStyle(rail).transitionProperty);
+        })(),
         nestedRightOfRail: !!nr && !!br && nr.left - br.left >= 9,
-        indentPerLevel: !!nr && Math.abs((nr.left - rootr.left) - 19) < 1,
-        rowRadius: rowRadius === '8px',
+        indentPerLevel: !!nr && Math.abs((nr.left - rootr.left) - 16) < 1,
+        rowRadius: rowRadius === '5px',
         linkOneLine: ls.whiteSpace === 'nowrap' && ls.textOverflow === 'ellipsis' &&
           link.getBoundingClientRect().height < 42,
         clamped: !!deep && deep.textContent.length === 600 && deep.textContent.endsWith('\\u2026') &&
@@ -325,11 +330,99 @@ with sync_playwright() as playwright:
       };
     })()""")
     record("desktop drawer opens at the 300px default with overflow clipped", toc_desktop["open"] and toc_desktop["defaultWidth"] and toc_desktop["overflowX"] == "hidden")
-    record("resize rail spans the drawer's full height flush at its outside right edge",
-           toc_desktop["railVisible"] and toc_desktop["railFlush"] and toc_desktop["railFivePx"] and toc_desktop["railFullHeight"] and toc_desktop["railNoRadius"])
+    record("resize grip is the drawer's static 2px right edge with a scrollbar gutter and no hover feedback",
+           toc_desktop["railVisible"] and toc_desktop["railFlush"] and toc_desktop["railTwoPx"] and
+           toc_desktop["railFullHeight"] and toc_desktop["railNoRadius"] and
+           toc_desktop["railNoHoverFeedback"] and toc_desktop["scrollbarGutter"])
     record("toc links stay on one line with ellipsis and the 600-character clamp", toc_desktop["linkOneLine"] and toc_desktop["clamped"])
-    record("nested rows step right of their branch rail; rows round at 8px",
+    record("nested rows step right of their branch rail; rows round at 5px",
            toc_desktop["nestedRightOfRail"] and toc_desktop["indentPerLevel"] and toc_desktop["rowRadius"])
+
+    # 1.9.4 refinement: active rows are marker+accent (no background),
+    # aria-current="location", the collapsed-parent dot, no scrollspy
+    # auto-expansion, and the collapse-all control.
+    toc_behaviour = page.evaluate("""(() => {
+      const links = [...document.querySelectorAll('.toc-link')];
+      const find = (t) => links.find((a) => a.textContent.slice(0, t.length) === t);
+      const rowOf = (a) => a.closest('.toc-row');
+      const itemOf = (a) => a.closest('li');
+      const deep = find('Deep');
+      /* 1. navigate to the deep heading while everything is open. The
+         smooth scroll settles asynchronously: poll until the deep row
+         actually becomes the active one (bounded). */
+      deep.click();
+      const pollActive = () => new Promise((resolve) => {
+        /* goTo sets the active row immediately, but the smooth scroll
+           settles later: wait until the window's scroll position stops
+           moving (the heading parks below the sticky toolbar via its
+           scroll-margin). */
+        let last = -1;
+        const step = (tries) => {
+          const y = Math.round(window.scrollY);
+          if ((y === last && y > 0) || tries <= 0) resolve();
+          else { last = y; setTimeout(() => step(tries - 1), 120); }
+        };
+        step(40);
+      });
+      return pollActive().then(() => new Promise((resolve) => {
+        const activeRow = rowOf(deep);
+        const style = getComputedStyle(deep);
+        const before = {
+          activeRow: activeRow.classList.contains('is-active'),
+          ariaCurrent: deep.getAttribute('aria-current'),
+          accent: style.color === 'rgb(9, 105, 218)',
+          noBackgroundPill: getComputedStyle(activeRow).backgroundColor === 'rgba(0, 0, 0, 0)',
+        };
+        /* 2. fold both ancestors, then nudge the scroll: nothing re-expands,
+              the hiding parents are flagged with the trailing dot. */
+        const alpha = itemOf(find('Nested one'));
+        const root = itemOf(links[0]);
+        alpha.querySelector(':scope > .toc-row .toc-toggle').click();
+        root.querySelector(':scope > .toc-row .toc-toggle').click();
+        window.scrollBy(0, 40);
+        setTimeout(() => {
+          const after = {
+            alphaFolded: alpha.classList.contains('is-collapsed'),
+            rootFolded: root.classList.contains('is-collapsed'),
+            alphaDotted: alpha.classList.contains('has-active-descendant') &&
+              getComputedStyle(alpha.querySelector('.toc-active-dot')).display !== 'none',
+            rootDotted: root.classList.contains('has-active-descendant'),
+            activeKept: rowOf(deep).classList.contains('is-active') &&
+              deep.getAttribute('aria-current') === 'location',
+            inertWrap: alpha.querySelector(':scope > .toc-children-wrap').hasAttribute('inert'),
+          };
+          /* 3. The header control toggles the whole outline: everything
+             is folded right now, so the first click re-opens it all and
+             the second folds it all again (label + icon flip with it). */
+          const btn = document.getElementById('toc-collapse-all');
+          const parents = [...document.querySelectorAll('li.toc-item.has-children')];
+          btn.click();
+          const everyOpenAfterFirst = parents.every((li) =>
+            !li.classList.contains('is-collapsed'));
+          const collapseLabel = btn.getAttribute('aria-label') === 'Collapse all headings';
+          btn.click();
+          const everyFolded = parents.every((li) =>
+            li.classList.contains('is-collapsed'));
+          const flipped = btn.getAttribute('aria-label') === 'Expand all headings';
+          const expandIcon = btn.classList.contains('is-expand');
+          resolve(Object.assign(before, after, { everyOpenAfterFirst, collapseLabel, everyFolded, flipped, expandIcon }));
+        }, 500);
+      }));
+    })()""")
+    page.evaluate("window.scrollBy(0, -40)")
+    record("active heading is accent text + marker with aria-current=location and no background pill",
+           toc_behaviour["activeRow"] and toc_behaviour["ariaCurrent"] == "location" and
+           toc_behaviour["accent"] and toc_behaviour["noBackgroundPill"])
+    record("folded ancestors stay folded across scroll frames and carry the trailing dot",
+           toc_behaviour["alphaFolded"] and toc_behaviour["rootFolded"] and
+           toc_behaviour["alphaDotted"] and toc_behaviour["rootDotted"] and
+           toc_behaviour["activeKept"] and toc_behaviour["inertWrap"],
+           ", ".join(f"{k}={v}" for k, v in toc_behaviour.items()
+                     if k in ("alphaFolded", "rootFolded", "alphaDotted", "rootDotted", "activeKept", "inertWrap")))
+    record("collapse-all toggles the whole outline and flips its own label",
+           toc_behaviour["everyOpenAfterFirst"] and toc_behaviour["collapseLabel"] and
+           toc_behaviour["everyFolded"] and toc_behaviour["flipped"] and
+           toc_behaviour["expandIcon"])
 
     # Drag the rail: the drawer follows the pointer, the width clamps to
     # 240px–half the viewport, and the result persists.
@@ -349,7 +442,10 @@ with sync_playwright() as playwright:
     # The upper ceiling is half the viewport (640px at 1280px wide).
     rail_box = page.locator("#toc-resize").bounding_box()
     rail_y = rail_box["y"] + rail_box["height"] / 2
-    page.mouse.move(rail_box["x"] + 2, rail_y)
+    # aim at the strip's centre: the 2px strip plus its invisible left
+    # extension is the grab area (the sheet's overflow clip trims the
+    # right extension at the sheet edge itself)
+    page.mouse.move(rail_box["x"] + rail_box["width"] / 2, rail_y)
     page.mouse.down()
     page.mouse.move(rail_box["x"] + 600, rail_y, steps=8)
     page.mouse.up()
@@ -368,15 +464,17 @@ with sync_playwright() as playwright:
     page.wait_for_timeout(300)
     toc_tablet = page.evaluate("""(() => {
       const sidebar = document.getElementById('toc-sidebar');
-      const cs = getComputedStyle(sidebar);
+      const body = document.getElementById('toc-content');
+      const cs = getComputedStyle(body);
       return {
         fullSpan: Math.abs(sidebar.getBoundingClientRect().width - innerWidth) < 1,
         pans: cs.overflowX === 'auto',
         noScrollbar: cs.scrollbarWidth === 'none',
+        bodyScrolls: body.scrollWidth >= body.clientWidth,
         gripHidden: getComputedStyle(document.getElementById('toc-resize')).display === 'none',
       };
     })()""")
-    record("tablet drawer spans the viewport and pans without a scrollbar",
+    record("tablet drawer spans the viewport; the outline body pans without a scrollbar",
            toc_tablet["fullSpan"] and toc_tablet["pans"] and toc_tablet["noScrollbar"] and toc_tablet["gripHidden"])
     page.keyboard.press("Escape")
     page.set_viewport_size({"width": 1280, "height": 900})
