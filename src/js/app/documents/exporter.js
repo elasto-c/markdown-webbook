@@ -262,14 +262,11 @@
             }
         },
 
-        /* Print path (1.9.3 refinement): the printed document carries its
-           own semantic h1–h6 headings, which the browser's print pipeline
-           turns into a PDF outline/bookmarks in readers that support them
-           (Chromium's print-to-PDF derives the outline from heading
-           elements). No table-of-contents page is rendered — a document
-           without headings simply prints without any outline. The PDF's
-           Title metadata comes from document.title, which applyDoc keeps
-           in sync with the effective (metadata) title. */
+        /* Print path: the document itself prints — no table-of-contents
+           page is rendered (the browser's print pipeline decides what a
+           saved PDF contains; the app makes no outline/bookmark claim).
+           The PDF's Title metadata comes from document.title, which
+           applyDoc keeps in sync with the effective (metadata) title. */
         printDoc: function () {
             try {
                 window.print();

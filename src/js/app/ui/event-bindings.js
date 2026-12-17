@@ -516,10 +516,8 @@
                the stylesheet has no media queries, so data-printing on the
                root switches in the paged rules (every print path — menu
                item, Ctrl/Cmd+P, browser command — fires beforeprint). The
-               printed pages themselves carry the document's semantic
-               h1–h6 headings, from which the browser's print pipeline
-               derives the PDF outline/bookmarks — no contents page is
-               rendered. */
+               printed pages are the document itself, with its semantic
+               h1–h6 headings — no contents page is rendered. */
             window.addEventListener("beforeprint", function () {
                 document.documentElement.setAttribute("data-printing", "true");
                 Lightbox.close();
