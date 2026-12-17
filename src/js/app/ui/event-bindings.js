@@ -67,8 +67,11 @@
             });
             $("mi-copy-md").addEventListener("click", function () {
                 App.closePopovers();
+                /* Copy Markdown embeds the same effective-metadata block
+                   as Download .md (1.9.4): document properties travel
+                   with the text however it leaves the app. */
                 if (App.current)
-                    Exporter.copyText(App.current.source, "Markdown copied");
+                    Exporter.copyText(Exporter.markdownExport(), "Markdown copied");
             });
             $("mi-copy-text").addEventListener("click", function () {
                 App.closePopovers();

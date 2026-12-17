@@ -228,21 +228,31 @@
             return "---\n" + lines.join("\n") + "\n---\n";
         },
 
+        /* The Markdown-out text: the source with the effective metadata
+           embedded as its front-matter block (1.9.4 refinement). Both
+           Markdown-out surfaces — Download .md and Copy Markdown — build
+           the same bytes, so the document's properties travel with the
+           file however it leaves the app. The stored source itself is
+           never rewritten. */
+        markdownExport: function () {
+            if (!App.current) return "";
+            /* When the source already carried a front-matter block it
+               is replaced by the effective block (its own values ride
+               along through the metadata fallbacks, and unmanaged keys
+               are carried over); without one, the metadata block is
+               simply prepended to the untouched source. */
+            var split = Parser.splitFrontmatter(App.current.source);
+            var block = Exporter.frontmatter(split.raw, split.meta);
+            return split.hasFrontmatter
+                ? block + split.body
+                : block + App.current.source;
+        },
+
         download: function () {
             if (!App.current) return;
             try {
-                /* When the source already carried a front-matter block it
-                   is replaced by the effective block (its own values ride
-                   along through the metadata fallbacks, and unmanaged keys
-                   are carried over); without one, the untouched source is
-                   downloaded with the metadata block prepended. */
-                var split = Parser.splitFrontmatter(App.current.source);
-                var block = Exporter.frontmatter(split.raw, split.meta);
-                var text = split.hasFrontmatter
-                    ? block + split.body
-                    : block + App.current.source;
                 Exporter.downloadBlob(
-                    text,
+                    Exporter.markdownExport(),
                     Exporter.downloadName(),
                     "text/markdown;charset=utf-8",
                 );

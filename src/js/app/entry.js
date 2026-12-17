@@ -303,6 +303,11 @@
         downloadName: function () {
             return Exporter.downloadName();
         },
+        /* The Markdown-out bytes (source + effective-metadata block) that
+           Download .md writes and Copy Markdown places on the clipboard. */
+        markdownExport: function () {
+            return Exporter.markdownExport();
+        },
         downloadLabel: function () {
             return Exporter.downloadLabel();
         },
