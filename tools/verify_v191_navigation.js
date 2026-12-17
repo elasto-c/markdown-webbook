@@ -4,9 +4,10 @@
 /* v1.9.1 navigation and print regression suite.
  * Uses the built standalone artifact and the existing jsdom verification
  * runtime. The TOC and the rendered headings intentionally share Nav's
- * heading records — since 1.9.3 the printed pages carry no contents
- * table; the semantic h1–h6 heading DOM is itself the outline source
- * browsers turn into PDF bookmarks.
+ * heading records — the printed pages carry no contents table, and the
+ * rendered h1–h6 headings stay semantic and identified (1.9.4 drops the
+ * PDF-bookmark concern entirely: browser print pipelines decide what a
+ * saved PDF contains).
  */
 const fs = require("node:fs");
 const path = require("node:path");
@@ -338,15 +339,15 @@ function report() {
             !!document.getElementById(repeated[1].dataset.target);
     });
 
-    // Print path (1.9.3): the page-rendered contents table is gone entirely;
-    // PDFs get reader outline/bookmarks from the document's own semantic
-    // h1–h6 headings, so the rendered DOM *is* the outline source.
+    // Print path (1.9.3): the page-rendered contents table is gone
+    // entirely; the document itself is what prints, and its rendered
+    // headings stay semantic and identified.
     check("N2-PRINT-ABSENT", "the page-rendered print contents table is removed everywhere", () => {
         return !document.querySelector(".print-toc") && !html.includes("print-toc") &&
             !html.includes("preparePrintContents") && !html.includes("clearPrintContents");
     });
 
-    check("N2-PRINT-OUTLINE-SOURCE", "rendered headings stay semantic, ordered and identified", () => {
+    check("N2-PRINT-SEMANTIC", "rendered headings stay semantic, ordered and identified", () => {
         const rendered = all("#content h1, #content h2, #content h3, #content h4, #content h5, #content h6");
         const expected = links().map((link) => ({ text: link.textContent, href: link.getAttribute("href") }));
         const actual = rendered.map((el) => ({ text: el.textContent, href: "#" + el.id }));

@@ -424,6 +424,49 @@ with sync_playwright() as playwright:
            toc_behaviour["everyFolded"] and toc_behaviour["flipped"] and
            toc_behaviour["expandIcon"])
 
+    # ---- Print/PDF metadata: the print output carries the effective
+    # document title as the PDF's Title metadata (what a saved PDF
+    # contains beyond that is decided by the browser's print pipeline;
+    # the app makes no outline/bookmark claim). ----
+    page.evaluate(
+        "window.MDWebbook.openMarkdown("
+        "'# PDF Head One\\n\\n' + 'text\\n\\n'.repeat(40) +"
+        "'## PDF Section A\\n\\n' + 'text\\n\\n'.repeat(40) +"
+        "'### PDF Deep A1\\n\\n' + 'text\\n\\n'.repeat(40) +"
+        "'## PDF Section B\\n\\n' + 'text\\n\\n'.repeat(40))"
+    )
+    page.wait_for_timeout(150)
+    page.evaluate("""(() => {
+      window.MDWebbook.metaDialog.open();
+      document.getElementById('meta-edit').click();
+      const set = (id, v) => { document.getElementById(id).value = v; };
+      set('mf-title', 'PDF Metadata Doc');
+      window.MDWebbook.metaDialog.save();
+      window.MDWebbook.metaDialog.close();
+    })()""")
+    page.wait_for_timeout(150)
+    import base64 as _b64
+    pdf_bytes = page.pdf(print_background=True)
+    pdf_path = ROOT / "dist" / "_smoke_pdf_check.pdf"
+    pdf_path.write_bytes(pdf_bytes)
+    try:
+        from pypdf import PdfReader as _Reader
+        reader = _Reader(str(pdf_path))
+        title = (reader.metadata or {}).get("/Title")
+        record("print output embeds the effective document title as the PDF Title",
+               title == "PDF Metadata Doc", f"title={title}")
+    finally:
+        pdf_path.unlink(missing_ok=True)
+
+    # Copy Markdown embeds the same metadata block as Download .md.
+    clip = page.evaluate("""(() => {
+      const text = window.MDWebbook.markdownExport();
+      return { starts: text.indexOf('---\\ntitle: "PDF Metadata Doc"') === 0,
+               hasBody: text.indexOf('# PDF Head One') > 0 };
+    })()""")
+    record("Markdown-out text (download/copy) embeds the effective metadata block",
+           clip["starts"] and clip["hasBody"])
+
     # Drag the rail: the drawer follows the pointer, the width clamps to
     # 240px–half the viewport, and the result persists.
     grip_box = page.locator("#toc-resize").bounding_box()
@@ -672,7 +715,7 @@ with sync_playwright() as playwright:
            "<!--" not in artifact_text and
            len(artifact_text) < 400000)
 
-    # ---- Export embeds document properties; print PDFs get bookmarks ----
+    # ---- Export embeds document properties; the print PDF carries the title ----
     page.evaluate("window.MDWebbook.openMarkdown('# Export metadata\\n\\nBody text.')")
     page.wait_for_timeout(120)
     page.evaluate("""(() => {
@@ -744,24 +787,17 @@ with sync_playwright() as playwright:
     plain = Path(download_info.value.path()).read_text(encoding="utf-8")
     record("documents without metadata download byte-for-byte", plain == "# Plain\n\ntext", repr(plain)[:70])
 
-    # Print / save as PDF: no contents page is rendered; the semantic
-    # headings are what a PDF reader turns into the document outline, and
-    # the PDF Title metadata carries the effective document title.
-    page.evaluate("window.MDWebbook.openMarkdown('# Outline one\\n\\ntext\\n\\n## Outline two\\n\\nmore\\n\\n### Deep three\\n\\nend')")
+    # Print / save as PDF: no contents page is rendered, and the PDF
+    # Title metadata carries the effective document title.
+    page.evaluate("window.MDWebbook.openMarkdown('# Print title\\n\\ntext')")
     page.wait_for_timeout(120)
-    outline_title = page.evaluate("document.title")
+    print_title = page.evaluate("document.title")
     page.evaluate("document.documentElement.setAttribute('data-printing', 'true')")
-    pdf_with = page.pdf(outline=True, tagged=True)
+    pdf_print = page.pdf(print_background=True)
     page.evaluate("document.documentElement.removeAttribute('data-printing')")
-    page.evaluate("window.MDWebbook.openMarkdown('Just prose, no headings at all.')")
-    page.wait_for_timeout(120)
-    page.evaluate("document.documentElement.setAttribute('data-printing', 'true')")
-    pdf_without = page.pdf(outline=True, tagged=True)
-    page.evaluate("document.documentElement.removeAttribute('data-printing')")
-    record("print PDF carries heading-derived bookmarks and the document title",
-           b"/Outlines" in pdf_with and b"/Title" in pdf_with and outline_title.encode() in pdf_with,
-           f"title={outline_title}")
-    record("documents without headings produce no bookmarks", b"/Outlines" not in pdf_without)
+    record("print PDF carries the effective document title",
+           b"/Title" in pdf_print and print_title.encode() in pdf_print,
+           f"title={print_title}")
 
     # The palette input is the documented exception: bare focus, no ring.
     page.keyboard.press("Control+k")

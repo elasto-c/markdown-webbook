@@ -93,7 +93,7 @@ check("all ordered regression suites run and npm verification aggregates failure
     qualityVerify.includes("D1") && qualityVerify.includes("S1"));
 check("v1.9.1 documentation describes hierarchical TOC and the print outline",
     /independently collapsible/i.test(guide) && /no contents page is rendered/i.test(guide) &&
-    /PDF outline\/bookmarks/i.test(guide) && /Nav\.buildHeadingList/.test(architecture));
+    /Nav\.buildHeadingList/.test(architecture));
 check("v1.9.3 unified toolbar, menu routes and publication policy match the source",
     hasAll(html, ['id="btn-toc"', 'id="btn-search"', 'id="btn-more"', 'id="more-menu"', 'data-menu-view="file"', 'data-menu-view="view"', 'data-menu-view="edit"']) &&
     !html.includes('id="btn-docs"') && !html.includes('id="btn-aa"') &&
