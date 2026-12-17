@@ -467,6 +467,54 @@ with sync_playwright() as playwright:
     record("Markdown-out text (download/copy) embeds the effective metadata block",
            clip["starts"] and clip["hasBody"])
 
+    # ---- Share: present only with a valid canonical URL, before Command,
+    # opening the OS share sheet with a clipboard fallback, and travelling
+    # with the publication replica. ----
+    share_state = page.evaluate("""(() => {
+      const item = document.getElementById('mi-share');
+      const R = { hiddenWithoutCanonical: item.hidden };
+      window.MDWebbook.openMarkdown('---\\ncanonical: /only/relative\\n---\\n# Share doc\\ntext');
+      R.hiddenFromRelativeFrontmatter = item.hidden;
+      window.MDWebbook.openMarkdown('---\\ncanonical: https://share.example/doc\\n---\\n# Share doc\\ntext');
+      R.visibleWithCanonical = !item.hidden;
+      const order = [...document.querySelectorAll('#more-home .menu-body > button')].map((b) => b.id);
+      R.beforeCommand = order.indexOf('mi-share') === order.indexOf('mi-palette') - 1;
+      return R;
+    })()""")
+    record("Share appears before Command only with a valid canonical URL",
+           share_state["visibleWithCanonical"] and share_state["beforeCommand"] and
+           share_state["hiddenWithoutCanonical"] and share_state["hiddenFromRelativeFrontmatter"])
+    share_flow = page.evaluate("""(() => new Promise((resolve) => {
+      const item = document.getElementById('mi-share');
+      const calls = [];
+      navigator.share = function (data) { calls.push(data); return Promise.resolve(); };
+      item.click();
+      setTimeout(() => {
+        navigator.share = undefined;
+        item.click();
+        setTimeout(() => {
+          const toast = document.getElementById('toast-message').textContent;
+          document.getElementById('toast-dismiss').click();
+          resolve({
+            sheetCalls: calls.length,
+            sheetTitle: calls[0] && calls[0].title,
+            sheetUrl: calls[0] && calls[0].url,
+            fallbackToast: toast,
+          });
+        }, 350);
+      }, 250);
+    }))()""")
+    record("Share invokes the OS sheet (title + URL) and falls back to copying the link",
+           share_flow["sheetCalls"] == 1 and share_flow["sheetTitle"] == "Share doc" and
+           share_flow["sheetUrl"] == "https://share.example/doc" and
+           "copied" in share_flow["fallbackToast"].lower(),
+           str(share_flow))
+    publication_share = page.evaluate("""(() => {
+      window.MDWebbook.publication.setIncludeMenu(true);
+      return window.MDWebbook.publication.build().indexOf('id="mi-share"') !== -1;
+    })()""")
+    record("publication replica keeps the Share action", publication_share)
+
     # Drag the rail: the drawer follows the pointer, the width clamps to
     # 240px–half the viewport, and the result persists.
     grip_box = page.locator("#toc-resize").bounding_box()
