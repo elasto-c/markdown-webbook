@@ -1001,6 +1001,8 @@
                (1.8.0): opening the drawer dismisses an open findbar. */
             if (Find.isOpen) Find.close();
             App.dom.tocSidebar.classList.add("open");
+            App.dom.tocSidebar.removeAttribute("inert");
+            App.dom.tocSidebar.setAttribute("aria-hidden", "false");
             App.dom.btnToc.classList.add("active");
             App.dom.btnToc.setAttribute("aria-expanded", "true");
             if (isMobileWidth()) App.dom.scrim.hidden = false;
@@ -1011,6 +1013,10 @@
         closeToc: function () {
             var wasOpen = App.dom.tocSidebar.classList.contains("open");
             App.dom.tocSidebar.classList.remove("open");
+            /* The dismissed sheet is out of the tab order and the
+               accessibility tree from the moment it starts sliding. */
+            App.dom.tocSidebar.setAttribute("inert", "");
+            App.dom.tocSidebar.setAttribute("aria-hidden", "true");
             App.dom.btnToc.classList.remove("active");
             App.dom.btnToc.setAttribute("aria-expanded", "false");
             App.dom.scrim.hidden = true;

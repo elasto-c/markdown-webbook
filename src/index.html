@@ -308,16 +308,41 @@
 
         <button id="scrim" class="scrim" hidden tabindex="-1" aria-hidden="true"></button>
 
+        <!-- Contents drawer (1.9.4 refinement, clean-room reimplementation):
+             a fixed sheet with a non-scrolling header (title + collapse-all)
+             above an independently scrolling outline body, and a resize grip
+             attached to the sheet's own right edge (desktop only — phones and
+             tablets span the full viewport and hide the grip via the
+             toc-sidebar media query). -->
         <nav id="toc-sidebar" class="toc-sidebar" aria-label="Table of contents">
-            <div class="toc-heading">Contents</div>
-            <div id="toc-content"></div>
+            <div class="toc-header">
+                <div class="toc-heading">Contents</div>
+                <button
+                    id="toc-collapse-all"
+                    class="toc-collapse-all"
+                    type="button"
+                    aria-label="Collapse all headings"
+                    title="Collapse all headings"
+                >
+                    <svg id="toc-collapse-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M4.5 9.5L8 6l3.5 3.5M4.5 13L8 9.5 11.5 13"></path>
+                    </svg>
+                </button>
+            </div>
+            <div id="toc-content" class="toc-body"></div>
+            <div
+                id="toc-resize"
+                class="toc-resize"
+                role="separator"
+                aria-orientation="vertical"
+                aria-label="Resize contents panel"
+                aria-valuemin="240"
+                aria-valuemax="760"
+                aria-valuenow="300"
+                tabindex="0"
+                title="Drag or press ←/→ to resize"
+            ></div>
         </nav>
-
-        <!-- Desktop-only drag rail (hidden on phones/tablets by the
-             toc-sidebar media query): the drawer's outside right edge
-             itself. A fixed sibling, so the drawer's scrolling and
-             overflow clipping never affect it. -->
-        <button id="toc-resize" class="toc-resize" type="button" aria-label="Resize contents panel" title="Drag or press ←/→ to resize"></button>
 
         <main class="container">
             <section id="empty-state" class="empty" hidden>

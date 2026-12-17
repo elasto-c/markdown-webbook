@@ -16,16 +16,17 @@
            contents keep full labels. */
         TOC_LABEL_LIMIT: 600,
 
-        /* Desktop drawer resizing (1.9.3): the width lives in --toc-width
-           on the root so CSS stays the single layout source; the user's
-           dragged width persists next to the other mdwb: records. The
-           drawer can span up to half the viewport. */
+        /* Desktop drawer resizing: the width lives in --toc-width on the
+           root so CSS stays the single layout source; the user's dragged
+           width persists next to the other mdwb: records. The drawer can
+           span up to the viewport's centre — never further. */
         TOC_WIDTH_MIN: 240,
         TOC_WIDTH_STEP: 16,
+        TOC_WIDTH_STEP_LARGE: 64,
         tocWidth: 300,
 
         /* The ceiling is measured, not fixed: the outline can grow with
-           large screens but never swallows more than half the page. */
+           large screens but never crosses the middle of the page. */
         tocMaxWidth: function () {
             return Math.max(
                 Nav.TOC_WIDTH_MIN,
@@ -45,6 +46,16 @@
                     clamped + "px",
                 );
             } catch (e) {}
+            /* The grip is a separator: its value triple mirrors every
+               width change for assistive technology. */
+            var handle = $("toc-resize");
+            if (handle) {
+                handle.setAttribute("aria-valuenow", String(clamped));
+                handle.setAttribute(
+                    "aria-valuemax",
+                    String(Nav.tocMaxWidth()),
+                );
+            }
             return clamped;
         },
 
@@ -64,8 +75,7 @@
 
         bindTocResize: function () {
             var handle = $("toc-resize");
-            var sidebar = App.dom.tocSidebar;
-            if (!handle || !sidebar) return;
+            if (!handle) return;
             var startX = 0;
             var startWidth = 0;
             var dragging = false;
@@ -99,21 +109,26 @@
             handle.addEventListener("pointercancel", finish);
 
             /* A viewport that shrinks below twice the drawer's width
-               re-clamps it live so the outline never covers more than
-               half the screen. The stored preference is left alone: a
+               re-clamps it live so the outline never crosses the middle
+               of the screen. The stored preference is left alone: a
                later, larger window restores it. */
             window.addEventListener("resize", function () {
                 if (Nav.tocWidth > Nav.tocMaxWidth()) Nav.applyTocWidth(Nav.tocWidth);
             });
 
-            /* Keyboard parity for the grip: ←/→ nudge the width in steps. */
+            /* Keyboard parity for the grip: ←/→ nudge the width in steps
+               (Shift widens the step), Home/End jump to the limits. */
             handle.addEventListener("keydown", function (e) {
-                var step = 0;
-                if (e.key === "ArrowLeft") step = -Nav.TOC_WIDTH_STEP;
-                else if (e.key === "ArrowRight") step = Nav.TOC_WIDTH_STEP;
+                var width = null;
+                if (e.key === "ArrowRight")
+                    width = Nav.tocWidth + (e.shiftKey ? Nav.TOC_WIDTH_STEP_LARGE : Nav.TOC_WIDTH_STEP);
+                else if (e.key === "ArrowLeft")
+                    width = Nav.tocWidth - (e.shiftKey ? Nav.TOC_WIDTH_STEP_LARGE : Nav.TOC_WIDTH_STEP);
+                else if (e.key === "Home") width = Nav.TOC_WIDTH_MIN;
+                else if (e.key === "End") width = Nav.tocMaxWidth();
                 else return;
                 e.preventDefault();
-                Nav.applyTocWidth(Nav.tocWidth + step);
+                Nav.applyTocWidth(width);
                 Nav.persistTocWidth();
             });
         },
@@ -149,6 +164,10 @@
                 }
 
                 var li = document.createElement("li");
+                /* The level travels with the item: the interactive
+                   outline colours top-level rows more strongly, and the
+                   print contents simply ignore it. */
+                li.setAttribute("data-level", String(h.level));
                 var a = document.createElement("a");
                 a.className = linkClass || "toc-link";
                 a.href = "#" + h.id;
@@ -177,6 +196,12 @@
             return id;
         },
 
+        /* Turn the heading list into the interactive outline: each row is
+           an icon slot (a filled chevron button for parents, a leaf dot
+           for leaves) followed by the one-line link; a parent's children
+           live in a measured grid wrapper that animates its rows between
+           1fr and 0fr, so disclosure never toggles [hidden] and never
+           strands focus (the wrapper also gains inert while collapsed). */
         addBranchControls: function (rootUl) {
             var items = rootUl.querySelectorAll("li");
             Array.prototype.forEach.call(items, function (li) {
@@ -189,107 +214,149 @@
                 li.insertBefore(row, link);
 
                 if (!branch) {
+                    li.classList.add("toc-item");
                     /* Leaf rows still reserve the icon column so sibling
                        labels align whether or not a row can expand. */
-                    var spacer = document.createElement("span");
-                    spacer.className = "toc-toggle-spacer";
-                    spacer.setAttribute("aria-hidden", "true");
-                    row.appendChild(spacer);
+                    var marker = document.createElement("span");
+                    marker.className = "toc-leaf-slot";
+                    marker.setAttribute("aria-hidden", "true");
+                    row.appendChild(marker);
                     row.appendChild(link);
                     return;
                 }
 
-                branch.classList.add("toc-branch");
+                li.classList.add("toc-item", "has-children");
+                branch.classList.add("toc-children");
                 branch.id = Nav.nextBranchId();
-                branch.hidden = true;
 
                 var toggle = document.createElement("button");
                 toggle.type = "button";
                 toggle.className = "toc-toggle";
-                toggle.setAttribute("aria-expanded", "false");
+                toggle.setAttribute("aria-expanded", "true");
                 toggle.setAttribute("aria-controls", branch.id);
-                toggle.setAttribute("aria-label", "Expand section: " + link.textContent);
-                toggle.title = "Expand section";
+                toggle.setAttribute("aria-label", "Collapse section: " + link.textContent);
+                toggle.title = "Collapse section";
                 toggle.innerHTML =
-                    '<svg class="toc-chevron" viewBox="0 0 24 24" aria-hidden="true">' +
-                    '<path d="m9 18 6-6-6-6"></path></svg>';
-                /* Icon first, label appended after it (1.9.3 refinement) */
+                    '<svg class="toc-chevron" viewBox="0 0 12 12" aria-hidden="true">' +
+                    '<path d="M2.75 4.5L6 7.75 9.25 4.5"></path></svg>';
                 row.appendChild(toggle);
                 row.appendChild(link);
+
+                /* A collapsed parent that hides the active heading shows
+                   an accent dot at the row's end (purely indicative). */
+                var activeDot = document.createElement("span");
+                activeDot.className = "toc-active-dot";
+                activeDot.setAttribute("aria-hidden", "true");
+                row.appendChild(activeDot);
+
+                var wrap = document.createElement("div");
+                wrap.className = "toc-children-wrap";
+                wrap.id = branch.id + "-wrap";
+                var inner = document.createElement("div");
+                inner.className = "toc-children-inner";
+                inner.appendChild(branch);
+                wrap.appendChild(inner);
+                li.appendChild(wrap);
             });
         },
 
-        setBranchExpanded: function (button, expanded) {
-            var id = button && button.getAttribute("aria-controls");
-            var branch = id ? document.getElementById(id) : null;
-            if (!branch || !branch.classList.contains("toc-branch")) return false;
-            branch.hidden = !expanded;
-            button.setAttribute("aria-expanded", expanded ? "true" : "false");
-            var link = button.parentElement && button.parentElement.querySelector("a.toc-link");
+        /* One place decides what "collapsed" means: the class drives the
+           grid animation, the wrapper's inert/aria-hidden state keeps the
+           collapsed subtree out of focus order and the a11y tree, and the
+           button's expanded state stays in sync. */
+        setItemCollapsed: function (item, collapsed) {
+            if (!item || !item.classList.contains("toc-item")) return;
+            item.classList.toggle("is-collapsed", collapsed);
+            var wrap = item.querySelector(":scope > .toc-children-wrap");
+            var toggle = item.querySelector(":scope > .toc-row > .toc-toggle");
+            var link = item.querySelector(":scope > .toc-row > a.toc-link");
             var label = link ? link.textContent : "section";
-            button.setAttribute(
-                "aria-label",
-                (expanded ? "Collapse section: " : "Expand section: ") + label,
-            );
-            button.title = expanded ? "Collapse section" : "Expand section";
-            return true;
-        },
-
-        toggleBranch: function (button) {
-            if (!button) return;
-            var id = button.getAttribute("aria-controls");
-            var branch = id ? document.getElementById(id) : null;
-            if (!branch) return;
-            var expanded = button.getAttribute("aria-expanded") === "true";
-            if (!expanded) {
-                Nav.setBranchExpanded(button, true);
-                return;
-            }
-
-            /* Never hide the current heading. This prevents a collapsed active
-               path from being immediately reopened by every scrollspy frame. */
-            var activeLink = null;
-            var links = $("toc-content").querySelectorAll("a.toc-link");
-            Array.prototype.forEach.call(links, function (link) {
-                if (link.dataset.target === Nav.activeId) activeLink = link;
-            });
-            if (activeLink && branch.contains(activeLink)) return;
-
-            /* If keyboard focus is inside a branch, return it to the disclosure
-               before hiding descendants so focus is never stranded. */
-            if (branch.contains(document.activeElement)) button.focus();
-            Nav.setBranchExpanded(button, false);
-        },
-
-        expandAncestors: function (link) {
-            if (!link) return;
-            var item = link.closest("li");
-            while (item && item.parentElement) {
-                var branch = item.parentElement;
-                if (!branch.classList || !branch.classList.contains("toc-branch")) break;
-                var parentItem = branch.parentElement;
-                var toggle = parentItem && parentItem.querySelector(":scope > .toc-row > .toc-toggle");
-                if (toggle && branch.hidden) Nav.setBranchExpanded(toggle, true);
-                item = parentItem;
-            }
-        },
-
-        syncActiveBranchControls: function (activeLink) {
-            var toggles = $("toc-content").querySelectorAll("button.toc-toggle");
-            Array.prototype.forEach.call(toggles, function (button) {
-                var branch = document.getElementById(button.getAttribute("aria-controls"));
-                var containsActive = !!(activeLink && branch && branch.contains(activeLink));
-                button.setAttribute("aria-disabled", containsActive ? "true" : "false");
-                var rowLink = button.parentElement && button.parentElement.querySelector("a.toc-link");
-                var label = rowLink ? rowLink.textContent : "section";
-                if (containsActive) {
-                    button.title = "This section contains the current heading";
-                    button.setAttribute("aria-label", "Expanded section contains the current heading: " + label);
+            if (wrap) {
+                if (collapsed) {
+                    wrap.setAttribute("aria-hidden", "true");
+                    wrap.setAttribute("inert", "");
                 } else {
-                    var expanded = button.getAttribute("aria-expanded") === "true";
-                    button.title = expanded ? "Collapse section" : "Expand section";
-                    button.setAttribute("aria-label", (expanded ? "Collapse section: " : "Expand section: ") + label);
+                    wrap.removeAttribute("aria-hidden");
+                    wrap.removeAttribute("inert");
                 }
+            }
+            if (toggle) {
+                toggle.setAttribute("aria-expanded", collapsed ? "false" : "true");
+                toggle.setAttribute(
+                    "aria-label",
+                    (collapsed ? "Expand section: " : "Collapse section: ") + label,
+                );
+                toggle.title = collapsed ? "Expand section" : "Collapse section";
+            }
+        },
+
+        toggleBranch: function (item) {
+            if (!item || !item.classList.contains("toc-item")) return;
+            var collapsed = !item.classList.contains("is-collapsed");
+            /* If keyboard focus is inside the subtree, return it to the
+               disclosure before hiding descendants so focus is never
+               stranded on an inert node. */
+            if (collapsed) {
+                var wrap = item.querySelector(":scope > .toc-children-wrap");
+                var toggle = item.querySelector(":scope > .toc-row > .toc-toggle");
+                if (wrap && wrap.contains(document.activeElement) && toggle) {
+                    toggle.focus();
+                }
+            }
+            Nav.setItemCollapsed(item, collapsed);
+            Nav.syncCollapseAllControl();
+            Nav.syncActiveIndicators();
+        },
+
+        /* Collapse-all (header control): every parent flips together;
+           the control then advertises the opposite action. */
+        setAllCollapsed: function (collapsed) {
+            var parents = $("toc-content").querySelectorAll("li.toc-item.has-children");
+            Array.prototype.forEach.call(parents, function (item) {
+                Nav.setItemCollapsed(item, collapsed);
+            });
+            Nav.syncCollapseAllControl();
+            Nav.syncActiveIndicators();
+        },
+
+        syncCollapseAllControl: function () {
+            var button = $("toc-collapse-all");
+            if (!button) return;
+            var parents = $("toc-content").querySelectorAll("li.toc-item.has-children");
+            var allCollapsed = parents.length > 0 &&
+                Array.prototype.every.call(parents, function (item) {
+                    return item.classList.contains("is-collapsed");
+                });
+            var action = allCollapsed ? "Expand all headings" : "Collapse all headings";
+            button.setAttribute("aria-label", action);
+            button.title = action;
+            button.classList.toggle("is-expand", allCollapsed);
+        },
+
+        /* Active-heading indication without auto-expansion: the active
+           row turns the accent colour on its marker and label; a
+           collapsed parent that currently hides the active heading gets a
+           trailing accent dot so the reader knows where it went. The
+           drawer never re-opens a branch the reader chose to close. */
+        syncActiveIndicators: function () {
+            var content = $("toc-content");
+            if (!content) return;
+            var rows = content.querySelectorAll(".toc-row");
+            Array.prototype.forEach.call(rows, function (row) {
+                var link = row.querySelector("a.toc-link");
+                var isActive = !!(link && Nav.activeId && link.dataset.target === Nav.activeId);
+                row.classList.toggle("is-active", isActive);
+                if (link) {
+                    if (isActive) link.setAttribute("aria-current", "location");
+                    else link.removeAttribute("aria-current");
+                }
+            });
+            var parents = content.querySelectorAll("li.toc-item.has-children");
+            Array.prototype.forEach.call(parents, function (item) {
+                var hidesActive = item.classList.contains("is-collapsed") &&
+                    !!item.querySelector('a.toc-link[data-target="' + Nav.activeId + '"]') &&
+                    !item.querySelector(":scope > .toc-row a.toc-link[data-target='" + Nav.activeId + "']");
+                item.classList.toggle("has-active-descendant", hidesActive);
             });
         },
 
@@ -306,6 +373,7 @@
                 p.textContent =
                     "This document has no headings, so there is no outline to show.";
                 host.appendChild(p);
+                Nav.syncCollapseAllControl();
                 return;
             }
 
@@ -317,6 +385,9 @@
             );
             this.addBranchControls(rootUl);
             host.appendChild(rootUl);
+            Nav.syncCollapseAllControl();
+            Nav.syncActiveIndicators();
+            Nav.syncTocOverflow();
         },
 
         bind: function () {
@@ -326,7 +397,7 @@
                 var toggle = e.target.closest("button.toc-toggle");
                 if (toggle) {
                     e.preventDefault();
-                    Nav.toggleBranch(toggle);
+                    Nav.toggleBranch(toggle.closest("li.toc-item"));
                     return;
                 }
                 var link = e.target.closest("a.toc-link");
@@ -335,6 +406,22 @@
                 Nav.goTo(link.dataset.target || link.getAttribute("href"));
                 if (isMobileWidth()) App.closeToc();
             });
+            var collapseAll = $("toc-collapse-all");
+            if (collapseAll) {
+                collapseAll.addEventListener("click", function () {
+                    var parents = $("toc-content").querySelectorAll("li.toc-item.has-children");
+                    var allCollapsed = parents.length > 0 &&
+                        Array.prototype.every.call(parents, function (item) {
+                            return item.classList.contains("is-collapsed");
+                        });
+                    Nav.setAllCollapsed(!allCollapsed);
+                });
+            }
+
+            /* Phones/tablets pan long outline labels sideways with the
+               scrollbar hidden; the trailing fade only shows while
+               off-screen content remains (see the media query). */
+            this.bindTocOverflow();
 
             window.addEventListener(
                 "scroll",
@@ -402,28 +489,56 @@
         setActive: function (id) {
             if (!id) return;
             this.activeId = id;
-            var activeLink = null;
-            var links = $("toc-content").querySelectorAll("a.toc-link");
-            Array.prototype.forEach.call(links, function (a) {
-                var isActive = a.dataset.target === id;
-                a.classList.toggle("active", isActive);
-                var row = a.closest(".toc-row");
-                if (row) row.classList.toggle("is-active", isActive);
-                if (isActive) {
-                    a.setAttribute("aria-current", "true");
-                    activeLink = a;
-                } else {
-                    a.removeAttribute("aria-current");
-                }
-            });
+            /* The active row is indicated by its marker and label turning
+               the accent colour, and by aria-current="location" on the
+               link. Collapsed branches are never re-expanded by the
+               scroll position: a collapsed parent that hides the active
+               heading is flagged with a trailing dot instead. The active
+               row itself is never scrolled into view — its distinctive
+               state is enough, and the drawer keeps the reader's own
+               scroll position. */
+            this.syncActiveIndicators();
+        },
 
-            /* An active descendant must remain visible. Calling this on every
-               update is cheap: only collapsed ancestors are changed. The
-               active row itself is never scrolled into view (1.9.3
-               refinement): its distinctive state is enough, and the drawer
-               keeps the reader's own scroll position. */
-            this.expandAncestors(activeLink);
-            this.syncActiveBranchControls(activeLink);
+        /* The drawer's body owns its own scrolling on every layout, so
+           the outline can measure itself. On phones/tablets long labels
+           pan sideways instead of truncating; the two classes below let
+           CSS fade the trailing edge only while hidden content remains. */
+        bindTocOverflow: function () {
+            var body = $("toc-content");
+            if (!body) return;
+            body.addEventListener("scroll", function () {
+                Nav.syncTocOverflow();
+            }, { passive: true });
+            window.addEventListener("resize", function () {
+                Nav.syncTocOverflow();
+            }, { passive: true });
+            try {
+                var media = safeMatchMedia(MOBILE_QUERY);
+                if (media && typeof media.addEventListener === "function") {
+                    media.addEventListener("change", function () {
+                        Nav.syncTocOverflow();
+                    });
+                }
+            } catch (e) {}
+            if (typeof ResizeObserver === "function") {
+                var observer = new ResizeObserver(function () {
+                    Nav.syncTocOverflow();
+                });
+                observer.observe(body);
+                var tree = body.querySelector(".toc-list");
+                if (tree) observer.observe(tree);
+            }
+        },
+
+        syncTocOverflow: function () {
+            var body = $("toc-content");
+            if (!body) return;
+            var hasOverflow = isMobileWidth() &&
+                body.scrollWidth > body.clientWidth + 1;
+            var atEnd = body.scrollLeft + body.clientWidth >= body.scrollWidth - 2;
+            body.classList.toggle("has-horizontal-overflow", hasOverflow);
+            body.classList.toggle("at-horizontal-end", !hasOverflow || atEnd);
         },
 
         onScroll: function () {
