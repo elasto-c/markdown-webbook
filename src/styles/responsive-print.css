@@ -9,11 +9,14 @@
                 width: var(--control-size);
                 height: var(--control-size);
             }
-            /* Touch targets grow taller, but the TOC toggle's width stays
-               at its alignment measure (24px) so the expand icons remain
-               centred on the branch guide lines; the whole row link carries
-               the wider target. */
-            html[data-hover="none"] .toc-toggle {
+            /* Touch targets grow taller, and the outline's icon slot
+               widens from 18px to the 24px WCAG target floor (chevrons,
+               dots and indents all follow the shared slot token); the
+               whole row link carries the wider target. */
+            html[data-hover="none"] .toc-sidebar {
+                --toc-icon-slot: 24px;
+            }
+            html[data-hover="none"] .toc-row {
                 min-height: 44px;
             }
             html[data-hover="none"] .btn:hover {

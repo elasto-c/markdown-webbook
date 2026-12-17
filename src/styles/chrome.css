@@ -250,7 +250,20 @@
                sideways without a visible scrollbar, while larger screens
                get the resizable drawer whose overflowing content is
                clipped. Everything else in the app remains state-driven. */
+            /* --- Contents drawer (1.9.4 refinement, clean-room design) ---
+               A fixed sheet below the toolbar: a non-scrolling header (title
+               + collapse-all) above an independently scrolling outline body,
+               with the resize grip attached to the sheet's own right edge.
+               Sheet geometry tokens follow the outline design: an 18px icon
+               slot per row, a 3px label gap, and per-level indentation of
+               icon-slot + gap − marker-inset so child rows align with their
+               parent's marker. */
             .toc-sidebar {
+                /* Outline geometry (shared by every nesting level). */
+                --toc-icon-slot: 18px;
+                --toc-label-gap: 3px;
+                --toc-marker-inset: 5px;
+                --toc-indent: calc(var(--toc-icon-slot) + var(--toc-label-gap) - var(--toc-marker-inset));
                 position: fixed;
                 top: var(--header-height);
                 left: 0;
@@ -261,86 +274,98 @@
                 background-color: var(--bg-color);
                 border-right: 1px solid var(--border-color);
                 z-index: var(--z-drawer);
-                transform: translateX(-100%);
+                display: flex;
+                flex-direction: column;
+                transform: translateX(-101%);
                 visibility: hidden;
                 transition:
-                    transform 0.25s cubic-bezier(0.4, 0, 0.2, 1),
-                    visibility 0.25s;
-                overflow-y: auto;
-                overflow-x: hidden;
-                padding: var(--space-6) var(--space-6)
-                    calc(var(--space-8) + env(safe-area-inset-bottom));
-                font-size: 0.9rem;
-                overscroll-behavior: contain;
+                    transform 0.26s cubic-bezier(0.22, 0.75, 0.25, 1),
+                    visibility 0.26s;
+                overflow: hidden;
+                font-size: 0.875rem;
             }
             .toc-sidebar.open {
                 transform: translateX(0);
                 visibility: visible;
             }
-            /* Resize rail (larger screens): the drawer's outside right
-               edge is the affordance — a 5px, radius-free, subtle-grey
-               bar spanning the drawer's full height, directly attached
-               to it. Drag it — or focus it and use ←/→ — to set the
-               width anywhere up to half the viewport. It is a fixed
-               sibling of the drawer (not a child), so the drawer's
-               scrolling content and overflow clipping never affect it,
-               and it slides in and out with the drawer. */
-            .toc-resize {
-                position: fixed;
-                top: var(--header-height);
-                bottom: 0;
-                left: var(--toc-width, 300px);
-                width: 5px;
-                padding: 0;
-                border: 0;
-                border-radius: 0;
-                background: var(--border-color);
-                cursor: col-resize;
-                touch-action: none;
-                z-index: calc(var(--z-drawer) + 1);
-                visibility: hidden;
-                transform: translateX(-100%);
-                transition:
-                    transform 0.25s cubic-bezier(0.4, 0, 0.2, 1),
-                    visibility 0.25s;
-            }
-            .toc-sidebar.open + .toc-resize {
-                visibility: visible;
-                transform: translateX(0);
-            }
-            /* Keep the thin rail easy to catch: the grab area extends
-               invisibly on both sides without changing the visible bar. */
-            .toc-resize::before {
-                content: "";
-                position: absolute;
-                top: 0;
-                bottom: 0;
-                left: -4px;
-                right: -4px;
-            }
-            .toc-resize:hover,
-            .toc-resize:focus-visible {
-                background: var(--icon-color);
-            }
-            .toc-resize:focus-visible {
-                outline: 2px solid var(--accent-color);
-                outline-offset: 0;
-            }
-            /* While dragging: the col-resize cursor follows the pointer
-               across the page and no text can be selected. */
-            html[data-toc-resizing="true"],
-            html[data-toc-resizing="true"] body {
-                cursor: col-resize;
-                user-select: none;
-                -webkit-user-select: none;
+            /* Sheet header: title left, collapse-all right; it never
+               scrolls away with the outline. */
+            .toc-header {
+                flex: 0 0 auto;
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: var(--space-3);
+                min-height: 56px;
+                padding: 0 var(--space-4);
+                border-bottom: 1px solid var(--border-soft);
             }
             .toc-heading {
                 font-size: 0.75rem;
                 text-transform: uppercase;
                 letter-spacing: 0.1em;
                 color: var(--secondary-text);
-                margin-bottom: var(--space-4);
                 font-weight: 600;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+            .toc-collapse-all {
+                flex: 0 0 auto;
+                width: 30px;
+                height: 30px;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                padding: 0;
+                border: 0;
+                border-radius: var(--radius-sm);
+                background: transparent;
+                color: var(--icon-color);
+                cursor: pointer;
+                transition: background-color 0.15s ease, color 0.15s ease;
+            }
+            .toc-collapse-all:hover {
+                background: var(--btn-hover);
+                color: var(--icon-hover);
+            }
+            .toc-collapse-all:focus-visible {
+                outline: 2px solid var(--accent-color);
+                outline-offset: 1px;
+            }
+            .toc-collapse-all svg {
+                width: 16px;
+                height: 16px;
+            }
+            /* Collapse-all advertises the opposite action when everything
+               is already folded (the icon mirrors between the states). */
+            .toc-collapse-all.is-expand svg {
+                transform: rotate(180deg);
+            }
+            /* The outline's own scroll container: vertical only on
+               desktop — long labels ellipsize instead of panning. */
+            .toc-body {
+                position: relative;
+                flex: 1 1 auto;
+                min-height: 0;
+                overflow-x: hidden;
+                overflow-y: auto;
+                overscroll-behavior: contain;
+                padding: var(--space-2) var(--space-3)
+                    calc(var(--space-5) + env(safe-area-inset-bottom));
+                /* The grip rides the sheet's right edge: keep the body's
+                   scrollbar clear of it with a small gutter. */
+                margin-right: 3px;
+                scrollbar-width: thin;
+                scrollbar-color: var(--border-color) transparent;
+            }
+            .toc-body::-webkit-scrollbar {
+                width: 6px;
+                height: 6px;
+            }
+            .toc-body::-webkit-scrollbar-thumb {
+                background: var(--border-color);
+                border-radius: 999px;
             }
             .toc-empty {
                 color: var(--secondary-text);
@@ -351,39 +376,94 @@
                 padding: 0;
                 margin: 0;
             }
-            .toc-list li {
-                margin: 2px 0;
-                min-width: 0;
+            .toc-item {
+                position: relative;
             }
-            /* Row: expand/collapse icon left, then the one-line link. The
-               active pill rounds with the shared medium radius. */
+            /* Row: the icon slot (filled chevron for parents, a dot for
+               leaves) left, then the one-line link filling the rest. */
             .toc-row {
+                position: relative;
                 display: flex;
-                align-items: stretch;
-                gap: 2px;
+                align-items: center;
+                gap: var(--toc-label-gap);
+                width: 100%;
                 min-width: 0;
-                border-radius: var(--radius-md);
+                min-height: 31px;
+                margin: 1px 0;
+                padding: 0 4px 0 0;
+                border-radius: 5px;
             }
-            /* Branch geometry: a guide rail runs 10px in from the parent
-               row and every nested level indents by 18px (10px margin +
-               8px padding). Child rows sit fully right of their
-               branch's rail — the classic tree outline — with no
-               compensating pull-back. */
-            .toc-branch .toc-row {
-                margin-left: 0;
+            /* Parents carry a filled chevron plate; the chevron points
+               down while expanded and rotates to the right (collapsed)
+               with the app's standard control timing. */
+            .toc-toggle {
+                flex: 0 0 var(--toc-icon-slot);
+                width: var(--toc-icon-slot);
+                height: var(--toc-icon-slot);
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                padding: 0;
+                border: 0;
+                border-radius: 5px;
+                background: var(--btn-plate);
+                color: var(--icon-color);
+                cursor: pointer;
+                transition: background-color 0.15s ease, color 0.15s ease;
             }
-            .toc-row.is-active {
-                background: var(--btn-active);
+            .toc-toggle:hover {
+                background: var(--btn-hover);
+                color: var(--icon-hover);
+            }
+            .toc-toggle:focus-visible {
+                outline: 2px solid var(--accent-color);
+                outline-offset: 1px;
+            }
+            .toc-chevron {
+                width: 12px;
+                height: 12px;
+                fill: none;
+                stroke: currentColor;
+                stroke-width: 1.6;
+                stroke-linecap: round;
+                stroke-linejoin: round;
+                transition: transform 0.16s cubic-bezier(0.25, 0.8, 0.25, 1);
+            }
+            .toc-item.is-collapsed > .toc-row .toc-chevron {
+                transform: rotate(-90deg);
+            }
+            /* Leaves reserve the same slot; their marker is a small dot
+               inset to the slot's leading edge. */
+            .toc-leaf-slot {
+                flex: 0 0 var(--toc-icon-slot);
+                width: var(--toc-icon-slot);
+                height: var(--toc-icon-slot);
+                display: inline-flex;
+                align-items: center;
+                justify-content: flex-start;
+                pointer-events: none;
+            }
+            .toc-leaf-slot::before {
+                content: "";
+                width: 4px;
+                height: 4px;
+                margin-left: var(--toc-marker-inset);
+                border-radius: 50%;
+                background: var(--secondary-text);
+                opacity: 0.5;
             }
             .toc-link {
                 display: block;
                 flex: 1 1 auto;
+                width: 100%;
                 min-width: 0;
+                max-width: 100%;
+                padding: 4px 0;
+                border-radius: 3px;
                 color: var(--secondary-text);
                 text-decoration: none;
-                padding: 6px var(--space-2);
-                border-radius: var(--radius-sm);
-                line-height: 1.4;
+                line-height: 1.3;
+                text-align: left;
                 /* One line, always: overflow ellipsizes (and Nav hard-
                    clamps pathological labels at 600 characters). */
                 white-space: nowrap;
@@ -393,109 +473,187 @@
             .toc-link:hover {
                 color: var(--accent-color);
             }
-            .toc-link.active {
-                color: var(--accent-color);
+            /* Role-weighted labels: parents carry the text colour at
+               regular weight, the top level is emphasised, leaves stay
+               secondary. */
+            .toc-item.has-children > .toc-row .toc-link {
+                color: var(--text-color);
+                font-weight: 500;
+            }
+            .toc-item[data-level="1"] > .toc-row .toc-link {
+                color: var(--text-color);
                 font-weight: 600;
             }
-            .toc-toggle {
-                flex: 0 0 24px;
-                width: 24px;
-                min-width: 24px;
-                min-height: 34px;
-                align-self: stretch;
-                display: inline-flex;
-                align-items: center;
-                justify-content: center;
-                border: 0;
-                border-radius: var(--radius-sm);
-                padding: 0;
-                color: var(--secondary-text);
-                background: transparent;
-                cursor: pointer;
-                transition: color 0.15s ease, background-color 0.15s ease;
+            /* Selecting a heading changes only its marker and label to
+               the accent colour — never a background pill. The compound
+               selector matches the role-weighted rules' specificity so a
+               parent row's chevron AND label both carry the accent. */
+            .toc-item > .toc-row.is-active .toc-link {
+                color: var(--accent-color);
+                font-weight: 500;
             }
-            .toc-toggle:hover {
-                color: var(--icon-hover);
-                background: var(--btn-hover);
+            .toc-row.is-active .toc-toggle {
+                color: var(--accent-color);
             }
-            .toc-toggle[aria-disabled="true"] {
-                cursor: default;
-                color: var(--secondary-text);
-                opacity: 0.65;
+            .toc-row.is-active .toc-leaf-slot::before {
+                background: var(--accent-color);
+                opacity: 1;
             }
-            .toc-toggle:focus-visible {
-                outline: 2px solid var(--accent-color);
-                outline-offset: 1px;
+            /* A collapsed parent that hides the active heading shows a
+               trailing accent dot; its label makes room for it. */
+            .toc-active-dot {
+                display: none;
+                position: absolute;
+                top: 50%;
+                right: 5px;
+                width: 6px;
+                height: 6px;
+                border-radius: 50%;
+                background: var(--accent-color);
+                transform: translateY(-50%);
+                pointer-events: none;
             }
-            .toc-chevron {
-                width: 15px;
-                height: 15px;
-                fill: none;
-                stroke: currentColor;
-                stroke-width: 2;
-                stroke-linecap: round;
-                stroke-linejoin: round;
-                transition: transform 0.16s ease;
+            .toc-item.is-collapsed.has-active-descendant > .toc-row .toc-active-dot {
+                display: block;
             }
-            .toc-toggle[aria-expanded="true"] .toc-chevron {
-                transform: rotate(90deg);
+            .toc-item.is-collapsed.has-active-descendant > .toc-row .toc-link {
+                padding-right: 14px;
             }
-            /* Branch geometry (1.9.3 refinement): the rail (border-left)
-               sits 10px right of the parent row; each nesting level
-               indents 18px (10px margin + 8px padding). Tight vertical
-               rhythm comes from the 2px/3px margins and 2px paddings. */
-            .toc-branch {
+            /* Disclosure animates the measured grid between 1fr and 0fr:
+               no [hidden] toggle, and the collapsed subtree is inert so
+               focus and the a11y tree never enter it. */
+            .toc-children-wrap {
+                display: grid;
+                grid-template-rows: 1fr;
+                opacity: 1;
+                transition:
+                    grid-template-rows 0.2s cubic-bezier(0.25, 0.8, 0.25, 1),
+                    opacity 0.16s ease;
+            }
+            .toc-item.is-collapsed > .toc-children-wrap {
+                grid-template-rows: 0fr;
+                opacity: 0;
+                pointer-events: none;
+            }
+            .toc-children-inner {
+                position: relative;
+                min-height: 0;
+                overflow: hidden;
+            }
+            /* Branch geometry: a guide rail sits half an icon slot in
+               from the parent row; every nesting level indents by the
+               shared --toc-indent so markers align down the tree. */
+            .toc-children {
+                position: relative;
                 list-style: none;
-                margin: 2px 0 3px 10px !important;
-                padding: 2px 0 2px 8px !important;
-                border-left: 1px solid var(--border-soft);
+                margin: 0;
+                padding: 0 0 2px var(--toc-indent);
             }
-            .toc-branch[hidden] {
-                display: none !important;
+            .toc-children::before {
+                content: "";
+                position: absolute;
+                top: 0;
+                bottom: 3px;
+                left: calc(var(--toc-icon-slot) / 2);
+                width: 1px;
+                background: var(--secondary-text);
+                opacity: 0.28;
+                pointer-events: none;
             }
-            /* Branch reveal (1.9.4 motion polish): expanding a disclosure
-               fades its rows in at the app's standard 0.15s control timing.
-               Collapsing stays instant — the [hidden] toggle remains the
-               single disclosure mechanism (asserted by the v1.9.1 suite)
-               and no interaction is ever delayed by animation. The root
-               reduced-motion capability state disables this globally. */
-            .toc-branch:not([hidden]) {
-                animation: toc-branch-in 0.15s ease;
+            /* Resize grip (desktop only): a static 2px strip on the
+               sheet's right edge — the drawer's own border, made
+               grabbable. It never changes appearance on hover, focus or
+               drag; the wider invisible catch area on both sides keeps it
+               easy to grab. Drag it — or focus it and use ←/→ (Shift for
+               bigger steps) or Home/End — to set the width anywhere up
+               to the viewport's centre. */
+            .toc-resize {
+                position: absolute;
+                top: 0;
+                right: 0;
+                bottom: 0;
+                width: 2px;
+                padding: 0;
+                border: 0;
+                background: var(--border-color);
+                cursor: col-resize;
+                touch-action: none;
+                z-index: 2;
             }
-            @keyframes toc-branch-in {
-                from {
-                    opacity: 0;
-                    transform: translateY(-2px);
-                }
+            .toc-resize::before {
+                content: "";
+                position: absolute;
+                top: 0;
+                bottom: 0;
+                left: -4px;
+                right: -4px;
             }
-            /* Leaf rows reserve the same 24px icon column so labels
-               align across siblings. */
-            .toc-toggle-spacer {
-                flex: 0 0 24px;
-                width: 24px;
-                min-width: 24px;
+            /* While dragging: the col-resize cursor follows the pointer
+               across the page and no text can be selected. */
+            html[data-toc-resizing="true"],
+            html[data-toc-resizing="true"] body {
+                cursor: col-resize;
+                user-select: none;
+                -webkit-user-select: none;
             }
-            /* Phones and tablets: the sheet spans the viewport. If the
-               outline still overflows horizontally it pans, with the
-               scrollbar hidden — the sheet is the whole surface, so no
-               affordance is lost. The resize grip is a desktop control
-               and is removed. Placed after the base rules it overrides. */
+            /* Phones and tablets: the sheet spans the whole viewport and
+               cannot be resized. Long labels stop truncating — the body
+               pans them into view sideways, with the scrollbar hidden
+               and a trailing fade while off-screen content remains. */
             @media (max-width: 1024px) {
                 .toc-sidebar {
                     width: 100%;
                     max-width: 100%;
-                    overflow-x: auto;
-                    scrollbar-width: none;
-                }
-                .toc-sidebar::-webkit-scrollbar {
-                    display: none;
+                    border-right: 0;
                 }
                 .toc-resize {
                     display: none;
                 }
-            }
-            .toc-toggle[aria-disabled="true"] .toc-chevron {
-                opacity: 0.9;
+                .toc-body {
+                    overflow-x: auto;
+                    -webkit-overflow-scrolling: touch;
+                    overscroll-behavior-x: contain;
+                    scrollbar-width: none;
+                    margin-right: 0;
+                }
+                .toc-body::-webkit-scrollbar {
+                    display: none;
+                }
+                /* The outline uses its natural width so long headings
+                   can be swiped into view. */
+                .toc-list,
+                .toc-children {
+                    width: max-content;
+                    min-width: 100%;
+                }
+                .toc-item {
+                    width: 100%;
+                }
+                .toc-row {
+                    width: 100%;
+                    min-width: max-content;
+                }
+                .toc-link {
+                    flex: 1 0 max-content;
+                    width: max-content;
+                    max-width: none;
+                    overflow: visible;
+                    text-overflow: clip;
+                }
+                .toc-body.has-horizontal-overflow:not(.at-horizontal-end) {
+                    -webkit-mask-image: linear-gradient(
+                        to right,
+                        #000 0%,
+                        #000 calc(100% - 32px),
+                        transparent 100%
+                    );
+                    mask-image: linear-gradient(
+                        to right,
+                        #000 0%,
+                        #000 calc(100% - 32px),
+                        transparent 100%
+                    );
+                }
             }
 
             .scrim {
