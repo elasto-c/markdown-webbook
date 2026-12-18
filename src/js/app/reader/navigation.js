@@ -23,7 +23,14 @@
         TOC_WIDTH_MIN: 240,
         TOC_WIDTH_STEP: 16,
         TOC_WIDTH_STEP_LARGE: 64,
+        /* tocWidth is what is on screen; tocPref is the user's own
+           choice. A resize re-clamp only touches the former (1.9.5): the
+           previous code clamped tocWidth itself, so one trip through a
+           narrow viewport quietly reset the drawer to the 240px minimum
+           for every later window — the resize handler's documented
+           "a larger window restores it" promise now holds. */
         tocWidth: 300,
+        tocPref: 300,
 
         /* The ceiling is measured, not fixed: the outline can grow with
            large screens but never crosses the middle of the page. */
@@ -34,12 +41,16 @@
             );
         },
 
-        applyTocWidth: function (width) {
+        applyTocWidth: function (width, fromUser) {
             var clamped = Math.min(
                 Nav.tocMaxWidth(),
                 Math.max(Nav.TOC_WIDTH_MIN, Math.round(Number(width) || 0)),
             );
             Nav.tocWidth = clamped;
+            /* Only the user's own actions (drag, keys, a restored
+               preference) may change the preference; resize re-clamps
+               adjust the screen width alone. */
+            if (fromUser !== false) Nav.tocPref = clamped;
             try {
                 document.documentElement.style.setProperty(
                     "--toc-width",
@@ -110,10 +121,15 @@
 
             /* A viewport that shrinks below twice the drawer's width
                re-clamps it live so the outline never crosses the middle
-               of the screen. The stored preference is left alone: a
-               later, larger window restores it. */
+               of the screen; a window that grows back re-applies the
+               user's own width. The stored preference is never touched
+               by a resize either way. */
             window.addEventListener("resize", function () {
-                if (Nav.tocWidth > Nav.tocMaxWidth()) Nav.applyTocWidth(Nav.tocWidth);
+                var target = Math.max(
+                    Nav.TOC_WIDTH_MIN,
+                    Math.min(Nav.tocMaxWidth(), Nav.tocPref),
+                );
+                if (target !== Nav.tocWidth) Nav.applyTocWidth(target, false);
             });
 
             /* Keyboard parity for the grip: ←/→ nudge the width in steps
@@ -387,7 +403,6 @@
             host.appendChild(rootUl);
             Nav.syncCollapseAllControl();
             Nav.syncActiveIndicators();
-            Nav.syncTocOverflow();
         },
 
         bind: function () {
@@ -417,11 +432,6 @@
                     Nav.setAllCollapsed(!allCollapsed);
                 });
             }
-
-            /* Phones/tablets pan long outline labels sideways with the
-               scrollbar hidden; the trailing fade only shows while
-               off-screen content remains (see the media query). */
-            this.bindTocOverflow();
 
             window.addEventListener(
                 "scroll",
@@ -498,47 +508,6 @@
                state is enough, and the drawer keeps the reader's own
                scroll position. */
             this.syncActiveIndicators();
-        },
-
-        /* The drawer's body owns its own scrolling on every layout, so
-           the outline can measure itself. On phones/tablets long labels
-           pan sideways instead of truncating; the two classes below let
-           CSS fade the trailing edge only while hidden content remains. */
-        bindTocOverflow: function () {
-            var body = $("toc-content");
-            if (!body) return;
-            body.addEventListener("scroll", function () {
-                Nav.syncTocOverflow();
-            }, { passive: true });
-            window.addEventListener("resize", function () {
-                Nav.syncTocOverflow();
-            }, { passive: true });
-            try {
-                var media = safeMatchMedia(MOBILE_QUERY);
-                if (media && typeof media.addEventListener === "function") {
-                    media.addEventListener("change", function () {
-                        Nav.syncTocOverflow();
-                    });
-                }
-            } catch (e) {}
-            if (typeof ResizeObserver === "function") {
-                var observer = new ResizeObserver(function () {
-                    Nav.syncTocOverflow();
-                });
-                observer.observe(body);
-                var tree = body.querySelector(".toc-list");
-                if (tree) observer.observe(tree);
-            }
-        },
-
-        syncTocOverflow: function () {
-            var body = $("toc-content");
-            if (!body) return;
-            var hasOverflow = isMobileWidth() &&
-                body.scrollWidth > body.clientWidth + 1;
-            var atEnd = body.scrollLeft + body.clientWidth >= body.scrollWidth - 2;
-            body.classList.toggle("has-horizontal-overflow", hasOverflow);
-            body.classList.toggle("at-horizontal-end", !hasOverflow || atEnd);
         },
 
         onScroll: function () {

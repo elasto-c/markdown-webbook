@@ -152,6 +152,11 @@ player. Linked badge images are left alone so their links keep working.
 
 - The **table of contents** (outline button, top left) is a nested outline
   that tracks your position as you scroll — or press <kbd>T</kbd> to toggle it.
+  Each branch folds on its own, a header control folds them all at once, and
+  long labels ellipsize on one line — the outline renders identically on a
+  phone, a tablet and a desktop. On a large screen you can also drag the
+  drawer's right edge to widen it, or nudge it with the arrow keys once
+  focused.
 - A thin **progress bar** tagged to the toolbar's bottom edge shows how far
   through the book you are, and a **back-to-top** button appears once you
   have scrolled deep.
