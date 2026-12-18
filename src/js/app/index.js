@@ -12,7 +12,7 @@
 (function () {
     "use strict";
 
-    var APP_VERSION = "1.9.4";
+    var APP_VERSION = "1.9.5";
     var LS_PREFIX = "mdwb:";
     /* Device-class boundary shared with the toc-sidebar media query
        (1.9.3): at or below 1024px the drawer becomes a full-width sheet,
