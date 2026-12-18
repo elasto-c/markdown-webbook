@@ -89,8 +89,13 @@ with sync_playwright() as playwright:
     page.click("#mi-edit")
     check("Edit route opens existing metadata editor", "!document.getElementById('edit-menu').hidden")
     page.click("#mi-meta")
+    # 1.9.5: the popover's dismissal and the dialog's reveal both animate;
+    # assert the settled end state (the animation contract: hidden lands
+    # within ~200ms).
+    page.wait_for_timeout(320)
     check("metadata editor opens from More > Edit", "!document.getElementById('meta-backdrop').hidden && document.getElementById('more-menu').hidden")
     page.keyboard.press("Escape")
+    page.wait_for_timeout(260)
     check("metadata dialog dismisses normally", "document.getElementById('meta-backdrop').hidden")
 
     page.evaluate("window.MDWebbook.openMarkdown('# Test\\n\\nSome content for Find.\\n\\n## Second\\n\\nMore text.')")
@@ -521,6 +526,51 @@ with sync_playwright() as playwright:
       return window.MDWebbook.publication.build().indexOf('id="mi-share"') !== -1;
     })()""")
     record("publication replica keeps the Share action", publication_share)
+
+    # ---- 1.9.5: animated dismissal, submenu direction, the collection
+    # viewer, the favicon round trip and one contents inset. ----
+    # (a) A real browser defers the hide behind the Web Animations exit
+    #     and the hide always lands.
+    page.click("#btn-more")
+    page.wait_for_timeout(220)
+    mid_dismiss = page.evaluate("""(() => {
+      document.getElementById('btn-more').click();
+      return { anim: typeof document.getElementById('more-menu').animate === 'function' };
+    })()""")
+    page.wait_for_timeout(40)
+    mid_flight = page.evaluate("""(() => {
+      const menu = document.getElementById('more-menu');
+      return { hidden: menu.hidden, opacity: parseFloat(getComputedStyle(menu).opacity) };
+    })()""")
+    page.wait_for_timeout(300)
+    settled_hidden = page.evaluate("document.getElementById('more-menu').hidden")
+    record("menu dismissal animates (opacity mid-flight) then hides",
+           mid_dismiss["anim"] and mid_flight["hidden"] is False and
+           mid_flight["opacity"] < 0.99 and settled_hidden is True,
+           str(mid_flight))
+
+    # (b) Submenu navigation records its direction of travel and the
+    #     entering panel slides in from that side.
+    page.click("#btn-more")
+    page.wait_for_timeout(220)
+    page.click("#mi-file")
+    nav_forward = page.evaluate("""(() => ({
+      nav: document.getElementById('more-menu').getAttribute('data-nav'),
+      anim: getComputedStyle(document.getElementById('doc-menu')).animationName,
+    }))()""")
+    page.locator("#doc-menu [data-menu-back]").click()
+    nav_back = page.evaluate("""(() => ({
+      nav: document.getElementById('more-menu').getAttribute('data-nav'),
+      anim: getComputedStyle(document.getElementById('more-home')).animationName,
+    }))()""")
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(240)
+    record("submenu panels slide in from the direction of travel",
+           nav_forward["nav"] == "forward" and
+           nav_forward["anim"] == "panel-slide-right" and
+           nav_back["nav"] == "back" and
+           nav_back["anim"] == "panel-slide-left",
+           str(nav_forward) + " " + str(nav_back))
 
     # (c) The Gallery-Mode media viewer: collection open at the clicked
     #     image (padded counter, status region), keyboard navigation,
