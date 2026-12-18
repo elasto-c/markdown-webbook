@@ -2886,7 +2886,12 @@ function dismiss() {
 if (typeof config.onDismiss === "function") config.onDismiss();
 else hide(true);
 }
+var exit = null;
 function show(initialFocus) {
+if (exit) {
+exit.finish();
+exit = null;
+}
 if (!backdrop.hidden) return false;
 opener = document.activeElement;
 backdrop.hidden = false;
@@ -2894,13 +2899,23 @@ focus(initialFocus || panel);
 return true;
 }
 function hide(restoreFocus) {
-if (backdrop.hidden) return false;
-backdrop.hidden = true;
+if (backdrop.hidden || exit) return false;
+var restore = null;
 if (restoreFocus !== false && opener && opener !== document.body &&
 document.documentElement.contains(opener) && typeof opener.focus === "function") {
-focus(opener);
+restore = opener;
 }
 opener = null;
+exit = UI.hideAnimated(
+backdrop,
+function () {
+backdrop.hidden = true;
+exit = null;
+},
+[{ opacity: 1 }, { opacity: 0 }],
+130,
+);
+if (restore) focus(restore);
 return true;
 }
 (config.closeButtons || []).forEach(function (button) {
@@ -5118,7 +5133,9 @@ Palette.input.focus();
 close: function (refocus) {
 if (!Palette.open) return;
 Palette.open = false;
+UI.hideAnimated(Palette.backdrop, function () {
 Palette.backdrop.hidden = true;
+}, [{ opacity: 1 }, { opacity: 0 }], 130);
 if (refocus && Palette.opener && Palette.opener.focus) {
 try {
 Palette.opener.focus();
@@ -5164,7 +5181,9 @@ if (first) first.focus();
 close: function () {
 if (!Help.open) return;
 Help.open = false;
+UI.hideAnimated(Help.backdrop, function () {
 Help.backdrop.hidden = true;
+}, [{ opacity: 1 }, { opacity: 0 }], 130);
 if (Help.opener && Help.opener.focus) {
 try {
 Help.opener.focus();
@@ -7260,6 +7279,7 @@ openPopover: function (pop, trigger) {
 Lightbox.close();
 if (Find.isOpen) Find.close();
 App.closePopovers();
+App.popExitToken = (App.popExitToken || 0) + 1;
 pop.hidden = false;
 trigger.classList.add("active");
 trigger.setAttribute("aria-expanded", "true");
@@ -7304,6 +7324,10 @@ App.menuReturnFocus = focusTarget || App.dom.moreHome.querySelector('[data-menu-
 }
 App.menuView = view;
 if (App.dom.moreMenu) {
+App.dom.moreMenu.setAttribute(
+"data-nav",
+view === "home" ? "back" : "forward",
+);
 var titleIds = {
 home: "more-home-title",
 file: "file-menu-title",
@@ -7353,11 +7377,23 @@ closePopovers: function (refocus) {
 var active = App.activePopover;
 if (!active) return;
 App.activePopover = null;
-active.pop.hidden = true;
+var token = (App.popExitToken = (App.popExitToken || 0) + 1);
 App.resetMoreMenuView();
 active.trigger.classList.remove("active");
 active.trigger.setAttribute("aria-expanded", "false");
 if (refocus && !active.trigger.disabled) active.trigger.focus();
+UI.hideAnimated(
+active.pop,
+function () {
+if (token !== App.popExitToken) return;
+active.pop.hidden = true;
+},
+[
+{ opacity: 1, transform: "translateY(-1px) scale(1)" },
+{ opacity: 0, transform: "translateY(-5px) scale(0.98)" },
+],
+120,
+);
 },
 toggleMore: function () {
 if (App.activePopover && App.activePopover.pop === App.dom.moreMenu)
