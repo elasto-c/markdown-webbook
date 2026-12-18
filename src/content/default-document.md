@@ -240,8 +240,11 @@ those resources when the exported HTML is opened:
   size, width, typeface, header accent), right down to the page margins,
   with external links expanded so URLs survive on paper.
 
-**Edit HTML metadata** fills in the page title, author and description
-written into the exported head. Saving captures the form exactly as shown:
+**Edit HTML metadata** fills in the page title, author, description,
+publication and modified dates, canonical URL, social preview image and a
+document favicon (PNG, JPEG, WebP or ICO up to 64 KiB, stored locally)
+written into the exported head — the reader's tab icon follows the
+document, and standalone and publishable exports carry it. Saving captures the form exactly as shown:
 an empty field clears its entry, an emptied title reads as *Untitled*, and
 a captured title is applied everywhere the document is named — the
 toolbar, the footer, the browser tab, the form's own placeholder and the
