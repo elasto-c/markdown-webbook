@@ -667,6 +667,50 @@ with sync_playwright() as playwright:
            video_open["imageHidden"] and video_open["nativeHidden"] and
            video_open["status"] == "Video 2 of 3: demo clip",
            str(video_open))
+
+    # (d) The favicon round trip: select a real file through the dialog,
+    #     save, swap the live tab icon, export, remove, restore.
+    favicon_file = Path("/tmp/mwb_favicon_probe.png")
+    favicon_file.write_bytes(bytes([
+        0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13,
+    ]))
+    page.evaluate("window.MDWebbook.openMarkdown('# Favicon probe\\n\\nbody')")
+    page.wait_for_timeout(120)
+    page.evaluate("window.MDWebbook.metaDialog.open()")
+    page.wait_for_timeout(120)
+    page.click("#meta-edit")
+    page.set_input_files("#mf-favicon-file", str(favicon_file))
+    page.wait_for_timeout(300)
+    favicon_picked = page.evaluate("""(() => ({
+      preview: !document.getElementById('mf-favicon-preview').hidden,
+      src: document.getElementById('mf-favicon-preview').src.slice(0, 22),
+      remove: !document.getElementById('meta-favicon-remove').hidden,
+    }))()""")
+    page.click("#meta-save")
+    page.wait_for_timeout(160)
+    favicon_saved = page.evaluate("""(() => {
+      const href = document.querySelector('link[rel="icon"]').getAttribute('href');
+      return { href: href.slice(0, 22), inExport: window.MDWebbook.publication.build()
+        .indexOf('data:image/png;base64,') !== -1 };
+    })()""")
+    page.evaluate("window.MDWebbook.metaDialog.open()")
+    page.wait_for_timeout(120)
+    page.click("#meta-edit")
+    page.click("#meta-favicon-remove")
+    page.click("#meta-save")
+    page.wait_for_timeout(160)
+    favicon_removed = page.evaluate("""(() => ({
+      href: document.querySelector('link[rel="icon"]').getAttribute('href').slice(0, 18),
+      gone: window.MDWebbook.publication.build().indexOf('data:image/png;base64,') === -1,
+    }))()""")
+    page.evaluate("window.MDWebbook.metaDialog.close()")
+    record("favicon: select, live swap, export, remove, restore",
+           favicon_picked["preview"] and favicon_picked["src"] == "data:image/png;base64," and
+           favicon_picked["remove"] and
+           favicon_saved["href"] == "data:image/png;base64," and favicon_saved["inExport"] and
+           favicon_removed["href"] == "data:image/svg+xml" and favicon_removed["gone"],
+           str(favicon_saved) + " " + str(favicon_removed))
+
     # Drag the rail: the drawer follows the pointer, the width clamps to
     # 240px–half the viewport, and the result persists.
     grip_box = page.locator("#toc-resize").bounding_box()
