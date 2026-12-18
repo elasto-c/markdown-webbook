@@ -35,7 +35,15 @@
                 else hide(true);
             }
 
+            var exit = null; /* { finish } while a dismissal animates */
+
             function show(initialFocus) {
+                if (exit) {
+                    /* Reopening mid-dismissal: settle the old tail at
+                       once so the surface is in one known state. */
+                    exit.finish();
+                    exit = null;
+                }
                 if (!backdrop.hidden) return false;
                 opener = document.activeElement;
                 backdrop.hidden = false;
@@ -44,13 +52,26 @@
             }
 
             function hide(restoreFocus) {
-                if (backdrop.hidden) return false;
-                backdrop.hidden = true;
+                if (backdrop.hidden || exit) return false;
+                /* State settles now; the visual exit (1.9.5) fades the
+                   surface out and hides it on completion — synchronously
+                   wherever animations cannot run (UI.hideAnimated). */
+                var restore = null;
                 if (restoreFocus !== false && opener && opener !== document.body &&
                     document.documentElement.contains(opener) && typeof opener.focus === "function") {
-                    focus(opener);
+                    restore = opener;
                 }
                 opener = null;
+                exit = UI.hideAnimated(
+                    backdrop,
+                    function () {
+                        backdrop.hidden = true;
+                        exit = null;
+                    },
+                    [{ opacity: 1 }, { opacity: 0 }],
+                    130,
+                );
+                if (restore) focus(restore);
                 return true;
             }
 

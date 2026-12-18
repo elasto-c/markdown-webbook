@@ -329,7 +329,11 @@
         close: function (refocus) {
             if (!Palette.open) return;
             Palette.open = false;
-            Palette.backdrop.hidden = true;
+            /* State settles now; the surface fades out (UI.hideAnimated,
+               1.9.5) and hides itself where animations can run. */
+            UI.hideAnimated(Palette.backdrop, function () {
+                Palette.backdrop.hidden = true;
+            }, [{ opacity: 1 }, { opacity: 0 }], 130);
             if (refocus && Palette.opener && Palette.opener.focus) {
                 try {
                     Palette.opener.focus();

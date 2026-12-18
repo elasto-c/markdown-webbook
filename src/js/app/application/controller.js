@@ -812,6 +812,9 @@
             Lightbox.close();
             if (Find.isOpen) Find.close();
             App.closePopovers();
+            /* Any exit still animating from a previous close is
+               superseded: its tail must never hide a fresh open. */
+            App.popExitToken = (App.popExitToken || 0) + 1;
             pop.hidden = false;
             trigger.classList.add("active");
             trigger.setAttribute("aria-expanded", "true");
@@ -909,11 +912,28 @@
             var active = App.activePopover;
             if (!active) return;
             App.activePopover = null;
-            active.pop.hidden = true;
+            /* The dismissal's state settles immediately (trigger,
+               focus, view reset); the popover itself plays a short
+               exit and hides on completion — synchronously wherever
+               animations cannot run (UI.hideAnimated, 1.9.5). A newer
+               open supersedes the tail and keeps the popover visible. */
+            var token = (App.popExitToken = (App.popExitToken || 0) + 1);
             App.resetMoreMenuView();
             active.trigger.classList.remove("active");
             active.trigger.setAttribute("aria-expanded", "false");
             if (refocus && !active.trigger.disabled) active.trigger.focus();
+            UI.hideAnimated(
+                active.pop,
+                function () {
+                    if (token !== App.popExitToken) return;
+                    active.pop.hidden = true;
+                },
+                [
+                    { opacity: 1, transform: "translateY(-1px) scale(1)" },
+                    { opacity: 0, transform: "translateY(-5px) scale(0.98)" },
+                ],
+                120,
+            );
         },
 
         toggleMore: function () {

@@ -5,6 +5,61 @@
     /* =============================== UI (R5, R7) =========================== */
 
     var UI = {
+
+        /* --- Polished dismissal (1.9.5) ---------------------------------
+           Play a short exit animation on the element, then hide it. The
+           hide itself runs synchronously whenever an animation cannot
+           play — the Web Animations API missing (the jsdom verification
+           harness), reduced motion requested, or the element already
+           detached — so every state machine observes one settled
+           outcome. While the exit plays, a hard timer guarantees the
+           hide lands even if the animation never finishes (background
+           tabs pause them); callers pass an idempotent hide. */
+        hideAnimated: function (el, hide, keyframes, duration) {
+            var ms = duration || 120;
+            var settle = function () {
+                try {
+                    hide();
+                } catch (e) {}
+            };
+            if (!el || !el.isConnected) {
+                settle();
+                return null;
+            }
+            var root = document.documentElement;
+            if (root.getAttribute("data-reduced-motion") === "true" ||
+                typeof el.animate !== "function") {
+                settle();
+                return null;
+            }
+            var anim = null;
+            try {
+                anim = el.animate(
+                    keyframes || [{ opacity: 1 }, { opacity: 0 }],
+                    { duration: ms, easing: "ease-out" },
+                );
+            } catch (e) {
+                anim = null;
+            }
+            if (!anim) {
+                settle();
+                return null;
+            }
+            var done = false;
+            var finish = function () {
+                if (done) return;
+                done = true;
+                try {
+                    anim.cancel();
+                } catch (e) {}
+                settle();
+            };
+            anim.onfinish = finish;
+            /* The timer is the floor, the animation the ceiling. */
+            window.setTimeout(finish, ms + 80);
+            return { finish: finish };
+        },
+
         _toastTimer: null,
         _toastPriority: 0,
         _toastDuration: null,
