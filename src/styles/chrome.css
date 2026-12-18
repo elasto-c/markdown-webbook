@@ -395,29 +395,48 @@
                down while expanded and rotates to the right (collapsed)
                with the app's standard control timing. */
             .toc-toggle {
-                flex: 0 0 var(--toc-icon-slot);
-                width: var(--toc-icon-slot);
-                height: var(--toc-icon-slot);
+                /* The button's 24px hit box is centred over the shared
+                   18px icon slot. Negative side margins keep its flex
+                   contribution at exactly --toc-icon-slot, so parent and
+                   leaf labels remain on the same text grid. The visible
+                   plate is drawn separately at 18px below. */
+                flex: 0 0 24px;
+                width: 24px;
+                height: 24px;
+                margin-inline: -3px;
+                position: relative;
                 display: inline-flex;
                 align-items: center;
                 justify-content: center;
                 padding: 0;
                 border: 0;
                 border-radius: 5px;
-                background: var(--btn-plate);
+                background: transparent;
                 color: var(--icon-color);
                 cursor: pointer;
-                transition: background-color 0.15s ease, color 0.15s ease;
+                transition: color 0.15s ease;
+            }
+            .toc-toggle::before {
+                content: "";
+                position: absolute;
+                inset: 3px;
+                border-radius: 5px;
+                background: var(--btn-plate);
+                transition: background-color 0.15s ease;
             }
             .toc-toggle:hover {
-                background: var(--btn-hover);
                 color: var(--icon-hover);
+            }
+            .toc-toggle:hover::before {
+                background: var(--btn-hover);
             }
             .toc-toggle:focus-visible {
                 outline: 2px solid var(--accent-color);
                 outline-offset: 1px;
             }
             .toc-chevron {
+                position: relative;
+                z-index: 1;
                 width: 12px;
                 height: 12px;
                 fill: none;

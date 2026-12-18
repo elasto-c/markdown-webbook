@@ -3,32 +3,25 @@
                capabilities (hover, pointer precision, reduced motion) are
                resolved once by the boot script and mirrored onto <html>
                as data attributes; these attribute selectors carry the
-               same adaptivity. Touch: 44px targets everywhere, no sticky
-               hover (§10) — except the toolbar's icon buttons and the
-               back-to-top control, which hold their deliberate 38px on
-               every pointer class (1.9.5). This is the single canonical
-               copy of the coarse-pointer size rule. */
+               same adaptivity. Touch controls use 44px targets where the
+               component layout permits; the toolbar and back-to-top remain
+               38px, while the TOC's 31px rows and 24px disclosure hit area
+               retain the reader's compact outline geometry. This is the
+               single canonical copy of the coarse-pointer size rule. */
             html[data-pointer="coarse"] .btn:not(.toolbar-icon-btn) {
                 width: var(--control-size);
                 height: var(--control-size);
             }
-            /* Touch targets grow taller, and the outline's icon slot
-               widens from 18px to the 24px WCAG target floor (chevrons,
-               dots and indents all follow the shared slot token); the
-               whole row link carries the wider target. */
-            html[data-hover="none"] .toc-sidebar {
-                --toc-icon-slot: 24px;
-            }
-            html[data-hover="none"] .toc-row {
-                min-height: 44px;
-            }
+            /* The TOC keeps one visual geometry on every form factor.
+               Its row links are already comfortably larger than the 24px
+               minimum target, and parent disclosure buttons use a 24px hit
+               box around an 18px visible plate (implemented in chrome.css).
+               Do not grow the shared icon slot or row height for coarse
+               pointers: doing so changes every indent and the vertical
+               rhythm of the outline on phones and tablets. */
             html[data-hover="none"] .btn:hover {
                 background-color: transparent;
                 color: var(--icon-color);
-            }
-            html[data-hover="none"] .toc-link {
-                padding: var(--space-2) var(--space-2);
-                min-height: 44px;
             }
             html[data-hover="none"] .code-btn {
                 min-height: 44px;
