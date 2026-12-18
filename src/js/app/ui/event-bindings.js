@@ -236,9 +236,11 @@
                     Exporter.copyText(base + "#" + id, "Link copied");
                     return;
                 }
-                var img = e.target.closest("img");
-                if (img && !img.closest("a") && App.state === "reading") {
-                    Lightbox.openFor(img);
+                /* Any media element opens the viewer (1.9.5): images,
+                   GIFs and videos, never inside links — the link wins. */
+                var media = e.target.closest("img, video");
+                if (media && !media.closest("a") && App.state === "reading") {
+                    Lightbox.openFor(media);
                 }
             });
 
@@ -355,7 +357,7 @@
                 if (e.key === "Escape") {
                     if (Lightbox.open) {
                         e.preventDefault();
-                        Lightbox.close();
+                        Lightbox.onEscape();
                         return;
                     }
                     if (Palette.open) {
@@ -444,6 +446,11 @@
                 if (e.ctrlKey || e.metaKey || e.altKey) return;
 
                 if (e.key === "Tab") {
+                    /* While a video plays or sits fullscreen, the browser's
+                       native player owns every key, Tab included (Gallery
+                       Mode's ownership rule). */
+                    if (Lightbox.open && Lightbox.nativeVideoOwnsInteraction())
+                        return;
                     var container = Lightbox.open
                         ? Lightbox.el
                         : Palette.open
@@ -489,6 +496,16 @@
                         e.preventDefault();
                         first.focus();
                     }
+                    return;
+                }
+
+                /* Viewer keys (1.9.5, Gallery Mode 1:1): while the media
+                   viewer is open it owns the keyboard — its own map
+                   handles navigation, zoom, download, the information
+                   panel and the chrome, and a playing/fullscreen video's
+                   native player takes every key untouched. */
+                if (Lightbox.open) {
+                    Lightbox.onKey(e);
                     return;
                 }
 

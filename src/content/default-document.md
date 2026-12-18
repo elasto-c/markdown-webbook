@@ -127,17 +127,26 @@ int main() { return 0; }
 git log --oneline | head -5
 ```
 
-### Images
+### Images, GIFs and videos
 
-Click any image to view it at full size in a calm overlay. Once open, zoom
-right in: the mouse wheel and a trackpad pinch (two fingers + <kbd>Ctrl</kbd>)
-scale the image smoothly around your cursor, a two-finger pinch pans on a
-touchscreen, and dragging moves it when zoomed — scaling stays between 1×
-and 5×, the image can never be panned off-screen, and dropping back to 1×
-glides home to the center. Press <kbd>Esc</kbd>, click the close button, or
-click the backdrop around the image to return exactly where you were (clicks
-on the image itself never dismiss it). Linked badge images are left alone so
-their links keep working.
+Click any image or video (never one inside a link) to open the media
+viewer. Every image, GIF and video in the document is one collection in
+reading order: <kbd>←</kbd>/<kbd>→</kbd>, the side pills or a
+horizontal swipe step through it, and the padded counter shows where you
+are. The glass-pill chrome — close, counter, **Find on page** (it
+scrolls the document back to the original with a golden highlight), the
+information panel, 1:1 native size and download — hides on a single tap
+or <kbd>H</kbd>. A double-tap zooms at the tapped point, a pinch or a
+trackpad wheel zooms between 1× and 4×, a zoomed image pans by mouse
+drag or with the arrow keys, and a vertical swipe dismisses. Videos play
+in their native player, which owns every gesture while active;
+<kbd>Home</kbd>/<kbd>End</kbd> jump to the ends of the collection,
+<kbd>+</kbd>/<kbd>−</kbd>/<kbd>0</kbd> zoom, <kbd>D</kbd> downloads, and
+<kbd>Esc</kbd> closes the information panel before the viewer. The
+information panel lists type, format, dimensions, duration, alt text,
+title, host and filename. Image syntax with a video destination (an
+`.mp4` or `.webm` file, or a video data URI) renders as a native video
+player. Linked badge images are left alone so their links keep working.
 
 ## Navigating long documents
 

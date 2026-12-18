@@ -402,18 +402,48 @@
             </button>
         </div>
 
-        <div id="lightbox" class="lightbox" role="dialog" aria-modal="true" aria-label="Image preview" hidden>
-            <button id="lightbox-close" class="lightbox-btn" aria-label="Close image preview" title="Close (Esc)">
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                    <line x1="18" y1="6" x2="6" y2="18"></line>
-                    <line x1="6" y1="6" x2="18" y2="18"></line>
-                </svg>
+        <!-- The media viewer (1.9.5) — Markdown Webbook's port of Gallery
+             Mode 1.3.8's Lightroom, UI and interactions 1:1: a stage with
+             the image or native-controls video, a glass-pill chrome layer
+             (back, padded counter, locate / info / 1:1 / download tools),
+             side navigation pills, an information panel and a polite
+             status region. A tap on the media toggles the chrome; H does
+             the same from the keyboard. -->
+        <section id="lightbox" class="viewer" role="dialog" aria-modal="true" aria-label="Media viewer" aria-hidden="true" tabindex="-1" hidden>
+            <div class="viewer-stage" id="lightbox-stage" role="region" aria-label="Media stage" tabindex="0">
+                <img class="viewer-image" id="lightbox-image" alt="" draggable="false">
+                <video class="viewer-video" id="lightbox-video" controls playsinline preload="metadata" tabindex="0" hidden></video>
+            </div>
+            <div class="visually-hidden" id="lightbox-status" role="status" aria-live="polite" aria-atomic="true"></div>
+            <div class="viewer-top" id="lightbox-top">
+                <button class="glass-pill viewer-back" id="lightbox-back" type="button" aria-label="Close viewer" aria-keyshortcuts="Escape" title="Close viewer (Esc)">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+                </button>
+                <div class="viewer-counter" id="lightbox-counter" aria-hidden="true">01 / 01</div>
+                <div class="viewer-tools" id="lightbox-tools">
+                    <button class="glass-pill" id="lightbox-locate" type="button" aria-label="Find on page" title="Find on page" disabled>
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="6.4"/><path d="M12 2.5v6.2M21.5 12h-6.2M12 21.5v-6.2M2.5 12h6.2"/></svg>
+                    </button>
+                    <button class="glass-pill" id="lightbox-info-toggle" type="button" aria-label="Show media information" aria-controls="lightbox-info-panel" aria-expanded="false" title="Media information">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.2"/><path d="M12 11v5"/><path d="M12 7.6v.2"/></svg>
+                    </button>
+                    <button class="glass-pill viewer-native-size" id="lightbox-native-size" type="button" aria-label="View at native size" aria-pressed="false" title="View at native size (1:1)" hidden>1:1</button>
+                    <button class="glass-pill viewer-download" id="lightbox-download" type="button" aria-label="Download image" aria-keyshortcuts="d" title="Download image (D)">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5v11"/><path d="m7.5 10.5 4.5 4.5 4.5-4.5"/><path d="M4.5 19.5h15"/></svg>
+                    </button>
+                </div>
+            </div>
+            <aside class="viewer-info-panel" id="lightbox-info-panel" role="region" aria-label="Media information" hidden>
+                <div class="viewer-info-head"><strong>Media information</strong><button class="viewer-info-close" id="lightbox-info-close" type="button" aria-label="Close media information">&times;</button></div>
+                <div id="lightbox-info-content"></div>
+            </aside>
+            <button class="glass-pill viewer-nav viewer-prev" id="lightbox-prev" type="button" aria-label="Previous media" aria-keyshortcuts="ArrowLeft PageUp" title="Previous media (Left arrow)" hidden>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
             </button>
-            <figure class="lightbox-figure">
-                <img id="lightbox-img" alt="" />
-                <figcaption id="lightbox-cap" hidden></figcaption>
-            </figure>
-        </div>
+            <button class="glass-pill viewer-nav viewer-next" id="lightbox-next" type="button" aria-label="Next media" aria-keyshortcuts="ArrowRight PageDown" title="Next media (Right arrow)" hidden>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+            </button>
+        </section>
 
         <div id="meta-backdrop" class="help-backdrop app-modal-backdrop" hidden>
             <section id="meta-panel" class="app-modal" role="dialog" aria-modal="true" aria-labelledby="meta-heading" aria-describedby="meta-description" tabindex="-1">

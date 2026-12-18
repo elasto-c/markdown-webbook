@@ -148,15 +148,25 @@
             state: function () {
                 return Lightbox.state();
             },
-            /* Harness hooks (1.8.7): the zoom primitive and a synchronous
-               frame flush, so jsdom checks can drive the gesture maths
-               deterministically without an animation frame. */
-            zoomAt: function (px, py, factor) {
-                Lightbox.zoomAt(px, py, factor);
-                return Lightbox.state();
+            /* Harness hooks (1.9.5, Gallery Mode engine): drive the zoom
+               model synchronously — zoomAtPoint applies its transform
+               immediately, so no frame flush is needed in jsdom. */
+            zoomTo: function (scale, clientX, clientY) {
+                Lightbox.zoomAtPoint(
+                    scale,
+                    clientX == null ? null : clientX,
+                    clientY == null ? null : clientY,
+                    false,
+                );
             },
-            flush: function () {
-                Lightbox.flush();
+            navigate: function (direction) {
+                Lightbox.navigate(direction);
+            },
+            jumpTo: function (index) {
+                Lightbox.jumpTo(index);
+            },
+            setControls: function (visible) {
+                Lightbox.setControls(!!visible);
             },
         },
         strict: null, /* per-document strict toggle removed (1.5.0) */

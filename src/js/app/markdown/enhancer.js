@@ -49,6 +49,34 @@
                 },
             );
 
+            /* Video media (1.9.5): an image construct whose destination is
+               a direct video resource (mp4, webm, mov, m4v, ogv, ogg or a
+               data:video uri) renders as a native <video controls
+               playsinline> element instead of a broken image icon, so the
+               media viewer can open it like Gallery Mode opens a
+               discovered video. The src is the sanitiser-approved value
+               the <img> already carries; nothing new is introduced. */
+            Array.prototype.forEach.call(
+                Array.prototype.slice.call(root.querySelectorAll("img")),
+                function (img) {
+                    var src = img.getAttribute("src") || "";
+                    var isDataVideo = /^data:video\//i.test(src);
+                    var hasVideoExtension =
+                        /\.(?:mp4|m4v|webm|ogv|ogg|mov)(?:[?#]|$)/i.test(src);
+                    if (!isDataVideo && !hasVideoExtension) return;
+                    var video = document.createElement("video");
+                    video.setAttribute("src", src);
+                    video.setAttribute("controls", "");
+                    video.setAttribute("playsinline", "");
+                    video.setAttribute("preload", "metadata");
+                    var alt = (img.getAttribute("alt") || "").trim();
+                    if (alt) video.setAttribute("aria-label", alt);
+                    var title = (img.getAttribute("title") || "").trim();
+                    if (title) video.setAttribute("title", title);
+                    if (img.parentNode) img.parentNode.replaceChild(video, img);
+                },
+            );
+
             Enhancer.promoteFigures(root);
 
             /* GFM task lists become live checkboxes (M0 0.3): the disabled

@@ -87,7 +87,7 @@
             html[data-printing="true"] .read-progress,
             html[data-printing="true"] .skip-link,
             html[data-printing="true"] .menu,
-            html[data-printing="true"] .lightbox,
+            html[data-printing="true"] #lightbox,
             html[data-printing="true"] .h-anchor,
             /* The sticky-header mirror is a screen-only visual layer:
                paper always shows the table's own header row in place. */
