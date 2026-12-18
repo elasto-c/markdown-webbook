@@ -34,7 +34,7 @@ The **Strip media on import** preference (off by default) removes supported embe
 
 ## Distribution and verification
 
-The canonical build is [`dist/markdown_webbook.html`](dist/markdown_webbook.html). It contains the HTML shell, styles, application code, vendored Markdown/sanitisation libraries and embedded welcome document. The build is reproducible and the CI workflow checks the committed distribution against its sources. Tagged releases attach a byte-identical, versioned standalone file and SHA-256 sidecar.
+The canonical build is [`dist/markdown_webbook.html`](dist/markdown_webbook.html). It contains the HTML shell, styles, application code, vendored Markdown/sanitisation libraries and embedded welcome document. The build is reproducible and the CI workflow checks the committed distribution against its sources. Pushing a version tag runs the release workflow, which verifies the source and packages a byte-identical, versioned standalone file with its SHA-256 sidecar — and then opens the release as a **draft**: every automated release stays a draft until a maintainer reviews it and publishes it by hand. The workflow itself never publishes a release.
 
 Optional Playwright compatibility checks are retained for Chromium, Firefox and WebKit and can be run manually. They report direct `file://` and local HTTP results separately; an in-memory diagnostic is not counted as either. Playwright WebKit is an engine-level signal, not a claim that branded Safari has been tested. These browser checks are not mandatory CI or release gates.
 
