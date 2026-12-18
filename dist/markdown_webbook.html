@@ -784,6 +784,11 @@ player. Linked badge images are left alone so their links keep working.
 
 - The **table of contents** (outline button, top left) is a nested outline
   that tracks your position as you scroll — or press <kbd>T</kbd> to toggle it.
+  Each branch folds on its own, a header control folds them all at once, and
+  long labels ellipsize on one line — the outline renders identically on a
+  phone, a tablet and a desktop. On a large screen you can also drag the
+  drawer's right edge to widen it, or nudge it with the arrow keys once
+  focused.
 - A thin **progress bar** tagged to the toolbar's bottom edge shows how far
   through the book you are, and a **back-to-top** button appears once you
   have scrolled deep.
@@ -3889,18 +3894,20 @@ TOC_WIDTH_MIN: 240,
 TOC_WIDTH_STEP: 16,
 TOC_WIDTH_STEP_LARGE: 64,
 tocWidth: 300,
+tocPref: 300,
 tocMaxWidth: function () {
 return Math.max(
 Nav.TOC_WIDTH_MIN,
 Math.round((window.innerWidth || 1024) / 2),
 );
 },
-applyTocWidth: function (width) {
+applyTocWidth: function (width, fromUser) {
 var clamped = Math.min(
 Nav.tocMaxWidth(),
 Math.max(Nav.TOC_WIDTH_MIN, Math.round(Number(width) || 0)),
 );
 Nav.tocWidth = clamped;
+if (fromUser !== false) Nav.tocPref = clamped;
 try {
 document.documentElement.style.setProperty(
 "--toc-width",
@@ -3961,7 +3968,11 @@ Nav.persistTocWidth();
 handle.addEventListener("pointerup", finish);
 handle.addEventListener("pointercancel", finish);
 window.addEventListener("resize", function () {
-if (Nav.tocWidth > Nav.tocMaxWidth()) Nav.applyTocWidth(Nav.tocWidth);
+var target = Math.max(
+Nav.TOC_WIDTH_MIN,
+Math.min(Nav.tocMaxWidth(), Nav.tocPref),
+);
+if (target !== Nav.tocWidth) Nav.applyTocWidth(target, false);
 });
 handle.addEventListener("keydown", function (e) {
 var width = null;
@@ -4178,7 +4189,6 @@ this.addBranchControls(rootUl);
 host.appendChild(rootUl);
 Nav.syncCollapseAllControl();
 Nav.syncActiveIndicators();
-Nav.syncTocOverflow();
 },
 bind: function () {
 this.restoreTocWidth();
@@ -4207,7 +4217,6 @@ return item.classList.contains("is-collapsed");
 Nav.setAllCollapsed(!allCollapsed);
 });
 }
-this.bindTocOverflow();
 window.addEventListener(
 "scroll",
 function () {
@@ -4263,41 +4272,6 @@ setActive: function (id) {
 if (!id) return;
 this.activeId = id;
 this.syncActiveIndicators();
-},
-bindTocOverflow: function () {
-var body = $("toc-content");
-if (!body) return;
-body.addEventListener("scroll", function () {
-Nav.syncTocOverflow();
-}, { passive: true });
-window.addEventListener("resize", function () {
-Nav.syncTocOverflow();
-}, { passive: true });
-try {
-var media = safeMatchMedia(MOBILE_QUERY);
-if (media && typeof media.addEventListener === "function") {
-media.addEventListener("change", function () {
-Nav.syncTocOverflow();
-});
-}
-} catch (e) {}
-if (typeof ResizeObserver === "function") {
-var observer = new ResizeObserver(function () {
-Nav.syncTocOverflow();
-});
-observer.observe(body);
-var tree = body.querySelector(".toc-list");
-if (tree) observer.observe(tree);
-}
-},
-syncTocOverflow: function () {
-var body = $("toc-content");
-if (!body) return;
-var hasOverflow = isMobileWidth() &&
-body.scrollWidth > body.clientWidth + 1;
-var atEnd = body.scrollLeft + body.clientWidth >= body.scrollWidth - 2;
-body.classList.toggle("has-horizontal-overflow", hasOverflow);
-body.classList.toggle("at-horizontal-end", !hasOverflow || atEnd);
 },
 onScroll: function () {
 if (Nav._tick) return;
