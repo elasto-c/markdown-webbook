@@ -861,6 +861,14 @@
             }
             App.menuView = view;
             if (App.dom.moreMenu) {
+                /* Submenu navigation (1.9.5): the journey into File,
+                   View or Edit travels forward; the back control returns.
+                   The router records the direction so the entering panel
+                   slides in from the side it came from. */
+                App.dom.moreMenu.setAttribute(
+                    "data-nav",
+                    view === "home" ? "back" : "forward",
+                );
                 var titleIds = {
                     home: "more-home-title",
                     file: "file-menu-title",

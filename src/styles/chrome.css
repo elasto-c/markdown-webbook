@@ -656,8 +656,31 @@
                     opacity: 0;
                     transform: translateY(-5px) scale(0.98);
                 }
+            }
+            /* Submenu navigation (1.9.5): File/View/Edit and back are a
+               horizontal journey — the incoming panel enters from the
+               direction of travel and settles; the outgoing panel is
+               replaced in place, so the popover itself never resizes or
+               jumps. data-nav is set by the view router at each switch. */
+            .menu[data-nav="forward"] .menu-panel:not([hidden]) {
+                animation: panel-slide-right 0.18s cubic-bezier(0.2, 0.9, 0.25, 1);
+            }
+            .menu[data-nav="back"] .menu-panel:not([hidden]) {
+                animation: panel-slide-left 0.18s cubic-bezier(0.2, 0.9, 0.25, 1);
+            }
+            @keyframes panel-slide-right {
+                from {
+                    opacity: 0;
+                    transform: translateX(18px);
                 }
             }
+            @keyframes panel-slide-left {
+                from {
+                    opacity: 0;
+                    transform: translateX(-18px);
+                }
+            }
+
             .menu-panel {
                 flex: 1 1 auto;
                 width: 100%;
