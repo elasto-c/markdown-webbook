@@ -65,14 +65,14 @@ check("README current version agrees with source",
     readme.includes(`**Current version: ${pkg.version}**`));
 check("retained regression suites validate and label the current release",
     verifySource.includes("v1.9.3 regression (retained v1.8.8 source preprocessing)") &&
-    verifyUi.includes('W.version !== "1.9.4"') &&
+    verifyUi.includes('W.version !== "1.9.5"') &&
     verifyUi.includes("v1.9.3 regression (retained v1.8.9 UI corpus)"));
 check("committed standalone carries the current runtime version",
     distribution.includes(`APP_VERSION = "${pkg.version}"`));
 const requiredVerifyStages = [
     "verify_v188_source.js", "verify_refactor.js", "verify_v189_ui.js",
     "verify_v191_navigation.js", "verify_v192_metadata.js", "verify_v193_toolbar.js",
-    "verify_v194_quality.js", "verify_docs.js",
+    "verify_v194_quality.js", "verify_v195_viewer.js", "verify_docs.js",
 ];
 const stagePositions = requiredVerifyStages.map((stage) => verifyRunner.indexOf(stage));
 const stagesPresentAndOrdered = stagePositions.every((position, index) =>

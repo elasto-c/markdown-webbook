@@ -20,6 +20,7 @@ const STAGES = [
   ["v1.9.2 document metadata", "verify_v192_metadata.js"],
   ["v1.9.3 toolbar and reading controls", "verify_v193_toolbar.js"],
   ["v1.9.4 reliability, output and finishing", "verify_v194_quality.js"],
+  ["v1.9.5 viewer, motion and finishing", "verify_v195_viewer.js"],
   ["documentation and product claims", "verify_docs.js"],
 ];
 
