@@ -653,8 +653,9 @@ welcome book is embedded in this HTML file and doubles as the manual.
 
 There are a few ways to load a book:
 
-1. Press the **document** button in the toolbar and pick a `.md`,
-   `.markdown`, `.mdown`, `.mdx` or `.txt` file.
+1. Choose **More → File → Open Markdown file…** (or press
+   <kbd>Ctrl</kbd>+<kbd>O</kbd>) and pick a `.md`, `.markdown`, `.mdown`,
+   `.mdx` or `.txt` file.
 2. Drag a supported Markdown/text file anywhere onto this page.
 3. Choose **Open from url…** in the document menu to fetch an HTTP(S)
    Markdown address. `.md`, `.markdown` and `.mdx` suffixes are accepted;
@@ -717,7 +718,7 @@ links all render the way your readers expect.
 
 - [x] Render task lists correctly
 - [ ] Try opening your own `.md` file
-- [ ] Adjust the reading settings with the **Aa** button
+- [ ] Adjust the reading settings in **More → View**
 - [ ] Search the page with <kbd>/</kbd>
 - [ ] Export or print it once you are done
 
@@ -807,13 +808,17 @@ player. Linked badge images are left alone so their links keep working.
 
 ## Reading comfortably
 
-Press the **Aa** button in the toolbar for the reading settings:
+Press **More → View** for the reading settings:
 
 - **Theme** — Light, Dark, or Auto (follows your system setting).
+- **Auto-hide Toolbar** — off by default; when on, the toolbar slides away
+  while you read down and returns on the way up.
 - **Size** — three text sizes.
 - **Line height** — three spacing options: S, M and L.
 - **Width** — the reading column defaults to a comfortable 68 characters.
+- **Text align** — Left, Centre or Justify, applied to prose only.
 - **Typeface** — sans-serif or a classic serif for book-like reading.
+- **Raw HTML** — Sanitise (the default) or Strip raw HTML from the source.
 - **Header accent** — an optional pastel tint for every heading: none, blue,
   orange, yellow or green.
 
@@ -884,8 +889,8 @@ button and menu are hidden entirely.
 
 Everything you paste or open is treated as **untrusted input**: rendered
 HTML is sanitised, dangerous URL schemes are stripped, and external links
-open safely. Rather see pure Markdown output? The reading settings (the
-**Aa** button) have a **Raw HTML** switch. The whole application — parser,
+open safely. Rather see pure Markdown output? **More → View → Raw HTML**
+switches between Sanitise and Strip. The whole application — parser,
 reader, and this sample book — lives in this single file, so you can email
 it, archive it, or open it from removable storage without installing an app.
 
