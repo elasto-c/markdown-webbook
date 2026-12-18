@@ -18,6 +18,7 @@ markdown-webbook/
 ├── package.json
 ├── package-lock.json
 ├── .github/workflows/ci.yml
+├── .github/workflows/release.yml
 ├── dist/
 │   └── markdown_webbook.html
 ├── docs/
