@@ -437,7 +437,11 @@ function setSetting(key, value) {
             );
         return scoped &&
             /@media \(max-width: 1024px\)\s*\{[^@]*\.toc-sidebar\s*\{[^}]*width:\s*100%/s.test(chrome) &&
-            /@media \(max-width: 1024px\)\s*\{[^@]*\.toc-body\s*\{[^}]*overflow-x:\s*auto/s.test(chrome) &&
+            /* 1.9.5: the outline renders identically on every form
+               factor — no mobile body override: long labels ellipsize on
+               phones and tablets exactly as in the desktop drawer. */
+            !/@media[\s\S]*\.toc-body\s*\{[^}]*overflow-x:\s*auto/.test(chrome) &&
+            /\.toc-link\s*\{[^}]*text-overflow:\s*ellipsis/.test(chrome) &&
             /@media \(max-width: 1024px\)\s*\{[^@]*\.toc-resize\s*\{[^}]*display:\s*none/s.test(chrome) &&
             /\.toc-body\s*\{[^}]*overflow-x:\s*hidden/s.test(chrome) &&
             artifact.includes('html[data-pointer="coarse"]') &&

@@ -711,6 +711,33 @@ with sync_playwright() as playwright:
            favicon_removed["href"] == "data:image/svg+xml" and favicon_removed["gone"],
            str(favicon_saved) + " " + str(favicon_removed))
 
+    # (e) One contents inset at every width: the sheet header and the
+    #     outline body agree on both a phone and a desktop drawer.
+    insets = {}
+    for width, height, key in [(1280, 900, "desktop"), (390, 780, "phone")]:
+        page.set_viewport_size({"width": width, "height": height})
+        page.wait_for_timeout(120)
+        page.evaluate("window.MDWebbook.openMarkdown('# Inset\\n\\n## Sub\\n\\nbody')")
+        page.wait_for_timeout(100)
+        page.evaluate("document.getElementById('btn-toc').click()")
+        page.wait_for_timeout(120)
+        insets[key] = page.evaluate("""(() => ({
+          h: getComputedStyle(document.querySelector('.toc-header')).paddingLeft,
+          b: getComputedStyle(document.getElementById('toc-content')).paddingLeft,
+        }))()""")
+        page.keyboard.press("Escape")
+        page.wait_for_timeout(140)
+    page.set_viewport_size({"width": 1280, "height": 900})
+    record("contents sheet header and body share one inset at every width",
+           insets["desktop"]["h"] == insets["desktop"]["b"] == insets["phone"]["h"] ==
+           insets["phone"]["b"] and insets["desktop"]["h"] == "12px",
+           str(insets))
+    favicon_file.unlink(missing_ok=True)
+    # The drag section below measures the grip of an OPEN drawer; leave
+    # it open, exactly as the sections before this one did.
+    page.click("#btn-toc")
+    page.wait_for_timeout(260)
+
     # Drag the rail: the drawer follows the pointer, the width clamps to
     # 240px–half the viewport, and the result persists.
     grip_box = page.locator("#toc-resize").bounding_box()
@@ -743,8 +770,10 @@ with sync_playwright() as playwright:
     record("half-viewport ceiling persists in the mdwb: store", stored_max == "640", f"stored={stored_max}")
     page.keyboard.press("Escape")
 
-    # Tablet width: the sheet spans the viewport, pans sideways without a
-    # visible scrollbar, and the grip is gone.
+    # Tablet width: the sheet spans the viewport and the grip is gone,
+    # but the outline body renders exactly like the desktop drawer (1.9.5):
+    # no sideways panning — long labels ellipsize and the column stays
+    # aligned under the header on every form factor.
     page.set_viewport_size({"width": 900, "height": 780})
     page.wait_for_timeout(120)
     page.click("#btn-toc")
@@ -753,16 +782,18 @@ with sync_playwright() as playwright:
       const sidebar = document.getElementById('toc-sidebar');
       const body = document.getElementById('toc-content');
       const cs = getComputedStyle(body);
+      const row = document.querySelector('.toc-row');
       return {
         fullSpan: Math.abs(sidebar.getBoundingClientRect().width - innerWidth) < 1,
-        pans: cs.overflowX === 'auto',
-        noScrollbar: cs.scrollbarWidth === 'none',
-        bodyScrolls: body.scrollWidth >= body.clientWidth,
+        likeDesktop: cs.overflowX === 'hidden' &&
+          cs.scrollbarWidth !== 'none' &&
+          body.scrollWidth <= body.clientWidth + 1 &&
+          Math.abs(row.getBoundingClientRect().right - (body.getBoundingClientRect().right - 12)) < 1,
         gripHidden: getComputedStyle(document.getElementById('toc-resize')).display === 'none',
       };
     })()""")
-    record("tablet drawer spans the viewport; the outline body pans without a scrollbar",
-           toc_tablet["fullSpan"] and toc_tablet["pans"] and toc_tablet["noScrollbar"] and toc_tablet["gripHidden"])
+    record("tablet drawer spans the viewport; the outline renders like the desktop drawer",
+           toc_tablet["fullSpan"] and toc_tablet["likeDesktop"] and toc_tablet["gripHidden"])
     page.keyboard.press("Escape")
     page.set_viewport_size({"width": 1280, "height": 900})
     page.wait_for_timeout(120)
