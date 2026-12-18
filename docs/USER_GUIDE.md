@@ -31,6 +31,7 @@ Markdown Webbook uses `marked` with GitHub Flavoured Markdown enabled, followed 
 | Search | Toolbar Search button, <kbd>/</kbd> or <kbd>Ctrl</kbd>+<kbd>F</kbd> — next/previous match navigation; a `+` after 2,000 means additional results exist beyond the display limit |
 | Favicon | **More → Edit → Edit HTML metadata → Favicon** — add, replace or remove the document's icon (PNG, JPEG, WebP or ICO up to 64 KiB, embedded locally); the reader's tab icon follows the document, and standalone/publishable HTML exports carry it |
 | Share | **More → Share** — offered only while the document has a reasonably valid Canonical URL (**Edit HTML metadata**): opens the operating system's share sheet with the document's title and that URL; where no share sheet is available (or it fails), the link is copied to the clipboard instead. The action travels with standalone and publishable HTML exports |
+| Menus and dialogs | Popups, dialogs and the command palette reveal and dismiss with short eased animations (none under reduced motion); moving between **More** and its File/View/Edit panels slides the incoming panel from the direction of travel |
 | Command palette | **More → Command** or <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>K</kbd> — jump to headings and run actions |
 | Shortcut map | **More → Shortcuts** or <kbd>?</kbd> — keyboard reference |
 | Reader settings | **More → View** — theme, auto-hide toolbar, then text size, line height, reading width, text alignment, typeface, Raw HTML policy and header accent, grouped behind one separation line |
