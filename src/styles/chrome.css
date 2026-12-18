@@ -114,21 +114,15 @@
                 background: var(--btn-plate);
             }
             .toolbar .toolbar-icon-btn {
-                width: 40px;
-                height: 40px;
+                /* 38px (1.9.5): a deliberate, tighter toolbar control that
+                   applies on every pointer class. */
+                width: 38px;
+                height: 38px;
                 border-radius: 14px;
             }
             .toolbar .toolbar-icon-btn:focus-visible {
                 outline: 2px solid var(--accent-color);
                 outline-offset: 2px;
-            }
-            /* Touch affordances are capability state, not a media query
-               (1.9.3): the boot script resolves hover/pointer capability
-               once and mirrors it as root attributes; coarse pointers get
-               the full 44px control size everywhere. */
-            html[data-pointer="coarse"] .btn {
-                width: var(--control-size);
-                height: var(--control-size);
             }
             /* Auto-hide slides the toolbar out instead of collapsing its
                box (1.9.3). The toolbar is in the document flow, so a height
@@ -208,8 +202,9 @@
                 position: fixed;
                 right: calc(var(--space-4) + env(safe-area-inset-right));
                 bottom: calc(var(--space-4) + env(safe-area-inset-bottom));
-                width: var(--control-size);
-                height: var(--control-size);
+                /* Matches the toolbar's icon buttons (38px, 1.9.5). */
+                width: 38px;
+                height: 38px;
                 /* Rounded square to match the toolbar's control language */
                 border-radius: 12px;
                 border: 1px solid var(--border-color);

@@ -4,8 +4,11 @@
                resolved once by the boot script and mirrored onto <html>
                as data attributes; these attribute selectors carry the
                same adaptivity. Touch: 44px targets everywhere, no sticky
-               hover (§10). */
-            html[data-pointer="coarse"] .btn {
+               hover (§10) — except the toolbar's icon buttons and the
+               back-to-top control, which hold their deliberate 38px on
+               every pointer class (1.9.5). This is the single canonical
+               copy of the coarse-pointer size rule. */
+            html[data-pointer="coarse"] .btn:not(.toolbar-icon-btn) {
                 width: var(--control-size);
                 height: var(--control-size);
             }
