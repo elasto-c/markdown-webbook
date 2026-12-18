@@ -20,7 +20,7 @@ To use a downloaded file, open `markdown-webbook-v1.9.5.html` in a modern browse
 
 **Importing:** Local Markdown/text files, drag and drop, user-initiated HTTP(S) Markdown URL import, and clipboard text import. Imports have a 10 MiB source limit; URL requests also have a 30-second timeout and cancellation.
 
-**Publishing and export:** Markdown download and copy, rendered-text copy, standalone HTML export, publishable HTML export with authoring controls removed, publication metadata, and print/save as PDF with a generated hierarchical contents section when the document has headings. In published readers, More, Search, View, Command and Shortcuts remain available; the document publication preference controls only the File submenu.
+**Publishing and export:** Markdown download and copy, rendered-text copy, standalone HTML export, publishable HTML export with authoring controls removed, publication metadata (including a document favicon), and print/save as PDF that follows the reading settings and prints the document itself, with no generated contents page. In published readers, More, Search, View, Command and Shortcuts remain available; the document publication preference controls only the File submenu.
 
 ## Toolbar and reading controls
 
