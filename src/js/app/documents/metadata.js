@@ -20,10 +20,15 @@
         draft: null,
         hasSessionOnlySave: false,
         imageSelectionToken: 0,
-        FIELDS: ["title", "author", "description", "date", "modified", "canonical", "image"],
+        FIELDS: ["title", "author", "description", "date", "modified", "canonical", "image", "favicon"],
         MAX_IMAGE_BYTES: 256 * 1024,
         MAX_IMAGE_PIXELS: 16777216,
         MAX_IMAGE_DATA_URL_CHARS: Math.ceil((256 * 1024) / 3) * 4 + 64,
+        /* Favicons ride along on every page load of an export, so the
+           ceiling is deliberately tighter (1.9.5). */
+        MAX_FAVICON_BYTES: 64 * 1024,
+        MAX_FAVICON_DATA_URL_CHARS: Math.ceil((64 * 1024) / 3) * 4 + 64,
+        faviconSelectionToken: 0,
 
         init: function () {
             Meta.backdrop = $("meta-backdrop");
@@ -39,6 +44,8 @@
                 canonical: $("meta-read-canonical"),
                 image: $("meta-read-image"),
                 imageEmpty: $("meta-read-image-empty"),
+                favicon: $("meta-read-favicon"),
+                faviconEmpty: $("meta-read-favicon-empty"),
             };
             Meta.editButton = $("meta-edit");
             Meta.modal = Modal.create({
@@ -59,6 +66,11 @@
                 imageEmpty: $("mf-image-empty"),
                 imageSelect: $("meta-image-select"),
                 imageRemove: $("meta-image-remove"),
+                faviconFile: $("mf-favicon-file"),
+                faviconPreview: $("mf-favicon-preview"),
+                faviconEmpty: $("mf-favicon-empty"),
+                faviconSelect: $("meta-favicon-select"),
+                faviconRemove: $("meta-favicon-remove"),
             };
 
             Meta.editButton.addEventListener("click", function () {
@@ -84,6 +96,20 @@
                 var file = Meta.inputs.imageFile.files && Meta.inputs.imageFile.files[0];
                 Meta.inputs.imageFile.value = "";
                 if (file) Meta.selectImage(file);
+            });
+            Meta.inputs.faviconSelect.addEventListener("click", function () {
+                Meta.inputs.faviconFile.click();
+            });
+            Meta.inputs.faviconRemove.addEventListener("click", function () {
+                if (!Meta.draft) return;
+                Meta.faviconSelectionToken++;
+                Meta.draft.favicon = "";
+                Meta.updateFaviconEditing();
+            });
+            Meta.inputs.faviconFile.addEventListener("change", function () {
+                var file = Meta.inputs.faviconFile.files && Meta.inputs.faviconFile.files[0];
+                Meta.inputs.faviconFile.value = "";
+                if (file) Meta.selectFavicon(file);
             });
             [Meta.inputs.date, Meta.inputs.modified].forEach(function (input) {
                 ["input", "change"].forEach(function (eventName) {
@@ -136,6 +162,9 @@
                     : String(sourceMeta.canonical || ""),
                 image: Meta.has(pm, "image")
                     ? String(pm.image == null ? "" : pm.image)
+                    : "",
+                favicon: Meta.has(pm, "favicon")
+                    ? String(pm.favicon == null ? "" : pm.favicon)
                     : "",
             };
         },
@@ -196,6 +225,15 @@
             var raw = String(value || "");
             return raw.length <= Meta.MAX_IMAGE_DATA_URL_CHARS &&
                 /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(raw);
+        },
+
+        /* Favicons accept the classic .ico container too: sniffing
+           recognises its little-endian ICONDIR header, and the shape
+           check admits image/x-icon alongside the image formats. */
+        isSafeFaviconDataUrl: function (value) {
+            var raw = String(value || "");
+            return raw.length <= Meta.MAX_FAVICON_DATA_URL_CHARS &&
+                /^data:image\/(?:jpeg|png|webp|x-icon);base64,[A-Za-z0-9+/]+={0,2}$/.test(raw);
         },
 
         showEmpty: function (node) {
@@ -261,6 +299,16 @@
                 Meta.readValues.image.hidden = true;
                 Meta.readValues.imageEmpty.hidden = false;
             }
+
+            Meta.readValues.favicon.removeAttribute("src");
+            if (Meta.isSafeFaviconDataUrl(values.favicon)) {
+                Meta.readValues.favicon.src = values.favicon;
+                Meta.readValues.favicon.hidden = false;
+                Meta.readValues.faviconEmpty.hidden = true;
+            } else {
+                Meta.readValues.favicon.hidden = true;
+                Meta.readValues.faviconEmpty.hidden = false;
+            }
         },
 
         fillInputs: function (values) {
@@ -290,8 +338,10 @@
                 modified: values.modified,
                 canonical: values.canonical,
                 image: Meta.isSafeImageDataUrl(values.image) ? values.image : "",
+                favicon: Meta.isSafeFaviconDataUrl(values.favicon) ? values.favicon : "",
             };
             Meta.updateImageEditing();
+            Meta.updateFaviconEditing();
         },
 
         updateImageEditing: function () {
@@ -309,6 +359,23 @@
             }
             Meta.inputs.imageSelect.textContent = image ? "Replace" : "Select image";
             Meta.inputs.imageRemove.hidden = !image;
+        },
+
+        updateFaviconEditing: function () {
+            var favicon = Meta.draft && Meta.isSafeFaviconDataUrl(Meta.draft.favicon)
+                ? Meta.draft.favicon
+                : "";
+            if (favicon) {
+                Meta.inputs.faviconPreview.src = favicon;
+                Meta.inputs.faviconPreview.hidden = false;
+                Meta.inputs.faviconEmpty.hidden = true;
+            } else {
+                Meta.inputs.faviconPreview.removeAttribute("src");
+                Meta.inputs.faviconPreview.hidden = true;
+                Meta.inputs.faviconEmpty.hidden = false;
+            }
+            Meta.inputs.faviconSelect.textContent = favicon ? "Replace" : "Select favicon";
+            Meta.inputs.faviconRemove.hidden = !favicon;
         },
 
         setMode: function (mode) {
@@ -356,6 +423,7 @@
                 var restored = DocPref.set(Meta.docId, "meta", Meta.originalMeta || {});
                 App.applyTitle(Meta.effectiveMeta().title);
                 App.syncShareItem();
+                App.applyFavicon();
                 if (!restored) App.notifyPersistenceFailure();
             }
             Meta.hasSessionOnlySave = false;
@@ -376,6 +444,7 @@
                 modified: String(Meta.inputs.modified.dataset.legacyValue || Meta.inputs.modified.value || "").trim(),
                 canonical: String(Meta.inputs.canonical.value || "").trim(),
                 image: Meta.draft && Meta.draft.image ? Meta.draft.image : "",
+                favicon: Meta.draft && Meta.draft.favicon ? Meta.draft.favicon : "",
             };
             return values;
         },
@@ -410,6 +479,12 @@
                     input: Meta.inputs.imageSelect,
                 };
             }
+            if (values.favicon && !Meta.isSafeFaviconDataUrl(values.favicon)) {
+                return {
+                    message: "Select a valid PNG, JPEG, WebP or ICO favicon (64 KiB or smaller).",
+                    input: Meta.inputs.faviconSelect,
+                };
+            }
             return null;
         },
 
@@ -435,6 +510,7 @@
             var saved = DocPref.set(Meta.docId, "meta", out);
             App.applyTitle(Meta.effectiveMeta().title);
             App.syncShareItem();
+            App.applyFavicon();
             if (!saved) {
                 Meta.hasSessionOnlySave = true;
                 Meta.renderReadView(Meta.effectiveMeta());
@@ -552,9 +628,73 @@
             }
         },
 
+        sniffFavicon: function (bytes) {
+            var mime = Meta.sniffImage(bytes);
+            if (mime) return mime;
+            /* ICONDIR: reserved 0x0000, type 0x0001 (icon), count >= 1. */
+            if (bytes && bytes.length >= 6 &&
+                bytes[0] === 0x00 && bytes[1] === 0x00 &&
+                bytes[2] === 0x01 && bytes[3] === 0x00 &&
+                (bytes[4] | (bytes[5] << 8)) >= 1)
+                return "image/x-icon";
+            return "";
+        },
+
+        selectFavicon: function (file) {
+            if (!file || !Meta.open || Meta.mode !== "edit") return;
+            if (file.size > Meta.MAX_FAVICON_BYTES) {
+                UI.toast("Favicons must be 64 KiB or smaller", true);
+                return;
+            }
+            if (!file.size) {
+                UI.toast("The selected favicon is empty", true);
+                return;
+            }
+            if (typeof FileReader === "undefined") {
+                UI.toast("Favicon selection is not available in this browser", true);
+                return;
+            }
+            var token = ++Meta.faviconSelectionToken;
+            var owner = Meta.docId;
+            var reader = new FileReader();
+            reader.onerror = function () {
+                if (token === Meta.faviconSelectionToken)
+                    UI.toast("Could not read the selected favicon", true);
+            };
+            reader.onload = function () {
+                if (token !== Meta.faviconSelectionToken || !Meta.open || Meta.mode !== "edit" ||
+                    !App.current || App.current.id !== owner) return;
+                try {
+                    var bytes = new Uint8Array(reader.result);
+                    if (!bytes.length || bytes.length > Meta.MAX_FAVICON_BYTES || bytes.length !== file.size)
+                        throw new Error("The selected favicon size could not be verified.");
+                    var mime = Meta.sniffFavicon(bytes);
+                    if (!mime) throw new Error("Use a PNG, JPEG, WebP or ICO favicon.");
+                    var dataUrl = "data:" + mime + ";base64," + Meta.bytesToBase64(bytes);
+                    if (!Meta.isSafeFaviconDataUrl(dataUrl))
+                        throw new Error("The encoded favicon is too large.");
+                    /* No decode probe: an .ico carries no naturalWidth the
+                       Image element can report in every engine, so the byte
+                       sniff plus the data-URL shape is the favicon's
+                       readability contract. */
+                    Meta.draft.favicon = dataUrl;
+                    Meta.updateFaviconEditing();
+                    UI.toast("Favicon selected");
+                } catch (error) {
+                    UI.toast(error && error.message || "The selected favicon could not be used", true);
+                }
+            };
+            try {
+                reader.readAsArrayBuffer(file);
+            } catch (error) {
+                UI.toast("Could not read the selected favicon", true);
+            }
+        },
+
         close: function () {
             if (!Meta.open) return;
             Meta.imageSelectionToken++;
+            Meta.faviconSelectionToken++;
             Meta.open = false;
             Meta.modal.hide(true);
             Meta.mode = "read";

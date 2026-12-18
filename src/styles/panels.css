@@ -608,6 +608,20 @@
             .meta-read-image img[hidden] {
                 display: none;
             }
+            /* Favicon (1.9.5): a small square beside the row label,
+               rendered at the size a tab actually shows it. */
+            .meta-read-favicon img {
+                display: block;
+                width: 24px;
+                height: 24px;
+                object-fit: contain;
+                border: 1px solid var(--border-soft);
+                border-radius: 4px;
+                background: var(--bg-color);
+            }
+            .meta-read-favicon img[hidden] {
+                display: none;
+            }
             .meta-edit-card {
                 padding: 0;
             }
@@ -665,6 +679,17 @@
             }
             .meta-image-preview-wrap img[hidden] {
                 display: none;
+            }
+            .meta-favicon-preview-wrap {
+                width: 24px;
+                height: 24px;
+                flex: 0 0 24px;
+                border-radius: 4px;
+                padding: 0;
+            }
+            .meta-favicon-preview-wrap img {
+                object-fit: contain;
+                border-radius: 0;
             }
             .meta-image-actions {
                 display: flex;

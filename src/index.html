@@ -495,6 +495,13 @@
                                         <span id="meta-read-image-empty" class="meta-empty">Not set</span>
                                     </dd>
                                 </div>
+                                <div class="meta-field">
+                                    <dt>Favicon</dt>
+                                    <dd class="meta-read-favicon">
+                                        <img id="meta-read-favicon" alt="Document favicon" hidden />
+                                        <span id="meta-read-favicon-empty" class="meta-empty">Not set</span>
+                                    </dd>
+                                </div>
                             </dl>
                         </div>
                     </div>
@@ -541,6 +548,20 @@
                                         <button type="button" class="mbtn" id="meta-image-select">Select image</button>
                                         <button type="button" class="mbtn" id="meta-image-remove" hidden>Remove</button>
                                         <input id="mf-image-file" name="image" type="file" accept="image/jpeg,image/png,image/webp" hidden />
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="form-field meta-edit-field meta-image-field">
+                                <label class="form-label meta-edit-label" id="mf-favicon-label" for="mf-favicon-file">Favicon <span>PNG, JPEG, WebP or ICO · up to 64 KiB</span></label>
+                                <div class="meta-image-editor" role="group" aria-labelledby="mf-favicon-label">
+                                    <div class="meta-image-preview-wrap meta-favicon-preview-wrap">
+                                        <img id="mf-favicon-preview" alt="Selected favicon" hidden />
+                                        <span id="mf-favicon-empty" class="meta-empty">No favicon selected</span>
+                                    </div>
+                                    <div class="meta-image-actions">
+                                        <button type="button" class="mbtn" id="meta-favicon-select">Select favicon</button>
+                                        <button type="button" class="mbtn" id="meta-favicon-remove" hidden>Remove</button>
+                                        <input id="mf-favicon-file" name="favicon" type="file" accept="image/png,image/jpeg,image/webp,image/x-icon" hidden />
                                     </div>
                                 </div>
                             </div>

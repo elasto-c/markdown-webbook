@@ -484,6 +484,30 @@
             if (item) item.hidden = !App.shareUrl();
         },
 
+        /* Document favicon (1.9.5): one managed <link rel="icon"> in the
+           live head swaps to the document's data URL and back to the app's
+           own book icon when the document has none. The swap survives
+           nothing — the boot snapshot keeps the default, and each export
+           path re-applies the document's favicon explicitly. */
+        applyFavicon: function () {
+            var link = document.querySelector('link[rel="icon"]');
+            if (!link) return;
+            if (!App.defaultFavicon)
+                App.defaultFavicon = link.getAttribute("href") || "";
+            var favicon = "";
+            try {
+                favicon = String(Meta.effectiveMeta().favicon || "");
+            } catch (e) {
+                favicon = "";
+            }
+            var safe = favicon && Meta.isSafeFaviconDataUrl(favicon)
+                ? favicon
+                : "";
+            var next = safe || App.defaultFavicon;
+            if (link.getAttribute("href") !== next)
+                link.setAttribute("href", next);
+        },
+
         shareDocument: function () {
             var url = App.shareUrl();
             if (!url) {
@@ -528,6 +552,7 @@
                the moment it loads — restored docs included (1.8.2). */
             App.applyTitle(Meta.effectiveMeta().title);
             App.syncShareItem();
+            App.applyFavicon();
             App.dom.footerTitle.hidden = false;
             App.dom.footerSep.hidden = false;
             if (doc.meta.lang)

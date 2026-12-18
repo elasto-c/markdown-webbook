@@ -95,6 +95,25 @@
                          $-patterns found in the user's document. */
                       return embed + "</body>";
                   });
+            /* The document's own favicon travels with the export (1.9.5):
+               the boot snapshot's icon link swaps its href for the
+               document's data URL. The link markup is our own shell, so
+               the attribute order (rel, then href) is stable through the
+               minifier; the function form keeps $-patterns literal. */
+            var favicon = "";
+            try {
+                favicon = String(Meta.effectiveMeta(doc).favicon || "");
+            } catch (e) {
+                favicon = "";
+            }
+            if (favicon && Meta.isSafeFaviconDataUrl(favicon)) {
+                html = html.replace(
+                    /(<link\b[^>]*\brel="icon"[^>]*\bhref=")[^"]*(")/i,
+                    function (all, before, after) {
+                        return before + favicon + after;
+                    },
+                );
+            }
             return html;
         },
 

@@ -58,6 +58,14 @@
             "Paste from clipboard",
         ],
 
+        /* The document's own favicon (1.9.5): the replica's icon link
+           swaps its href. Without a document favicon the replica keeps the
+           shell's own icon, exactly as before. */
+        setFavicon: function (root, href) {
+            var link = root.querySelector('link[rel="icon"]');
+            if (link && href) link.setAttribute("href", href);
+        },
+
         /* Update or remove one named metadata value. Empty document values
            remove inherited shell metadata instead of leaving product copy in
            the published article. The names passed here are fixed literals. */
@@ -232,6 +240,9 @@
             var modified = Meta.isValidDate(metadata.modified) ? metadata.modified : "";
             var canonical = Meta.validCanonical(metadata.canonical) ? metadata.canonical : "";
             var image = Meta.isSafeImageDataUrl(metadata.image) ? metadata.image : "";
+            var faviconHref = Meta.isSafeFaviconDataUrl(metadata.favicon)
+                ? metadata.favicon
+                : "";
             var withMenu = Publication.includeMenu(doc.id);
 
             var root = new DOMParser().parseFromString(
@@ -267,6 +278,7 @@
             Publication.setPropertyMeta(root, "og:type", "article");
             Publication.setPropertyMeta(root, "og:url", canonical);
             Publication.setPropertyMeta(root, "og:image", image);
+            Publication.setFavicon(root, faviconHref);
             Publication.setPropertyMeta(root, "article:published_time", published);
             Publication.setPropertyMeta(root, "article:modified_time", modified);
             Publication.setMeta(root, "twitter:card", image ? "summary_large_image" : "summary");
