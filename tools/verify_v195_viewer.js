@@ -595,7 +595,7 @@ check("V16", "the contents drawer renders identically on every form factor; cont
         "the device branch no longer spans the full width");
     assert(/\.toc-resize\s*\{[^}]*display:\s*none/.test(mobileBranch),
         "the device branch no longer hides the grip");
-    assert(!/\.toc-body|\.toc-list|\.toc-item|\.toc-row|\.toc-link|mask-image/.test(mobileBranch),
+    assert(!/\.toc-header|\.toc-heading|\.toc-collapse-all|\.toc-body|\.toc-list|\.toc-item|\.toc-row|\.toc-link|mask-image/.test(mobileBranch),
         "the device branch overrides the outline's rendering");
     assert(/\.toc-body\s*\{[^}]*overflow-x:\s*hidden/.test(chromeCss) &&
         !/@media[\s\S]*?\.toc-body\s*\{[^}]*overflow-x:\s*auto/.test(chromeCss),
@@ -614,7 +614,37 @@ check("V16", "the contents drawer renders identically on every form factor; cont
         "the coarse-pointer 44px rule no longer excludes the 38px controls");
     assert(!/data-pointer="coarse"\]\s*\.btn\s*\{/.test(chromeCss + statesCss + panelsCss),
         "the coarse-pointer size rule is duplicated outside its canonical block");
-    return ok("device branch = full width + hidden grip only; controls 38px");
+    /* Capability attributes must not alter TOC layout. The previous
+       24px slot and 44px row/link touch overrides changed both horizontal
+       indentation and vertical rhythm after boot on real touch devices,
+       despite the max-width media branch looking identical in source.
+       The drawer's one geometry is now owned by chrome.css. */
+    const allStyles = [
+        "src/styles/tokens.css",
+        "src/styles/base.css",
+        "src/styles/chrome.css",
+        "src/styles/content.css",
+        "src/styles/panels.css",
+        "src/styles/states.css",
+        "src/styles/responsive-print.css",
+    ].map(read).join("\n");
+    const touchOutline = allStyles.match(/html\[data-(?:hover|pointer)="[a-z]+"\][^{]*\.toc-[a-z-]+\s*\{[^}]*\}/g) || [];
+    assert(touchOutline.length === 0,
+        "capability styles override TOC geometry:\n" + touchOutline.join("\n"));
+    assert(/--toc-icon-slot:\s*18px/.test(chromeCss) &&
+        /--toc-indent:\s*calc\(var\(--toc-icon-slot\) \+ var\(--toc-label-gap\) - var\(--toc-marker-inset\)\)/.test(chromeCss),
+        "the shared 18px outline slot / derived indent changed");
+    assert(/\.toc-row\s*\{[^}]*min-height:\s*31px/.test(chromeCss),
+        "the shared 31px row geometry changed");
+    assert(!/html\[data-(?:hover|pointer)=[^}]*\.toc-/.test(allStyles),
+        "a capability stylesheet contains a TOC override");
+    /* Disclosure remains a usable 24px target without enlarging the
+       visible plate or changing its 18px flex contribution. */
+    assert(/\.toc-toggle\s*\{[^}]*flex:\s*0 0 24px[^}]*width:\s*24px[^}]*height:\s*24px[^}]*margin-inline:\s*-3px/s.test(chromeCss),
+        "the disclosure button no longer has its centred 24px hit area");
+    assert(/\.toc-toggle::before\s*\{[^}]*inset:\s*3px/s.test(chromeCss),
+        "the disclosure plate no longer preserves its 18px visible size");
+    return ok("shared TOC geometry across pointer classes; 24px disclosure hit area; controls 38px");
 });
 
 /* ================================================================ */
