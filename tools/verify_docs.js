@@ -183,6 +183,13 @@ check("release workflow always stages a draft release — publishing stays human
     /draft.*human|human.*draft|maintainer reviews/i.test(readme) &&
     /opens? a \*\*draft release\*\*/i.test(development) &&
     !/--prerelease/.test(releaseWorkflow));
+check("sample book documents current controls, not retired ones",
+    !sample.includes("**Aa**") &&
+    sample.includes("More → View") &&
+    sample.includes("More → File → Open Markdown file…") &&
+    /media\s+viewer/.test(sample) &&
+    sample.includes("zooms between 1× and 4×") &&
+    !/5×/.test(sample));
 check("historical changelog remains intact and current v1.9.3 entry exists",
     changelog.includes("| 1.9.3 |") && changelog.includes("| 1.9.2 |") && changelog.includes("| 1.9.1 |") &&
     changelog.includes("| 1.9.0 |") && changelog.includes("1.8.8") && changelog.includes("AST-driven") &&
