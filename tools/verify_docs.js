@@ -171,11 +171,18 @@ check("Playwright compatibility tooling is retained as an optional manual diagno
     !browserWorkflow.includes("workflow_call:") &&
     !releaseWorkflow.includes("browser-compatibility.yml") &&
     /optional/i.test(development) && /not a mandatory CI or release gate/i.test(development));
-check("release workflow validates and publishes only versioned checksummed assets",
+check("release workflow validates, packages and stages only versioned checksummed assets",
     releaseWorkflow.includes("contents: write") && releaseWorkflow.includes('--repo "${GITHUB_REPOSITORY}"') &&
     releaseWorkflow.includes("--verify-tag") && releaseWorkflow.includes("package_release.js") &&
     releasePackager.includes("markdown-webbook-v${version}.html") &&
     releasePackager.includes("sha256") && releasePackager.includes('tag !== "v" + version'));
+check("release workflow always stages a draft release — publishing stays human",
+    /gh release create[\s\S]*?--draft/.test(releaseWorkflow) &&
+    /do not remove --draft/i.test(releaseWorkflow) &&
+    readme.includes("**draft**") &&
+    /draft.*human|human.*draft|maintainer reviews/i.test(readme) &&
+    /opens? a \*\*draft release\*\*/i.test(development) &&
+    !/--prerelease/.test(releaseWorkflow));
 check("historical changelog remains intact and current v1.9.3 entry exists",
     changelog.includes("| 1.9.3 |") && changelog.includes("| 1.9.2 |") && changelog.includes("| 1.9.1 |") &&
     changelog.includes("| 1.9.0 |") && changelog.includes("1.8.8") && changelog.includes("AST-driven") &&
