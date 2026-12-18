@@ -1,6 +1,6 @@
 {
   "name": "markdown-webbook",
-  "version": "1.9.4",
+  "version": "1.9.5",
   "private": true,
   "description": "A portable, self-contained Markdown reading and publishing environment \u2014 one HTML file, zero runtime dependencies.",
   "license": "MIT",

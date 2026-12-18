@@ -62,7 +62,7 @@ jobs:
           if-no-files-found: error
 
   publish-release:
-    name: Publish verified GitHub Release
+    name: Open a draft release for human review
     needs: validate-and-package
     runs-on: ubuntu-latest
     permissions:
@@ -74,12 +74,20 @@ jobs:
           name: markdown-webbook-release-assets
           path: release-assets
 
-      - name: Publish assets to the existing pushed tag
+      # Release policy: every automated release is a DRAFT. The workflow
+      # verifies, packages and stages the release, but publishing it is a
+      # deliberate human decision — a maintainer reviews the draft (assets,
+      # checksum, generated notes) and publishes it from the GitHub
+      # Releases page. Nothing in this workflow can publish a release by
+      # itself; do not remove --draft.
+      - name: Open a draft GitHub release on the pushed tag
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release create "${GITHUB_REF_NAME}" release-assets/* \
             --repo "${GITHUB_REPOSITORY}" \
             --verify-tag \
+            --draft \
             --title "Markdown Webbook ${GITHUB_REF_NAME}" \
             --generate-notes
+          echo "::notice::Draft release ${GITHUB_REF_NAME} staged with verified assets. A maintainer must review and publish it from the GitHub Releases page — this workflow never publishes a release."
