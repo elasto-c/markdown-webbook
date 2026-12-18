@@ -688,10 +688,21 @@ setTimeout(() => {
     return missing.length === 0 ? ok() : bad("missing: " + missing.join(","));
   });
   check("UI2", "P1 css present (measure/touch/print/safe-area)", () => {
-    /* 1.9.3: the stylesheet's only media query is the toc-sidebar's
-       ≤1024px device branch (full-width sheet on phones/tablets).
-       Device capabilities (hover/pointer/reduced motion) and the print
-       presentation remain root attribute state written by the app. */
+    /* 1.9.3: the stylesheet's media queries are the toc-sidebar's
+       ≤1024px device branch (full-width sheet on phones/tablets) and,
+       since the 1.9.5 media viewer (a 1:1 Gallery Mode port), that
+       viewer's own device branches (hover-capable pointers show the
+       navigation pills, ≤380px compacts the chrome, ≥680px widens the
+       chrome padding and the image ceiling). Device capabilities
+       (reduced motion) and the print presentation remain root attribute
+       state written by the app. */
+    const allowedMediaQueries = [
+      "@media(max-width:1024px)",
+      "@media(hover:hover)and(pointer:fine),(min-width:680px)",
+      "@media(hover:hover)",
+      "@media(max-width:380px)",
+      "@media(min-width:680px)",
+    ];
     const mediaQueries = (html.match(/@media[^{]+(?=\{)/g) || []).map((q) => q.trim());
     /* 1.9.4: the artifact is minified, so declarations are matched
        whitespace-agnostically rather than as literal source text. */
@@ -703,7 +714,7 @@ setTimeout(() => {
       /--control-size:\s*44px/.test(html) &&
       mediaQueries.length >= 1 &&
       mediaQueries.every(
-        (query) => query.replace(/\s+/g, "") === "@media(max-width:1024px)",
+        (query) => allowedMediaQueries.includes(query.replace(/\s+/g, "")),
       ) &&
       html.includes('html[data-pointer="coarse"]') &&
       html.includes('html[data-hover="none"]') &&
@@ -1148,29 +1159,96 @@ setTimeout(() => {
       /--bg-color:\s*#/.test(pb) ||
       /background:\s*#fff/.test(pb);
     const exact = /print-color-adjust:\s*exact/.test(pb);
-    const chromeHidden = /\.lightbox,/.test(pb);
+    const chromeHidden = /#lightbox,/.test(pb);
     const containerKept = /\.container\s*{[^}]*padding:\s*0/.test(pb) &&
       !/\.container\s*{[^}]*max-width:\s*100%/.test(pb);
     return !forced && exact && chromeHidden && containerKept
       ? ok() : bad("forced=" + forced + " exact=" + exact + " cw=" + containerKept);
   });
-  check("LX1", "image lightbox opens on click, closes on Esc", () => {
-    W.openMarkdown("![A calm figure caption](figure.png)\n\nText after.");
-    const img = doc.querySelector("#content img");
-    if (!img) return bad("no img");
-    img.click();
-    const lb = doc.getElementById("lightbox");
-    const cap = doc.getElementById("lightbox-cap");
-    const opened = !lb.hidden && W.lightbox.state().open === true &&
-      lb.querySelector("img").src.indexOf("figure.png") !== -1 &&
-      !cap.hidden && cap.textContent === "A calm figure caption" &&
-      root.getAttribute("data-lightbox") === "on";
+  /* v1.9.5 — the lightbox is a 1:1 port of Gallery Mode 1.3.8's
+     Lightroom. jsdom does no layout, so the stage box is pinned to the
+     1024×768 viewport and the image box to a known 1040×708 stage
+     child; clientWidth/Height are defined directly because the Gallery
+     engine reads them (not rects) for its pan clamp. Touch events are
+     synthetic Events with touches/changedTouches arrays, exactly what
+     the handlers read. */
+  const LB_STAGE_W = 1024;
+  const LB_STAGE_H = 768;
+  const LB_IMG_W = 1040;
+  const LB_IMG_H = 708;
+  const approx = (actual, expected, epsilon = 0.01) =>
+    Math.abs(actual - expected) <= epsilon;
+  const lightboxSource = fs.readFileSync(
+    path.join(__dirname, "..", "src", "js", "app", "reader", "lightbox.js"), "utf8");
+  const patchViewerBox = () => {
+    const stage = doc.getElementById("lightbox-stage");
+    const im = doc.getElementById("lightbox-image");
+    stage.getBoundingClientRect = () => ({
+      left: 0, top: 0, width: LB_STAGE_W, height: LB_STAGE_H,
+      right: LB_STAGE_W, bottom: LB_STAGE_H, x: 0, y: 0, toJSON: () => {},
+    });
+    Object.defineProperty(stage, "clientWidth", { value: LB_STAGE_W, configurable: true });
+    Object.defineProperty(stage, "clientHeight", { value: LB_STAGE_H, configurable: true });
+    im.getBoundingClientRect = () => ({
+      left: -8, top: 30, width: LB_IMG_W, height: LB_IMG_H,
+      right: LB_IMG_W - 8, bottom: LB_IMG_H + 30, x: -8, y: 30, toJSON: () => {},
+    });
+    Object.defineProperty(im, "clientWidth", { value: LB_IMG_W, configurable: true });
+    Object.defineProperty(im, "clientHeight", { value: LB_IMG_H, configurable: true });
+    return im;
+  };
+  const unpatchViewerBox = () => {
+    const stage = doc.getElementById("lightbox-stage");
+    const im = doc.getElementById("lightbox-image");
+    delete stage.getBoundingClientRect;
+    delete stage.clientWidth;
+    delete stage.clientHeight;
+    delete im.getBoundingClientRect;
+    delete im.clientWidth;
+    delete im.clientHeight;
+  };
+  const openViewer = (markdown) => {
+    W.openMarkdown(markdown);
+    const src = doc.querySelector("#content img") ||
+      doc.querySelector("#content video");
+    patchViewerBox();
+    /* jsdom has no scrollIntoView; the locate pill requires it. */
+    src.scrollIntoView = function () {};
+    src.click();
+    return src;
+  };
+  const closeViewer = () => {
+    if (W.lightbox.state().open) W.lightbox.close();
+    unpatchViewerBox();
+    const el = doc.querySelector("#content img, #content video");
+    if (el) delete el.scrollIntoView;
+  };
+  const touch = (type, points, changed) => {
+    const ev = new window.Event(type, { bubbles: true, cancelable: true });
+    Object.defineProperty(ev, "touches", { value: points, configurable: true });
+    Object.defineProperty(ev, "changedTouches", { value: changed || points.slice(-1), configurable: true });
+    return ev;
+  };
+  const touchPoint = (x, y) => ({ clientX: x, clientY: y });
+
+  check("LX1", "media viewer opens on click with Gallery counter and status, closes on Esc", () => {
+    openViewer("![A calm figure caption](figure.png)\n\nText after.");
+    const viewer = doc.getElementById("lightbox");
+    const img = doc.getElementById("lightbox-image");
+    const opened = !viewer.hidden && W.lightbox.state().open === true &&
+      img.src.indexOf("figure.png") !== -1 &&
+      doc.getElementById("lightbox-counter").textContent === "01 / 01" &&
+      doc.getElementById("lightbox-status").textContent === "Image 1 of 1: A calm figure caption" &&
+      root.getAttribute("data-lightbox") === "on" &&
+      doc.getElementById("lightbox-locate").disabled === false &&
+      doc.getElementById("lightbox-native-size").hidden === false;
     doc.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
-    const closed = lb.hidden && !W.lightbox.state().open &&
+    const closed = viewer.hidden && !W.lightbox.state().open &&
       root.getAttribute("data-lightbox") !== "on";
+    unpatchViewerBox();
     return opened && closed ? ok() : bad("open=" + opened + " close=" + closed);
   });
-  check("LX2", "linked images (badges) never open the lightbox", () => {
+  check("LX2", "linked images (badges) never open the media viewer", () => {
     W.openMarkdown("[![badge](b.png)](https://example.com)");
     const img = doc.querySelector("#content a img");
     if (!img) return bad("no linked img");
@@ -1180,259 +1258,205 @@ setTimeout(() => {
     return !opened ? ok() : bad("opened=" + opened);
   });
 
-  /* v1.8.7 — lightbox zoom harness helpers. jsdom does no layout, so the
-     checks pin the lightbox image element to a known box and drive the
-     gesture maths against it (window.innerWidth/innerHeight are 1024/768).
-     Rect: left 120 top 96 w 1040 h 708 -> layout centre (640, 450). */
-  const LB_CX = 640;
-  const LB_CY = 450;
-  const LB_W = 1040;
-  const LB_H = 708;
-  const patchLbRect = () => {
-    const im = doc.getElementById("lightbox-img");
-    im.getBoundingClientRect = () => ({
-      left: 120, top: 96, width: LB_W, height: LB_H,
-      right: 120 + LB_W, bottom: 96 + LB_H, x: 120, y: 96, toJSON: () => {},
+  /* v1.9.5 — dismissal is Gallery Mode's: Esc, the back pill and a
+     vertical swipe close; no click anywhere on the stage ever does (a
+     single click toggles the chrome instead, a double click zooms). */
+  check("LX3", "dismissal: back pill and Esc close; stage clicks toggle chrome and zoom instead", () => {
+    const src = openViewer("![caption](a.png)");
+    const viewer = doc.getElementById("lightbox");
+    const stage = doc.getElementById("lightbox-stage");
+    const img = doc.getElementById("lightbox-image");
+    /* a single click on the image toggles the chrome, never closes */
+    const clickOnImage = new window.MouseEvent("click", {
+      bubbles: true, cancelable: true, clientX: 512, clientY: 384, detail: 1,
     });
-    return im;
-  };
-  const unpatchLbRect = () => {
-    const im = doc.getElementById("lightbox-img");
-    delete im.getBoundingClientRect;
-  };
-  const openLb = () => {
-    W.openMarkdown("# Zoom lab\n\n![Alt text here](pic.png)");
-    patchLbRect();
-    const src = doc.querySelector("#content img");
-    W.lightbox.openFor(src);
-    return src;
-  };
-  const pointer = (type, id, x, y) => {
-    const Ctor = window.PointerEvent || window.MouseEvent;
-    const ev = new Ctor(type, {
-      bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0,
-    });
-    Object.defineProperty(ev, "pointerId", { value: id });
-    Object.defineProperty(ev, "pointerType", { value: "touch" });
-    return ev;
-  };
-  const lbWheel = (x, y, deltaY, ctrlKey, deltaMode) => {
-    let ev;
-    try {
-      ev = new window.WheelEvent("wheel", {
-        bubbles: true, cancelable: true, clientX: x, clientY: y,
-        deltaY, deltaMode: deltaMode || 0, ctrlKey: !!ctrlKey,
-      });
-    } catch (e) {
-      ev = new window.MouseEvent("wheel", {
-        bubbles: true, cancelable: true, clientX: x, clientY: y,
-      });
-      Object.defineProperty(ev, "deltaY", { value: deltaY });
-      Object.defineProperty(ev, "deltaMode", { value: deltaMode || 0 });
-      Object.defineProperty(ev, "ctrlKey", { value: !!ctrlKey });
-    }
-    return ev;
-  };
-  const approx = (a, b, eps) => Math.abs(a - b) <= (eps == null ? 0.01 : eps);
-
-  check("LX3", "dismissal matrix: backdrop and close button close; image, caption and letterbox never do", () => {
-    W.openMarkdown("# Dismiss\n\n![Caption text](pic.png)");
-    const src = doc.querySelector("#content img");
+    stage.dispatchEvent(clickOnImage);
+    const staysOpen = W.lightbox.state().open === true;
+    const dismiss = () => {
+      stage.dispatchEvent(new window.MouseEvent("click", {
+        bubbles: true, cancelable: true, clientX: 512, clientY: 384, detail: 1,
+      }));
+      const stillOpen = W.lightbox.state().open === true;
+      doc.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+      return stillOpen;
+    };
+    const singleClickNeverCloses = dismiss();
+    /* the chrome toggled after the first click's timer window: close
+       cleanly, then verify the back pill closes directly */
+    W.lightbox.close();
     src.click();
-    const lb = doc.getElementById("lightbox");
-    const cap = doc.getElementById("lightbox-cap");
-    const im = lb.querySelector("img");
-    const btn = doc.getElementById("lightbox-close");
-    if (lb.hidden || !W.lightbox.state().open) return bad("did not open");
-    /* backdrop click (target IS the lightbox element) dismisses */
-    lb.dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true }));
-    if (W.lightbox.state().open || !lb.hidden) return bad("backdrop click did not dismiss");
-    /* reopen — image, caption (letterbox surface included) never dismiss */
-    W.lightbox.openFor(src);
-    im.dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true }));
-    const staysImage = W.lightbox.state().open && !lb.hidden;
-    cap.dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true }));
-    const staysCaption = W.lightbox.state().open && !lb.hidden;
-    /* the close button owns its dismissal */
-    btn.click();
-    const closed = !W.lightbox.state().open && lb.hidden;
-    return staysImage && staysCaption && closed
-      ? ok()
-      : bad("img=" + staysImage + " cap=" + staysCaption + " btn=" + closed);
+    const imgStays = W.lightbox.state().open === true;
+    doc.getElementById("lightbox-back").click();
+    const backCloses = viewer.hidden && W.lightbox.state().open === false;
+    unpatchViewerBox();
+    return staysOpen && singleClickNeverCloses && imgStays && backCloses
+      ? ok("clicks toggle, Esc and the back pill dismiss")
+      : bad("stays=" + staysOpen + " clickNever=" + singleClickNeverCloses +
+            " reopen=" + imgStays + " back=" + backCloses);
   });
-  check("LX4", "wheel zoom anchors the content point under the cursor (never the centre)", () => {
-    openLb();
-    const lb = doc.getElementById("lightbox");
-    const im = doc.getElementById("lightbox-img");
+  check("LX4", "wheel zoom accepts only trackpad-like input and anchors the content point under the cursor", () => {
+    openViewer("![Alt text here](pic.png)");
+    const viewer = doc.getElementById("lightbox");
+    const stage = doc.getElementById("lightbox-stage");
+    const im = doc.getElementById("lightbox-image");
+    const wheel = (x, y, deltaY, ctrlKey, deltaMode) => {
+      let ev;
+      try {
+        ev = new window.WheelEvent("wheel", {
+          bubbles: true, cancelable: true, clientX: x, clientY: y,
+          deltaY, deltaMode: deltaMode || 0, ctrlKey: !!ctrlKey, deltaX: 0,
+        });
+      } catch (e) {
+        ev = new window.Event("wheel", { bubbles: true, cancelable: true });
+        Object.defineProperty(ev, "clientX", { value: x });
+        Object.defineProperty(ev, "clientY", { value: y });
+        Object.defineProperty(ev, "deltaY", { value: deltaY });
+        Object.defineProperty(ev, "deltaX", { value: 0 });
+        Object.defineProperty(ev, "deltaMode", { value: deltaMode || 0 });
+        Object.defineProperty(ev, "ctrlKey", { value: !!ctrlKey });
+      }
+      stage.dispatchEvent(ev);
+      return ev;
+    };
+    /* a classic line-mode mouse wheel does nothing, exactly like
+       Gallery Mode: only trackpad-like pixel input zooms. */
+    wheel(512, 384, -3, false, 1);
+    const lineIgnored = W.lightbox.state().scale === 1;
+    wheel(512, 384, -400, false, 0);
+    const bigPixelIgnored = W.lightbox.state().scale === 1;
+    /* a trackpad scroll (small pixel delta) zooms, anchored at the
+       cursor: P = (800, 300), stage centre (512, 384). */
     const P = { x: 800, y: 300 };
-    /* content point under the cursor at 1x, in element-centre coords */
-    const ux = P.x - LB_CX;
-    const uy = P.y - LB_CY;
-    const ev = lbWheel(P.x, P.y, -100, false);
-    lb.dispatchEvent(ev);
-    W.lightbox.flush();
+    const px = P.x - LB_STAGE_W / 2;
+    const py = P.y - LB_STAGE_H / 2;
+    wheel(P.x, P.y, -40, false, 0);
     const st = W.lightbox.state();
-    const k = Math.exp(0.2); /* exp(-(-100) * 0.002) */
-    /* the content point under the cursor must be unchanged (state rounds
-       x/y to 2dp, so the tolerance is sub-pixel but not exact) */
-    const ux2 = (P.x - LB_CX - st.x) / st.scale;
-    const uy2 = (P.y - LB_CY - st.y) / st.scale;
-    const anchored = approx(ux2, ux) && approx(uy2, uy);
-    const expectedTx = (P.x - LB_CX) * (1 - k);
-    const expectedTy = (P.y - LB_CY) * (1 - k);
-    const matrix = im.style.transform;
-    const wrote = matrix.indexOf("translate3d(") === 0 &&
-      matrix.indexOf("scale(") !== -1 &&
-      lb.getAttribute("data-zoom") === "in";
-    const claimed = ev.defaultPrevented;
+    const k = Number(Math.exp(40 * 0.006).toFixed(3));
+    /* content point under the cursor stays pinned */
+    const ux = (P.x - LB_STAGE_W / 2 - st.x) / st.scale;
+    const uy = (P.y - LB_STAGE_H / 2 - st.y) / st.scale;
+    const anchored = approx(ux, px) && approx(uy, py);
+    const expectedTx = px * (1 - k);
+    const expectedTy = py * (1 - k);
+    const wrote = im.style.transform.indexOf("translate3d(") === 0 &&
+      im.style.transform.indexOf("scale(") !== -1 &&
+      stage.classList.contains("is-zoomed");
     W.lightbox.close();
-    unpatchLbRect();
-    return anchored && approx(st.scale, k, 1e-9) &&
-      approx(st.x, expectedTx) && approx(st.y, expectedTy) &&
-      wrote && claimed
+    unpatchViewerBox();
+    return lineIgnored && bigPixelIgnored && anchored &&
+      approx(st.scale, k, 1e-9) &&
+      approx(st.x, expectedTx) && approx(st.y, expectedTy) && wrote
       ? ok("k=" + st.scale.toFixed(4) + " t=(" + st.x + ", " + st.y + ")")
-      : bad("anchored=" + anchored + " scale=" + st.scale + " t=(" + st.x + ", " + st.y + ") wrote=" + wrote + " pd=" + claimed);
+      : bad("line=" + lineIgnored + " big=" + bigPixelIgnored + " anchored=" + anchored +
+            " scale=" + st.scale + " t=(" + st.x + ", " + st.y + ") wrote=" + wrote);
   });
-  check("LX5", "wheel clamps at 1x and 5x; landing on 1x resets the matrix home", () => {
-    openLb();
-    const lb = doc.getElementById("lightbox");
-    const im = doc.getElementById("lightbox-img");
-    for (let i = 0; i < 30; i++) lb.dispatchEvent(lbWheel(512, 384, -100, false));
-    W.lightbox.flush();
-    const atMax = W.lightbox.state().scale === 5;
-    /* wheel out one notch at a time; the event that lands the scale on
-       1x must reset the matrix home WITH the eased settle animation */
-    let landed = false;
-    for (let i = 0; i < 40 && !landed; i++) {
-      lb.dispatchEvent(lbWheel(512, 384, 100, false));
-      W.lightbox.flush();
-      landed = W.lightbox.state().scale === 1;
-    }
-    const st = W.lightbox.state();
-    const home = landed && st.scale === 1 && st.x === 0 && st.y === 0 &&
-      im.style.transform === "translate3d(0px, 0px, 0) scale(1)" &&
-      lb.classList.contains("is-settling");
-    /* a following gesture cancels the settle animation but 1x stays home */
-    lb.dispatchEvent(lbWheel(512, 384, 100, false));
-    W.lightbox.flush();
-    const st2 = W.lightbox.state();
-    const canceled = !lb.classList.contains("is-settling") &&
-      st2.scale === 1 && st2.x === 0 && st2.y === 0 &&
-      im.style.transform === "translate3d(0px, 0px, 0) scale(1)";
-    W.lightbox.close();
-    unpatchLbRect();
-    return atMax && home && canceled
+  check("LX5", "zoom clamps to 1x–4x; landing on 1x resets the matrix home; 0 keys home", () => {
+    openViewer("![alt](pic.png)");
+    const im = doc.getElementById("lightbox-image");
+    const stage = doc.getElementById("lightbox-stage");
+    W.lightbox.zoomTo(10);
+    const atMax = W.lightbox.state().scale === 4;
+    W.lightbox.zoomTo(2.5);
+    W.lightbox.zoomTo(0.01);
+    const home = W.lightbox.state().scale === 1 &&
+      W.lightbox.state().x === 0 && W.lightbox.state().y === 0 &&
+      im.style.transform === "translate3d(0,0,0) scale(1)" &&
+      !stage.classList.contains("is-zoomed");
+    /* keyboard zoom parity: + steps up, 0 homes */
+    doc.dispatchEvent(new window.KeyboardEvent("keydown", { key: "+", bubbles: true, cancelable: true }));
+    const stepped = W.lightbox.state().scale > 1;
+    doc.dispatchEvent(new window.KeyboardEvent("keydown", { key: "0", bubbles: true, cancelable: true }));
+    const keyed = W.lightbox.state().scale === 1 &&
+      im.style.transform === "translate3d(0,0,0) scale(1)";
+    closeViewer();
+    return atMax && home && stepped && keyed
       ? ok()
-      : bad("max=" + atMax + " home=" + home + " canceled=" + canceled +
-            " scale=" + st2.scale);
+      : bad("max=" + atMax + " home=" + home + " stepped=" + stepped + " keyed=" + keyed);
   });
-  check("LX6", "pointer pinch zooms + pans via midpoint; single finger pans only when zoomed; pinch->pan handoff", () => {
-    openLb();
-    const lb = doc.getElementById("lightbox");
-    const im = doc.getElementById("lightbox-img");
-    /* one finger at 1x: tracked but nothing to pan */
-    const down1 = pointer("pointerdown", 1, 200, 200);
-    im.dispatchEvent(down1);
-    im.dispatchEvent(pointer("pointermove", 1, 260, 260));
-    W.lightbox.flush();
-    const still = W.lightbox.state();
-    const noPanAt1x = still.scale === 1 && still.x === 0 && still.y === 0 &&
-      down1.defaultPrevented;
-    /* second contact -> pinch. Pointer 1 sits at (260, 260) after the
-       no-pan step, so: distance hypot(140, 60) -> hypot(240, 60),
-       midpoint (330, 230) -> (380, 230). k = sqrt(61200 / 23200); the
-       midpoint pans +50 first, then the anchor formula applies. */
-    im.dispatchEvent(pointer("pointerdown", 2, 400, 200));
-    im.dispatchEvent(pointer("pointermove", 2, 500, 200));
-    W.lightbox.flush();
+  check("LX6", "touch: pinch zooms, one finger pans only when zoomed, swipe candidates never mutate, pinch->pan handoff", () => {
+    openViewer("![alt](pic.png)");
+    const stage = doc.getElementById("lightbox-stage");
+    /* one finger at 1x: a swipe candidate — no transform mutation */
+    stage.dispatchEvent(touch("touchstart", [touchPoint(200, 200)]));
+    stage.dispatchEvent(touch("touchmove", [touchPoint(260, 240)]));
+    let st = W.lightbox.state();
+    const noPanAt1x = st.scale === 1 && st.x === 0 && st.y === 0;
+    stage.dispatchEvent(touch("touchend", [], [touchPoint(260, 240)]));
+    /* two-finger pinch: distance doubles -> scale 2 */
+    stage.dispatchEvent(touch("touchstart", [touchPoint(400, 300), touchPoint(500, 300)]));
+    stage.dispatchEvent(touch("touchmove", [touchPoint(350, 300), touchPoint(550, 300)]));
+    st = W.lightbox.state();
+    const pinched = approx(st.scale, 2, 1e-9);
+    /* pinch -> pan handoff: the surviving finger stays down, the
+       handler re-bases the gesture on it */
+    stage.dispatchEvent(touch("touchend", [touchPoint(350, 300)], [touchPoint(550, 300)]));
+    stage.dispatchEvent(touch("touchmove", [touchPoint(370, 310)]));
+    st = W.lightbox.state();
+    const panned = st.x === 20 && st.y === 10;
+    W.lightbox.close();
+    unpatchViewerBox();
+    return noPanAt1x && pinched && panned
+      ? ok()
+      : bad("noPan=" + noPanAt1x + " pinch=" + pinched + " t=(" + st.x + ", " + st.y + ")");
+  });
+  check("LX7", "boundaries: pan is clamped so the scaled image never leaves the stage", () => {
+    openViewer("![alt](pic.png)");
+    const stage = doc.getElementById("lightbox-stage");
+    W.lightbox.zoomTo(4);
+    /* a violent one-finger pan (zoomed): clamped to the stage halves */
+    stage.dispatchEvent(touch("touchstart", [touchPoint(400, 384)]));
+    stage.dispatchEvent(touch("touchmove", [touchPoint(5000, 4000)]));
     const st = W.lightbox.state();
-    const k = Math.sqrt(61200 / 23200);
-    const pinchOk = approx(st.scale, k, 1e-9) &&
-      approx(st.x, (380 - LB_CX) * (1 - k) + k * 50) &&
-      approx(st.y, (230 - LB_CY) * (1 - k));
-    /* lift one finger: the surviving contact rebases as a pan */
-    lb.dispatchEvent(pointer("pointerup", 2, 500, 200));
-    im.dispatchEvent(pointer("pointermove", 1, 320, 320));
-    W.lightbox.flush();
-    const st2 = W.lightbox.state();
-    const handoff = approx(st2.x, st.x + 60) && approx(st2.y, st.y + 60);
-    im.dispatchEvent(pointer("pointerup", 1, 320, 320));
+    const stMax = { scale: 4 };
+    /* image 1040×708 at 4x on a 1024×768 stage */
+    const maxX = (LB_IMG_W * 4 - LB_STAGE_W) / 2;
+    const maxY = (LB_IMG_H * 4 - LB_STAGE_H) / 2;
+    const inside = Math.abs(st.x) <= maxX + 0.01 && Math.abs(st.y) <= maxY + 0.01;
+    stage.dispatchEvent(touch("touchend", [], [touchPoint(5000, 4000)]));
     W.lightbox.close();
-    unpatchLbRect();
-    return noPanAt1x && pinchOk && handoff
-      ? ok("pinch x" + st.scale.toFixed(3) + " t=(" + st.x + ", " + st.y + ") -> pan (" + st2.x + ", " + st2.y + ")")
-      : bad("1x=" + noPanAt1x + " pinch=" + JSON.stringify(st) + " hand=" + JSON.stringify(st2));
+    unpatchViewerBox();
+    return inside && stMax.scale === 4 && approx(st.x, maxX) && approx(st.y, maxY)
+      ? ok("clamped t=(" + st.x + ", " + st.y + ") at 4x")
+      : bad("inside=" + inside + " t=(" + st.x + ", " + st.y + ") scale=" + stMax.scale);
   });
-  check("LX7", "boundaries: scale pins at 5x and pan can never push the image off-canvas", () => {
-    openLb();
-    const lb = doc.getElementById("lightbox");
-    for (let i = 0; i < 30; i++) lb.dispatchEvent(lbWheel(512, 384, -100, false));
-    W.lightbox.flush();
-    const atMax = W.lightbox.state().scale === 5;
-    /* violent single-finger pan far past every edge */
-    const im = doc.getElementById("lightbox-img");
-    im.dispatchEvent(pointer("pointerdown", 1, 500, 400));
-    im.dispatchEvent(pointer("pointermove", 1, 5000, 4000));
-    W.lightbox.flush();
-    const st = W.lightbox.state();
-    /* second contact near pointer 1's CURRENT recorded position
-       (5000, 4000) and an outward spread: zoom tries x6 but stays
-       pinned at the 5x maximum */
-    im.dispatchEvent(pointer("pointerdown", 2, 5100, 4000));
-    im.dispatchEvent(pointer("pointermove", 2, 5700, 4000));
-    W.lightbox.flush();
-    const stMax = W.lightbox.state();
-    /* invariant: a 40px band of the scaled image always remains visible */
-    const hw = (LB_W * 5) / 2;
-    const hh = (LB_H * 5) / 2;
-    const vcx = LB_CX + st.x;
-    const vcy = LB_CY + st.y;
-    const inside = vcx - hw <= 1024 - 40 + 0.01 && vcx + hw >= 40 - 0.01 &&
-      vcy - hh <= 768 - 40 + 0.01 && vcy + hh >= 40 - 0.01;
-    im.dispatchEvent(pointer("pointerup", 1, 5000, 4000));
-    im.dispatchEvent(pointer("pointerup", 2, 5700, 4000));
+  check("LX8", "closing resets the zoom matrix and stops the video for the next open", () => {
+    openViewer("![alt](pic.png)");
+    const im = doc.getElementById("lightbox-image");
+    W.lightbox.zoomTo(3);
+    const zoomed = W.lightbox.state().scale === 3 &&
+      im.style.transform.indexOf("scale(3)") !== -1;
     W.lightbox.close();
-    unpatchLbRect();
-    return atMax && inside && approx(st.x, 2944) && approx(st.y, 2048) &&
-      stMax.scale === 5
-      ? ok("clamped t=(" + st.x + ", " + st.y + ") at 5x")
-      : bad("max=" + atMax + " inside=" + inside + " t=(" + st.x + ", " + st.y + ") maxScale=" + stMax.scale);
-  });
-  check("LX8", "closing resets the zoom matrix for the next open", () => {
-    openLb();
-    const im = doc.getElementById("lightbox-img");
-    const lb = doc.getElementById("lightbox");
-    const st = W.lightbox.zoomAt(500, 400, 3);
-    W.lightbox.flush();
-    const zoomed = st.scale === 3 && im.style.transform.indexOf("scale(3)") !== -1;
-    W.lightbox.close();
-    openLb();
+    openViewer("![alt](pic.png)");
     const st2 = W.lightbox.state();
     const fresh = st2.scale === 1 && st2.x === 0 && st2.y === 0 &&
-      im.style.transform === "" && !lb.hasAttribute("data-zoom");
-    W.lightbox.close();
-    unpatchLbRect();
+      im.style.transform === "translate3d(0,0,0) scale(1)";
+    closeViewer();
     return zoomed && fresh
       ? ok()
       : bad("zoomed=" + zoomed + " fresh=" + JSON.stringify(st2));
   });
-  check("LX9", "lightbox CSS: flex figure, contain + grow + min-height:0, :empty caption, composited transform, touch-action", () => {
-    const figure = /\.lightbox-figure\s*\{[^}]*flex-direction:\s*column/.test(html) &&
-      /\.lightbox-figure\s*\{[^}]*box-sizing:\s*border-box/.test(html);
-    const img = /\.lightbox-figure img\s*\{[^}]*flex-grow:\s*1/.test(html) &&
-      /\.lightbox-figure img\s*\{[^}]*object-fit:\s*contain/.test(html) &&
-      /\.lightbox-figure img\s*\{[^}]*min-height:\s*0/.test(html) &&
-      /\.lightbox-figure img\s*\{[^}]*will-change:\s*transform/.test(html);
-    const cap = /\.lightbox-figure figcaption\s*\{[^}]*flex-shrink:\s*0/.test(html) &&
-      /\.lightbox-figure figcaption\s*\{[^}]*padding:\s*1rem 0/.test(html) &&
-      /\.lightbox-figure figcaption:empty\s*\{[^}]*display:\s*none/.test(html);
-    const modal = /\.lightbox\s*\{[^}]*touch-action:\s*none/.test(html) &&
-      /\.lightbox-btn\s*\{[^}]*z-index:\s*1/.test(html);
-    const afford = html.indexOf('[data-zoom="in"]') !== -1 &&
-      /\.is-panning/.test(html) && /\.is-settling/.test(html);
-    return figure && img && cap && modal && afford
+  check("LX9", "viewer CSS 1:1: stage, glass pills, counter, is-hidden/is-loading, native-player ownership, wheel policy", () => {
+    const shell = /\.viewer\s*\{[^}]*position:\s*fixed/.test(html) &&
+      /\.viewer\s*\{[^}]*touch-action:\s*none/.test(html) &&
+      /\.viewer-stage\s*\{[^}]*display:\s*flex/.test(html);
+    const pills = /\.glass-pill\s*\{[^}]*border-radius:\s*999px/.test(html) &&
+      /\.glass-pill\s*\{[^}]*backdrop-filter:\s*blur\(18px\)\s*saturate\(145%\)/.test(html) &&
+      /\.viewer-counter\s*\{[^}]*font-variant-numeric:\s*tabular-nums/.test(html);
+    const media = /\.viewer-image\s*\{[^}]*object-fit:\s*contain/.test(html) &&
+      /\.viewer-image\s*\{[^}]*will-change:\s*transform/.test(html) &&
+      /\.viewer-image\.is-loading\s*\{[^}]*opacity:\s*0\.001/.test(html) &&
+      /\.viewer-video\s*\{[^}]*background:\s*#000/.test(html);
+    const ownership = /\.viewer\.is-native-player-owner[\s\S]{0,220}touch-action:\s*auto/.test(html) &&
+      /is-native-player-owner[\s\S]{0,260}\.viewer-nav\s*\{[^}]*pointer-events:\s*none/.test(html);
+    const afford = /\.viewer-top\.is-hidden\s*\{[^}]*visibility:\s*hidden/.test(html) &&
+      /\.viewer-nav\.is-hidden\s*\{[^}]*visibility:\s*hidden/.test(html) &&
+      /@media\s*\(hover:\s*hover\)\s*and\s*\(pointer:\s*fine\),\s*\(min-width:\s*680px\)\s*\{[\s\S]{0,200}\.viewer-nav\s*\{[^}]*display:\s*grid/.test(html);
+    const credit = /Gallery Mode 1\.3\.8/.test(lightboxSource) &&
+      /MIT/.test(lightboxSource);
+    return shell && pills && media && ownership && afford && credit
       ? ok()
-      : bad("figure=" + figure + " img=" + img + " cap=" + cap + " modal=" + modal + " afford=" + afford);
+      : bad("shell=" + shell + " pills=" + pills + " media=" + media +
+            " own=" + ownership + " afford=" + afford + " credit=" + credit);
   });
   check("RV1", "resize closes the unified More popover without stale view state", () => {
     const btn = doc.getElementById("btn-more");

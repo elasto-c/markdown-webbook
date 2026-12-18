@@ -130,13 +130,20 @@ with sync_playwright() as playwright:
         " cs.position === 'fixed' && cs.display !== 'none' &&"
         " Math.abs(r.top) < 1 && r.height > 0; })()",
     )
+    # 1.9.5: the media viewer (a 1:1 Gallery Mode port) carries its own
+    # device branches alongside the toc-sidebar's: hover-capable pointers
+    # show the navigation pills, <=380px compacts the chrome, >=680px
+    # widens the chrome padding and the image ceiling.
     check(
-        "the only media queries are the toc-sidebar device branch; capability state drives the rest",
+        "media queries are scoped to the toc-sidebar and media-viewer device branches",
         "(() => { const attrs = document.documentElement.dataset;"
         " const css = document.querySelector('style')?.textContent || '';"
+        " const allowed = ['@media(max-width:1024px)',"
+        " '@media(hover:hover)and(pointer:fine),(min-width:680px)',"
+        " '@media(hover:hover)', '@media(max-width:380px)', '@media(min-width:680px)'];"
         " const queries = css.match(/@media[^{]+(?=\\{)/g) || [];"
         " return queries.length >= 1 &&"
-        r" queries.every((q) => q.replace(/\s+/g, '') === '@media(max-width:1024px)') &&"
+        r" queries.every((q) => allowed.includes(q.replace(/\s+/g, ''))) &&"
         " ('hover' in attrs) && ('pointer' in attrs) && ('reducedMotion' in attrs); })()",
     )
     page.evaluate("window.MDWebbook.toolbar.updateScroll(0); window.scrollTo(0, 0)")
@@ -515,6 +522,101 @@ with sync_playwright() as playwright:
     })()""")
     record("publication replica keeps the Share action", publication_share)
 
+    # (c) The Gallery-Mode media viewer: collection open at the clicked
+    #     image (padded counter, status region), keyboard navigation,
+    #     click-to-hide chrome, and a video item in the collection.
+    # a real 1200×800 PNG: the image fills the stage, so a centre click
+    # lands on it (the viewer's tap layer checks pointIsOnImage)
+    import base64 as _b64
+    import struct as _struct
+    import zlib as _zlib
+
+    def _png(w, h):
+        def chunk(tag, data):
+            c = tag + data
+            return (_struct.pack(">I", len(data)) + c +
+                    _struct.pack(">I", _zlib.crc32(c) & 0xFFFFFFFF))
+        raw = b"".join(b"\x00" + b"\x40" * w for _ in range(h))
+        return ("data:image/png;base64," + _b64.b64encode(
+            b"\x89PNG\r\n\x1a\n" +
+            chunk(b"IHDR", _struct.pack(">IIBBBBB", w, h, 8, 0, 0, 0, 0)) +
+            chunk(b"IDAT", _zlib.compress(raw)) +
+            chunk(b"IEND", b"")).decode())
+
+    tiny_png = _png(1200, 800)
+    page.evaluate(
+        "window.MDWebbook.openMarkdown('# Viewer\\n\\n![first](%s)\\n\\n"
+        "![second](%s)\\n\\n![third](%s)')" % (tiny_png, tiny_png, tiny_png))
+    page.wait_for_timeout(140)
+    page.locator("#content img").nth(1).click()
+    page.wait_for_timeout(160)
+    viewer_open = page.evaluate("""(() => ({
+      open: window.MDWebbook.lightbox.state().open,
+      index: window.MDWebbook.lightbox.state().index,
+      count: window.MDWebbook.lightbox.state().count,
+      counter: document.getElementById('lightbox-counter').textContent,
+      status: document.getElementById('lightbox-status').textContent,
+    }))()""")
+    page.keyboard.press("ArrowRight")
+    viewer_next = page.evaluate("""(() => ({
+      index: window.MDWebbook.lightbox.state().index,
+      counter: document.getElementById('lightbox-counter').textContent,
+    }))()""")
+    page.keyboard.press("Home")
+    viewer_home = page.evaluate("window.MDWebbook.lightbox.state().index")
+    # a single click at the image's centre hides the chrome (the stage is
+    # the click surface; the image itself never takes pointer events);
+    # H brings it back
+    page.locator("#lightbox-stage").click(position={"x": 512, "y": 384})
+    page.wait_for_timeout(320)
+    chrome_hidden = page.evaluate("""(() => ({
+      state: window.MDWebbook.lightbox.state().chromeVisible,
+      cls: document.getElementById('lightbox-top').classList.contains('is-hidden'),
+      inert: document.getElementById('lightbox-top').inert === true,
+    }))()""")
+    page.keyboard.press("h")
+    page.wait_for_timeout(60)
+    chrome_shown = page.evaluate("window.MDWebbook.lightbox.state().chromeVisible")
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(120)
+    # a video item: image syntax with a video destination is promoted to a
+    # native player, joins the collection, and opens in the viewer
+    page.evaluate(
+        "window.MDWebbook.openMarkdown('# Video\\n\\n![still](%s)\\n\\n"
+        "![demo clip](%s)\\n\\n![last](%s)')" %
+        (tiny_png, "data:video/mp4;base64,AAAAIGZ0eXBpc29tAAACAGlzb21pc28ybXA0MQ==", tiny_png))
+    page.wait_for_timeout(160)
+    video_promoted = page.evaluate(
+        "document.querySelectorAll('#content video').length === 1 && " +
+        "document.querySelector('#content video').controls === true")
+    page.locator("#content video").click()
+    page.wait_for_timeout(160)
+    video_open = page.evaluate("""(() => ({
+      open: window.MDWebbook.lightbox.state().open,
+      index: window.MDWebbook.lightbox.state().index,
+      count: window.MDWebbook.lightbox.state().count,
+      videoShown: !document.getElementById('lightbox-video').hidden,
+      imageHidden: document.getElementById('lightbox-image').hidden === true,
+      nativeHidden: document.getElementById('lightbox-native-size').hidden === true,
+      status: document.getElementById('lightbox-status').textContent,
+    }))()""")
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(120)
+    record("viewer opens the media collection at the clicked item with counter and status",
+           viewer_open["open"] and viewer_open["index"] == 1 and viewer_open["count"] == 3 and
+           viewer_open["counter"] == "02 / 03" and
+           "Image 2 of 3: second" == viewer_open["status"] and
+           viewer_next["index"] == 2 and viewer_next["counter"] == "03 / 03" and
+           viewer_home == 0 and
+           chrome_hidden["state"] is False and chrome_hidden["cls"] and chrome_hidden["inert"] and
+           chrome_shown is True,
+           str(viewer_open) + " " + str(chrome_hidden))
+    record("video media joins the collection and opens as a native player",
+           video_promoted and video_open["open"] and video_open["count"] == 3 and
+           video_open["index"] == 1 and video_open["videoShown"] and
+           video_open["imageHidden"] and video_open["nativeHidden"] and
+           video_open["status"] == "Video 2 of 3: demo clip",
+           str(video_open))
     # Drag the rail: the drawer follows the pointer, the width clamps to
     # 240px–half the viewport, and the result persists.
     grip_box = page.locator("#toc-resize").bounding_box()

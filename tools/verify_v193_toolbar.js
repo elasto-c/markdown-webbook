@@ -413,8 +413,18 @@ function setSetting(key, value) {
         const bindings = read("src/js/app/ui/event-bindings.js");
         const chrome = read("src/styles/chrome.css");
         const artifact = read("dist/markdown_webbook.html");
-        /* Every @media in the artifact must be the drawer's single
-           ≤1024px device branch. */
+        /* Every @media in the artifact must be the drawer's ≤1024px
+           device branch or, since 1.9.5, the media viewer's own device
+           branches (a 1:1 Gallery Mode port: hover-capable pointers show
+           the navigation pills, ≤380px compacts the chrome, ≥680px
+           widens the chrome padding and image ceiling). */
+        const allowed = [
+            "@media(max-width:1024px)",
+            "@media(hover:hover)and(pointer:fine),(min-width:680px)",
+            "@media(hover:hover)",
+            "@media(max-width:380px)",
+            "@media(min-width:680px)",
+        ];
         const queries = [];
         let match;
         const queryScan = /@media[^{]+(?=\{)/g;
@@ -423,7 +433,7 @@ function setSetting(key, value) {
            collapsed so `@media (max-width:1024px)` passes identically. */
         const scoped = queries.length >= 1 &&
             queries.every(
-                (query) => query.replace(/\s+/g, "") === "@media(max-width:1024px)",
+                (query) => allowed.includes(query.replace(/\s+/g, "")),
             );
         return scoped &&
             /@media \(max-width: 1024px\)\s*\{[^@]*\.toc-sidebar\s*\{[^}]*width:\s*100%/s.test(chrome) &&
