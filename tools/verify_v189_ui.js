@@ -73,7 +73,7 @@ const mdResponse = (text) => ({
 (async () => {
   await wait(180);
   const W = window.MDWebbook;
-  if (!W || W.version !== "1.9.4") {
+  if (!W || W.version !== "1.9.5") {
     console.error("FATAL: v1.9.4 application failed to boot", W && W.version, noise.slice(0, 4));
     process.exitCode = 1;
     return;

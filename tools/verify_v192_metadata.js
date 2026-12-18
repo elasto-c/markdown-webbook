@@ -82,7 +82,7 @@ const toastText = () => document.getElementById("toast-message").textContent;
 (async () => {
     await wait(180);
     const W = window.MDWebbook;
-    if (!W || W.version !== "1.9.4") {
+    if (!W || W.version !== "1.9.5") {
         console.error("FATAL: expected Markdown Webbook 1.9.4", W && W.version, jsdomErrors.slice(0, 4));
         process.exitCode = 1;
         dom.window.close();
